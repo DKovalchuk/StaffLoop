@@ -27,6 +27,7 @@
 | D-18 | Проверяющий: read-only collaborator + fine-grained PAT | Нужен доступ к коду и приватным GHCR-образам | `AGENT_RUN.md`, 7-дневный токен, revoke; fallback bundle |
 | D-19 | Юридические параметры — конфиг с источниками и датой сверки | Право меняется, ошибка в норме дороже | `verify: true`, `pending_reform`, disclaimer |
 | D-20 | Никаких авто-отказов кандидатам и авто-увольнений | Решения о людях остаются за людьми | Human-in-the-loop, аудит, подпись |
+| D-21 | T01 использует workspace-local `UV_CACHE_DIR`/`UV_PYTHON_INSTALL_DIR` и `DOCKER_CONFIG` | Домашние cache-каталоги в среде агента read-only; иначе `uv`/buildx не работают | Кэши в `.gitignore`; Makefile экспортирует пути; Dockerfile делает файлы читаемыми для UID 10001 |
 
 ## 2. Отменённые/уточнённые решения
 

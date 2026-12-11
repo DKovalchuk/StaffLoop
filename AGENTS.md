@@ -1,6 +1,6 @@
 # AGENTS.md — StaffLoop agent contract
 
-Status: normative. Version 1.0, 2026-12-11.
+Status: normative. Version 1.1, Phase 1, 2026-12-11.
 Applies to every AI agent that reads, edits, tests, reviews, or reports on this repository.
 If a task brief conflicts with this contract, stop and report the conflict; the lead resolves
 it before work continues.
@@ -57,7 +57,7 @@ normative inputs.
   details, or document content in the repository, tests, fixtures, logs, or PR text.
 - Log request bodies, credentials, CV text, medical details, or document content.
 - Add a dependency without a licence check and a pinned lockfile update.
-- Run `git add`, `git commit`, `git push`, `gh`, or a release command in Phase 0.
+- Push directly to `main`, force-push, delete shared branches, or change repository settings; the lead owns merges, tags, releases, and branch protection.
 
 ## 2. Spec-first
 
@@ -188,7 +188,7 @@ A task without these is not ready.
 
 - No secrets, tokens, `.env` files, private keys, real personal data, CV text, medical
   details, or document content in the repository or tests.
-- Run gitleaks before pushing. CI runs gitleaks, bandit, semgrep, trivy, and pip-audit.
+- Run gitleaks before pushing. CI runs gitleaks, bandit, pip-audit and generates an SBOM; semgrep/trivy image scans are added in the hardening task T14.
 - Authorization is server-side on every route and tool. Hiding a UI element is not a control.
 - CSRF is required for browser mutations; cookies are `HttpOnly`, `SameSite=Lax`, and `Secure`
   over HTTPS.
@@ -302,24 +302,33 @@ Stop and report instead of guessing when:
 Report the exact blocker, the options, and the smallest safe next step. Leave the repository
 clean: no partial secret, no half-written migration, no disabled check.
 
-## 17. Phase 0 rules
+## 17. Phase 1 implementation rules
 
-Phase 0 produces the specification package, not the application.
+Phase 0 is complete; the specification package remains normative. Phase 1 implementation is
+active.
 
-Allowed: Markdown, YAML, SQL, `.feature`, config samples, repo governance files, and the
-docs-lint script.
+Allowed in Phase 1: `src/`, `tests/`, `pyproject.toml`, `uv.lock`, `Dockerfile`,
+`compose*.yml`, `.github/workflows/*`, `migrations/`, `Makefile`, `scripts/`, and generated
+build artifacts excluded by `.gitignore`.
 
-Forbidden: `src/`, `tests/` (except `specs/features/*.feature`), `pyproject.toml`, `uv.lock`,
-`Dockerfile`, `compose*.yml`, `.github/workflows/*`, migrations, and the Makefile.
+The Phase 0 source chat export and `docs/_work/` remain local and uncommitted. Do not add
+them to git.
 
-Also forbidden in Phase 0: `git add`, `git commit`, `git push`, `gh`, tags, releases, and any
-GitHub settings change. The lead reviews and commits. The lead is the only exception:
-repository bootstrap, the CP0 commit, and the push are lead actions; implementation agents
-never run git or `gh` in Phase 0.
+Implementation rules:
 
-Phase 0 validation: `python3 tools/spec_lint.py`, YAML parse for every template and config,
-one feature per AC-01 through AC-16, at least one Given/When/Then scenario per feature, and a
-`git status` review by the lead.
+- One task from `SPEC/09_TASKS.yaml` per branch and PR; never mix T02 work into T01.
+- Tests first: a failing acceptance or unit test is recorded in the PR before the fix.
+- Specs, features and task mappings are patched in the same PR when behaviour changes.
+- Agents never push, merge, tag, or release `main`; the lead performs those actions.
+- No secrets, tokens, `.env` files, private keys, real personal data, CV text, medical
+  details or document content in the repository, tests, fixtures, logs or PR text.
+- Keep `make verify` green; run `make verify-full` before a release.
+- Offline-first: `OFFLINE=1` and no LLM keys must keep every Tier-0 flow working.
+- Do not disable a gate, lower a coverage threshold, or skip an acceptance scenario to make
+  a PR pass. Report the blocker instead.
+
+Phase 1 validation: `make verify`, `python3 tools/spec_lint.py`, and a `git status` review by
+the lead. CI runs the same gates; a red CI is not waived.
 
 ## 18. Commands
 

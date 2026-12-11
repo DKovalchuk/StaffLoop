@@ -1,0 +1,17 @@
+# Gitleaks configuration for StaffLoop.
+# The demo workspace contains local caches and virtualenvs that must not be scanned.
+title = "StaffLoop gitleaks config"
+
+[allowlist]
+description = "Local caches, virtualenvs and generated artifacts"
+paths = [
+  '''\.venv/''',
+  '''node_modules/''',
+  '''\.uv-cache/''',
+  '''\.uv-python/''',
+  '''\.docker/''',
+  '''\.playwright/''',
+  '''\.pre-commit/''',
+  '''\.git/''',
+  '''htmlcov/''',
+]
