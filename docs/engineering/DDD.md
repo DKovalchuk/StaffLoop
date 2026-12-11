@@ -1,6 +1,7 @@
 # DDD-lite architecture (StaffLoop)
 
-Status: normative engineering guide. The domain model itself is normative in
+Status: normative engineering guide. Pattern vocabulary and enforcement are in
+[`PATTERNS.md`](PATTERNS.md). The domain model itself is normative in
 [`SPEC/02_DOMAIN.yaml`](../../SPEC/02_DOMAIN.yaml); this document explains how the code is
 organised and which dependencies are allowed.
 

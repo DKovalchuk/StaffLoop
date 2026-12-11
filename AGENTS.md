@@ -1,6 +1,6 @@
 # AGENTS.md — StaffLoop agent contract
 
-Status: normative. Version 1.1, Phase 1, 2026-12-11.
+Status: normative. Version 1.2, Phase 1, 2026-12-12.
 Applies to every AI agent that reads, edits, tests, reviews, or reports on this repository.
 If a task brief conflicts with this contract, stop and report the conflict; the lead resolves
 it before work continues.
@@ -15,8 +15,8 @@ it before work continues.
 6. The normative files for the change: `SPEC/02_DOMAIN.yaml`, `SPEC/03_POLICIES.yaml`,
    `SPEC/04_API.yaml`, `SPEC/11_DATA_MODEL.sql`, `SPEC/12_AGENT_TOOLS.yaml`,
    `SPEC/13_RBAC_MATRIX.md`, and the relevant `SPEC/14`–`SPEC/19`.
-7. The engineering guide for the concern: DDD, TESTING, VERSIONING, BRANCHING, CI_CD,
-   RELIABILITY, OBSERVABILITY, PROD_HARNESS.
+7. The engineering guide for the concern: PATTERNS, DDD, TESTING, VERSIONING, BRANCHING,
+   CI_CD, RELIABILITY, OBSERVABILITY, PROD_HARNESS.
 8. `docs/DECISIONS.md` and the relevant ADR.
 
 Do not start implementation from the task title alone. Read the acceptance scenario and the
@@ -27,6 +27,9 @@ normative inputs.
 ### MUST
 
 - Follow the specification. `SPEC/` is normative; code conforms to it.
+- Follow [`PATTERNS.md`](docs/engineering/PATTERNS.md): the named architectural and code
+  patterns, layer rules, naming, and rejected anti-patterns are normative. An abstraction
+  without a test fake, a second use case, or a second implementation is scope creep.
 - Work on exactly one task from `SPEC/09_TASKS.yaml` per branch and per PR.
 - Write the failing acceptance or unit test before the implementation.
 - Keep the acceptance coverage for AC-01 through AC-16 green.
