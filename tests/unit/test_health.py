@@ -1,0 +1,62 @@
+"""Operational endpoint tests."""
+
+from __future__ import annotations
+
+import pytest
+from fastapi.testclient import TestClient
+
+from staffloop.bootstrap.app import create_app
+from staffloop.bootstrap.settings import Settings
+
+
+@pytest.mark.unit
+def test_healthz_is_ok(client: TestClient) -> None:
+    response = client.get("/healthz")
+    assert response.status_code == 200
+    assert response.json() == {"status": "ok"}
+
+
+@pytest.mark.unit
+def test_readyz_checks_sqlite(client: TestClient) -> None:
+    response = client.get("/readyz")
+    assert response.status_code == 200
+    assert response.json() == {"status": "ready", "checks": {"db": "ok"}}
+
+
+@pytest.mark.unit
+def test_readyz_reports_not_configured_without_database() -> None:
+    settings = Settings(
+        _env_file=None,
+        app_env="test",
+        secret_key="test-secret-key",
+        database_url="",
+    )
+    with TestClient(create_app(settings)) as client:
+        response = client.get("/readyz")
+    assert response.status_code == 200
+    assert response.json()["checks"]["db"] == "not_configured"
+
+
+@pytest.mark.unit
+def test_version_exposes_no_secret(client: TestClient) -> None:
+    response = client.get("/version")
+    assert response.status_code == 200
+    body = response.json()
+    assert body["name"] == "StaffLoop"
+    assert body["env"] == "test"
+    assert "secret" not in str(body).lower()
+
+
+@pytest.mark.unit
+def test_metrics_is_prometheus_text(client: TestClient) -> None:
+    response = client.get("/metrics")
+    assert response.status_code == 200
+    assert response.headers["content-type"].startswith("text/plain")
+    assert b"# HELP" in response.content
+
+
+@pytest.mark.unit
+def test_root_is_scaffold_not_product_ui(client: TestClient) -> None:
+    response = client.get("/")
+    assert response.status_code == 200
+    assert response.json()["status"] == "scaffold"

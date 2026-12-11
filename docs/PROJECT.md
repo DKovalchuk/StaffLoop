@@ -2,7 +2,7 @@
 
 > Нормативные спецификации: [`SPEC/00_INDEX.md`](../SPEC/00_INDEX.md).
 > Инженерные правила: [`docs/engineering/RULES.md`](engineering/RULES.md).
-> Рабочий статус: Phase 0 (спецификации), приложение ещё не запускается.
+> Рабочий статус: Phase 1, T01 scaffold. Health/version/metrics и Docker-харнесс работают; бизнес-потоки ещё не реализованы.
 
 ## 1. Проблема
 

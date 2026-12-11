@@ -1,0 +1,164 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "staffloop"
+version = "0.1.0"
+description = "StaffLoop HR lifecycle demo: hire, absences, offboarding."
+readme = "README.md"
+requires-python = ">=3.12,<3.13"
+license = { text = "Proprietary - license deferred; see LICENSE_STATUS.md" }
+authors = [{ name = "Dmitry Kovalchuk" }]
+dependencies = [
+  "alembic>=1.13,<2",
+  "babel>=2.15,<3",
+  "fastapi>=0.115,<1",
+  "itsdangerous>=2.2,<3",
+  "jinja2>=3.1,<4",
+  "prometheus-client>=0.20,<1",
+  "psycopg[binary]>=3.2,<4",
+  "pydantic>=2.8,<3",
+  "pydantic-settings>=2.4,<3",
+  "python-multipart>=0.0.9,<1",
+  "pyyaml>=6.0,<7",
+  "sqlalchemy>=2.0,<3",
+  "structlog>=24.1,<26",
+  "uvicorn[standard]>=0.30,<1",
+]
+
+[dependency-groups]
+dev = [
+  "bandit>=1.7,<2",
+  "commitizen>=3.29,<5",
+  "coverage[toml]>=7.6,<8",
+  "cyclonedx-bom>=4.1,<8",
+  "diff-cover>=9,<10",
+  "httpx>=0.27,<1",
+  "hypothesis>=6.100,<7",
+  "import-linter>=2,<3",
+  "mypy>=1.11,<2",
+  "pip-audit>=2.7,<3",
+  "pre-commit>=3.8,<5",
+  "pytest>=8.3,<10",
+  "pytest-bdd>=9,<10",
+  "pytest-cov>=5,<7",
+  "pytest-playwright>=0.5,<1",
+  "pytest-xdist>=3.6,<4",
+  "ruff>=0.6,<1",
+  "types-pyyaml>=6.0",
+]
+
+[project.scripts]
+staffloop = "staffloop.interfaces.cli:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/staffloop"]
+
+[tool.uv]
+package = true
+
+[tool.ruff]
+target-version = "py312"
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM"]
+ignore = ["E501"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["B011"]
+
+[tool.ruff.format]
+quote-style = "double"
+indent-style = "space"
+
+[tool.mypy]
+python_version = "3.12"
+check_untyped_defs = true
+disallow_untyped_defs = true
+no_implicit_optional = true
+warn_redundant_casts = true
+warn_unused_ignores = true
+ignore_missing_imports = true
+plugins = ["pydantic.mypy"]
+
+[[tool.mypy.overrides]]
+module = ["tests.*"]
+disallow_untyped_defs = false
+
+[tool.pytest.ini_options]
+minversion = "8.0"
+testpaths = ["tests"]
+addopts = "-ra --strict-markers"
+markers = [
+  "unit: fast, isolated unit tests",
+  "integration: tests that need PostgreSQL",
+  "acceptance: acceptance tests bound to AC/API behaviour",
+  "e2e: browser tests against a running app",
+  "prod_smoke: smoke tests against the production-like compose harness",
+  "slow: long-running tests",
+  "offline: tests that assert the offline guard",
+  "llm_live: opt-in tests that call a real LLM provider",
+]
+
+[tool.coverage.run]
+branch = true
+source = ["staffloop"]
+omit = [
+  "src/staffloop/__main__.py",
+  "src/staffloop/bootstrap/*",
+  "src/staffloop/migrations/*",
+  "src/staffloop/interfaces/web/templates/*",
+]
+
+[tool.coverage.report]
+fail_under = 80
+show_missing = true
+skip_covered = true
+exclude_lines = [
+  "pragma: no cover",
+  "if TYPE_CHECKING:",
+  "raise NotImplementedError",
+  "class .*\\(Protocol\\):",
+]
+
+[tool.importlinter]
+root_packages = ["staffloop"]
+
+[[tool.importlinter.contracts]]
+name = "Domain must not depend on outer layers"
+type = "forbidden"
+source_modules = ["staffloop.domain"]
+forbidden_modules = [
+  "staffloop.application",
+  "staffloop.infrastructure",
+  "staffloop.interfaces",
+  "staffloop.bootstrap",
+]
+
+[[tool.importlinter.contracts]]
+name = "Application must not depend on adapters, interfaces, or bootstrap"
+type = "forbidden"
+source_modules = ["staffloop.application"]
+forbidden_modules = [
+  "staffloop.infrastructure",
+  "staffloop.interfaces",
+  "staffloop.bootstrap",
+]
+
+[[tool.importlinter.contracts]]
+name = "Infrastructure must not depend on interfaces or bootstrap"
+type = "forbidden"
+source_modules = ["staffloop.infrastructure"]
+forbidden_modules = ["staffloop.interfaces", "staffloop.bootstrap"]
+
+[tool.commitizen]
+name = "cz_conventional_commits"
+version = "0.1.0"
+tag_format = "v$version"
+update_changelog_on_bump = true
+
+[tool.bandit]
+exclude_dirs = ["tests", ".venv", "migrations"]
+skips = ["B104"]

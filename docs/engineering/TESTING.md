@@ -329,16 +329,20 @@ Contract tests run in the integration CI job (`-m "integration or contract"`).
   by a test or documented as equivalent.
 - Mutation results never justify lowering coverage thresholds.
 
-## 14. Phase 0 validation
+## 14. Phase 1 baseline validation
 
-Phase 0 has no application tests. The package is validated by:
+T01 introduced the application skeleton; the specification package remains normative.
+Validate both:
 
 ```bash
+make verify
 python3 tools/spec_lint.py
-python3 -c "import yaml, pathlib; [yaml.safe_load(p.read_text()) for p in pathlib.Path('.').rglob('*.yml')]"
+python3 -c "import yaml, pathlib; [yaml.safe_load(p.read_text()) for p in pathlib.Path('.').rglob('*.y*ml') if '.venv' not in str(p)]"
 grep -R "^Feature: AC-" specs/features | wc -l
 grep -R "^[[:space:]]*Scenario" specs/features | wc -l
 ```
 
-Expected: 16 feature files, at least one scenario per feature, every YAML file parses, and
-no application code or workflow exists. The lead reviews `git status` and the file list.
+Expected: `make verify` green (lint, type, coverage 86%+ overall / 100% domain at T01,
+spec lint, i18n lint); 16 feature files; at least one scenario per feature; every YAML file
+parses. Business-flow tests and Gherkin step definitions arrive with T02 and the following
+tasks. The lead reviews `git status` and the file list.
