@@ -60,8 +60,15 @@ class LeaveRequest(AggregateRoot[RequestId]):
     version: int
 
     @classmethod
-    def submit(cls, *, request_id: RequestId, employee_id: EmployeeId,
-               period: DateRange, now: datetime, actor: ActorId) -> "LeaveRequest":
+    def submit(
+        cls,
+        *,
+        request_id: RequestId,
+        employee_id: EmployeeId,
+        period: DateRange,
+        now: datetime,
+        actor: ActorId,
+    ) -> "LeaveRequest":
         if period.length_days <= 0:
             raise InvariantViolation("leave.period.empty")
         request = cls(request_id, employee_id, period, RequestStatus.SUBMITTED, version=0)
