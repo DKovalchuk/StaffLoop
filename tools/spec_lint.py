@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""StaffLoop Phase 0 specification linter.
+"""StaffLoop specification linter (Phase 0 package, Phase 1 implementation).
 
-Checks that the implementation-ready package is complete, parseable, and internally
-consistent. It intentionally does not run the application or a database.
+Checks that the specification package is complete, parseable, and internally consistent.
+It runs alongside Phase 1 code and validates the specs, not the runtime.
 
 Usage:
     python3 tools/spec_lint.py [--strict]
@@ -15,14 +15,15 @@ from __future__ import annotations
 
 import re
 import sys
+from collections.abc import Iterable
 from pathlib import Path
-from typing import Any, Iterable
+from typing import Any
 
 try:
     import yaml
 except ImportError:  # pragma: no cover - developer feedback
     print("PyYAML is required: python3 -m pip install pyyaml", file=sys.stderr)
-    raise SystemExit(2)
+    raise SystemExit(2) from None
 
 ROOT = Path(__file__).resolve().parent.parent
 STRICT = "--strict" in sys.argv[1:]
@@ -122,25 +123,39 @@ def require_files() -> None:
         "config/i18n/glossary.yaml",
         "tools/spec_lint.py",
     ]
-    required += [f"docs/adr/{n:04d}-" + name for n, name in [
-        (1, "python-fastapi-postgres.md"),
-        (2, "server-rendered-htmx.md"),
-        (3, "policy-as-data-trace.md"),
-        (4, "virtual-clock-offline-demo.md"),
-        (5, "documents-first-docx.md"),
-        (6, "private-repo-license-deferred.md"),
-        (7, "i18n-json-babel.md"),
-        (8, "ddd-lite-modular-monolith.md"),
-        (9, "spec-first-pytest-bdd.md"),
-        (10, "quality-ci-reliability-observability.md"),
-    ]]
+    required += [
+        f"docs/adr/{n:04d}-" + name
+        for n, name in [
+            (1, "python-fastapi-postgres.md"),
+            (2, "server-rendered-htmx.md"),
+            (3, "policy-as-data-trace.md"),
+            (4, "virtual-clock-offline-demo.md"),
+            (5, "documents-first-docx.md"),
+            (6, "private-repo-license-deferred.md"),
+            (7, "i18n-json-babel.md"),
+            (8, "ddd-lite-modular-monolith.md"),
+            (9, "spec-first-pytest-bdd.md"),
+            (10, "quality-ci-reliability-observability.md"),
+        ]
+    ]
     for relative in required:
         if not path(relative).exists():
             err(f"missing required file: {relative}")
 
 
 def check_yaml_everywhere() -> None:
-    skip_parts = {".git", "node_modules", ".venv", "_work", "chat-export"}
+    skip_parts = {
+        ".git",
+        "node_modules",
+        ".venv",
+        ".pre-commit",
+        ".uv-cache",
+        ".uv-python",
+        ".docker",
+        ".playwright",
+        "_work",
+        "chat-export",
+    }
     for p in ROOT.rglob("*.y*ml"):
         if any(part in skip_parts for part in p.parts):
             continue
@@ -259,15 +274,47 @@ def check_tasks() -> dict[str, Any]:
 
 
 TABLES = {
-    "organizations", "org_units", "positions", "people", "users", "employees",
-    "employment_contracts", "work_schedules", "holiday_calendars", "absence_types",
-    "leave_balances", "accrual_rules", "coverage_requirements", "blackout_periods",
-    "approval_policies", "policy_rules", "delegation_rules", "notice_rules",
-    "compensation_rules", "requests", "approvals", "absences", "decision_traces",
-    "requisitions", "candidates", "interviews", "scorecards", "offers",
-    "offboarding_cases", "lifecycle_tasks", "documents", "document_templates",
-    "notifications", "events", "audit_logs", "payroll_export_rows", "agent_tokens",
-    "demo_state", "idempotency_keys", "outbox_events", "dead_letter_events",
+    "organizations",
+    "org_units",
+    "positions",
+    "people",
+    "users",
+    "employees",
+    "employment_contracts",
+    "work_schedules",
+    "holiday_calendars",
+    "absence_types",
+    "leave_balances",
+    "accrual_rules",
+    "coverage_requirements",
+    "blackout_periods",
+    "approval_policies",
+    "policy_rules",
+    "delegation_rules",
+    "notice_rules",
+    "compensation_rules",
+    "requests",
+    "approvals",
+    "absences",
+    "decision_traces",
+    "requisitions",
+    "candidates",
+    "interviews",
+    "scorecards",
+    "offers",
+    "offboarding_cases",
+    "lifecycle_tasks",
+    "documents",
+    "document_templates",
+    "notifications",
+    "events",
+    "audit_logs",
+    "payroll_export_rows",
+    "agent_tokens",
+    "demo_state",
+    "idempotency_keys",
+    "outbox_events",
+    "dead_letter_events",
 }
 
 
@@ -301,7 +348,7 @@ METHODS = ("get", "post", "put", "patch", "delete")
 def normalize_route(route: str) -> str:
     route = route.strip().rstrip(".,;:)")
     if route.startswith("/api/v1"):
-        route = route[len("/api/v1"):] or "/"
+        route = route[len("/api/v1") :] or "/"
     if route != "/":
         route = route.rstrip("/")
     return route
@@ -327,27 +374,48 @@ def check_routes() -> None:
                     warn(f"SPEC/04_API.yaml: {method.upper()} {route} has no operation object")
 
     required: set[tuple[str, str]] = {
-        ("POST", "/auth/login"), ("POST", "/auth/logout"),
-        ("GET", "/me"), ("GET", "/me/requests"), ("POST", "/me/requests"),
-        ("POST", "/me/sick"), ("POST", "/me/resignation"), ("GET", "/me/calendar"),
-        ("GET", "/manager/inbox"), ("POST", "/manager/requests/{id}/decide"),
+        ("POST", "/auth/login"),
+        ("POST", "/auth/logout"),
+        ("GET", "/me"),
+        ("GET", "/me/requests"),
+        ("POST", "/me/requests"),
+        ("POST", "/me/sick"),
+        ("POST", "/me/resignation"),
+        ("GET", "/me/calendar"),
+        ("GET", "/manager/inbox"),
+        ("POST", "/manager/requests/{id}/decide"),
         ("GET", "/manager/team-calendar"),
-        ("GET", "/director/exceptions"), ("POST", "/director/batch-sign"),
-        ("GET", "/admin/policies"), ("PUT", "/admin/policies"),
-        ("GET", "/hr/requisitions"), ("POST", "/hr/requisitions"),
-        ("GET", "/hr/candidates"), ("POST", "/hr/candidates"),
-        ("POST", "/hr/candidates/{id}/parse-cv"), ("POST", "/hr/interviews"),
-        ("POST", "/hr/scorecards"), ("POST", "/hr/offers"),
-        ("POST", "/offers/{token}/accept"), ("GET", "/hr/offboarding"),
+        ("GET", "/director/exceptions"),
+        ("POST", "/director/batch-sign"),
+        ("GET", "/admin/policies"),
+        ("PUT", "/admin/policies"),
+        ("GET", "/hr/requisitions"),
+        ("POST", "/hr/requisitions"),
+        ("GET", "/hr/candidates"),
+        ("POST", "/hr/candidates"),
+        ("POST", "/hr/candidates/{id}/parse-cv"),
+        ("POST", "/hr/interviews"),
+        ("POST", "/hr/scorecards"),
+        ("POST", "/hr/offers"),
+        ("POST", "/offers/{token}/accept"),
+        ("GET", "/hr/offboarding"),
         ("POST", "/hr/offboarding/{id}/tasks/{task}/complete"),
         ("GET", "/calendar/company"),
-        ("GET", "/exports/pontaj"), ("GET", "/exports/borderou"),
-        ("GET", "/documents/{id}"), ("GET", "/employees/{id}/dossier"),
-        ("GET", "/requests/{id}/trace"), ("GET", "/admin/audit/verify"),
+        ("GET", "/exports/pontaj"),
+        ("GET", "/exports/borderou"),
+        ("GET", "/documents/{id}"),
+        ("GET", "/employees/{id}/dossier"),
+        ("GET", "/requests/{id}/trace"),
+        ("GET", "/admin/audit/verify"),
         ("POST", "/agent/tools/{tool}"),
-        ("POST", "/demo/reset"), ("POST", "/demo/clock"),
-        ("POST", "/demo/toggle-user/{id}"), ("GET", "/demo/ledger"),
-        ("GET", "/healthz"), ("GET", "/readyz"), ("GET", "/metrics"), ("GET", "/version"),
+        ("POST", "/demo/reset"),
+        ("POST", "/demo/clock"),
+        ("POST", "/demo/toggle-user/{id}"),
+        ("GET", "/demo/ledger"),
+        ("GET", "/healthz"),
+        ("GET", "/readyz"),
+        ("GET", "/metrics"),
+        ("GET", "/version"),
     }
     for method, route in sorted(required - found, key=lambda x: (x[1], x[0])):
         err(f"SPEC/04_API.yaml: missing route {method} {route}")
@@ -361,13 +429,23 @@ def check_routes() -> None:
 
 
 MUTATING_TOOLS = {
-    "propose_leave", "decide_request", "report_sick", "schedule_interview",
-    "submit_scorecard", "make_offer", "accept_offer", "initiate_resignation",
+    "propose_leave",
+    "decide_request",
+    "report_sick",
+    "schedule_interview",
+    "submit_scorecard",
+    "make_offer",
+    "accept_offer",
+    "initiate_resignation",
     "complete_task",
 }
 READONLY_TOOLS = {
-    "check_availability", "get_balance", "list_requests", "suggest_alternatives",
-    "get_offboarding_status", "export_payroll",
+    "check_availability",
+    "get_balance",
+    "list_requests",
+    "suggest_alternatives",
+    "get_offboarding_status",
+    "export_payroll",
 }
 
 
@@ -402,9 +480,8 @@ def check_agent_tools() -> None:
         scopes = tool.get("required_scopes", tool.get("scopes"))
         if not scopes:
             err(f"SPEC/12_AGENT_TOOLS.yaml: {name} has no required_scopes/scopes")
-        elif isinstance(scopes, dict):
-            if not any(scopes.values()):
-                err(f"SPEC/12_AGENT_TOOLS.yaml: {name} has an empty scope constraint")
+        elif isinstance(scopes, dict) and not any(scopes.values()):
+            err(f"SPEC/12_AGENT_TOOLS.yaml: {name} has an empty scope constraint")
         has_schema = any(
             key in tool
             for key in ("input_schema", "input", "output_schema", "output", "parameters")
@@ -488,20 +565,10 @@ def check_legal() -> None:
         if needle not in sources:
             warn(f"docs/legal/sources.md: source {needle} not found")
     policies = read("SPEC/03_POLICIES.yaml")
-    if "verify: true" in policies or "verify: True" in policies:
-        if not re.search(r"(e-lex\.md|legis\.md|source:)", policies, re.IGNORECASE):
-            warn("SPEC/03_POLICIES.yaml: verify flags without a visible source")
-
-
-def check_no_app_code() -> None:
-    forbidden_paths = [
-        "src", "tests", "pyproject.toml", "uv.lock", "Dockerfile",
-        "docker-compose.yml", "compose.yml", "compose.prod.yaml", "alembic.ini",
-        "Makefile", ".github/workflows",
-    ]
-    for relative in forbidden_paths:
-        if path(relative).exists():
-            err(f"Phase 0 must not contain application implementation: {relative}")
+    if ("verify: true" in policies or "verify: True" in policies) and not re.search(
+        r"(e-lex\.md|legis\.md|source:)", policies, re.IGNORECASE
+    ):
+        warn("SPEC/03_POLICIES.yaml: verify flags without a visible source")
 
 
 def check_gitignore() -> None:
@@ -554,7 +621,18 @@ def check_secrets() -> None:
         "AWS key": re.compile(r"\bAKIA[0-9A-Z]{16}\b"),
         "private key": re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----"),
     }
-    skip_parts = {".git", "node_modules", ".venv", "_work", "chat-export"}
+    skip_parts = {
+        ".git",
+        "node_modules",
+        ".venv",
+        ".pre-commit",
+        ".uv-cache",
+        ".uv-python",
+        ".docker",
+        ".playwright",
+        "_work",
+        "chat-export",
+    }
     for p in ROOT.rglob("*"):
         if not p.is_file() or any(part in skip_parts for part in p.parts):
             continue
@@ -602,7 +680,6 @@ def main() -> int:
     check_glossary()
     check_i18n()
     check_legal()
-    check_no_app_code()
     check_gitignore()
     check_engineering_docs()
     check_adrs()

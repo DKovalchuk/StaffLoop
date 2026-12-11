@@ -11,8 +11,7 @@ candidate → interview → offer → employee → absences → leaving → term
 The demo thesis: the HR specialist goes on maternity leave, her account is disabled, and
 hiring, leave management, and offboarding continue through policy, delegation, and audit.
 
-> **Status:** Phase 0 — specification package. The application is not runnable yet.
-> Implementation starts at `T01` after the Phase 0 review (`CP0`).
+> **Status:** Phase 1 — T01 scaffold. Health, version and metrics endpoints plus the local Docker harness run; business flows are not implemented yet.
 > License and IP ownership are not yet determined; this repository is private.
 
 ## What it demonstrates
@@ -63,9 +62,9 @@ hiring, leave management, and offboarding continue through policy, delegation, a
 | [`docs/adr/`](docs/adr/) | architecture decision records |
 | [`config/`](config/) | 2026 holiday calendar, approval policy v1, i18n glossary |
 
-## Planned quick start
+## Quick start
 
-These commands are the target after `T01`; they are not available in Phase 0.
+T01 provides the scaffold and local harness. Business flows are added by T02+.
 
 ```bash
 make setup          # uv sync, .env from .env.example

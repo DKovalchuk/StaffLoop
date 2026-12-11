@@ -1,6 +1,7 @@
 .env
 .env.*
 !.env.example
+!.env.prod.example
 var/
 .venv/
 __pycache__/
@@ -15,3 +16,15 @@ node_modules/
 docs/chat-export/
 docs/_work/
 .DS_Store
+
+# local uv caches (T01)
+.uv-cache/
+.uv-python/
+.coverage.*
+.playwright/
+test-results/
+playwright-report/
+backups/
+sbom.cdx.json
+.docker/
+.pre-commit/
