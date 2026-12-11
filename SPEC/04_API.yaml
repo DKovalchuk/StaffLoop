@@ -1,0 +1,5317 @@
+openapi: 3.1.0
+jsonSchemaDialect: https://json-schema.org/draft/2020-12/schema
+info:
+  title: StaffLoop REST API
+  version: 0.1.0
+  summary: HR lifecycle API for the StaffLoop local demo.
+  description: |
+    Normative REST surface for StaffLoop Phase 0. Business endpoints are mounted under
+    `/api/v1`; operational endpoints (`/healthz`, `/readyz`, `/metrics`, `/version`) are
+    mounted at the host root. Path keys below are canonical and intentionally omit the
+    `/api/v1` prefix; the global `servers` entry and the per-path server overrides define
+    the actual mount point.
+
+    The API is session-oriented for humans and bearer-token-oriented for agents. Every
+    mutation is idempotent, every state change is audited, and every automated decision
+    carries a `DecisionTrace` reference. Domain state machines are owned by
+    `SPEC/02_DOMAIN.yaml`; this document only describes the API-level triggers and the
+    wire contract.
+
+    Conventions are normative too: see `x-conventions` and `x-error-codes` below. If a
+    route, field, status, or error code is not in this document or its referenced SPEC
+    file, it does not exist.
+  x-spec-version: "1.1.0"
+  x-spec-status: phase_0_specification
+  x-date: "2026-12-11"
+  x-normative-language: en
+  x-related-specs:
+    - SPEC/00_INDEX.md
+    - SPEC/01_PRD.yaml
+    - SPEC/02_DOMAIN.yaml
+    - SPEC/03_POLICIES.yaml
+    - SPEC/08_NFR.yaml
+    - SPEC/10_ACCEPTANCE.md
+    - SPEC/12_AGENT_TOOLS.yaml
+    - SPEC/13_RBAC_MATRIX.md
+    - SPEC/14_AVAILABILITY.md
+    - SPEC/15_POLICY_ENGINE.md
+  x-legal-note: >
+    Legal parameters (28 calendar days annual leave, sick split 5/episode and 15/year,
+    notice 14 calendar days unless a role-specific rule applies, all unused leave
+    compensated, maternity 126/140/182, probation max 6 months, unpaid leave up to 120
+    days) are configuration owned by SPEC/03_POLICIES.yaml and docs/legal/*. The API
+    exposes computed values with policy-version references; it does not define legal
+    truth itself.
+
+servers:
+  - url: /api/v1
+    description: Business API. All paths below are relative to this base unless overridden.
+  - url: /
+    description: Operational endpoints only; each operational path overrides the server.
+
+tags:
+  - name: auth
+    description: Session lifecycle and current principal.
+  - name: me
+    description: Employee self-service.
+  - name: manager
+    description: Team inbox, decisions, team calendar.
+  - name: director
+    description: Exceptions and batch signing.
+  - name: admin
+    description: Policies, audit verification, demo administration.
+  - name: hr
+    description: Requisitions, candidates, interviews, offers, offboarding.
+  - name: calendar
+    description: Company and personal calendars.
+  - name: exports
+    description: Pontaj and borderou CSV exports.
+  - name: documents
+    description: Generated DOCX documents and employee dossier.
+  - name: trace
+    description: Decision trace and audit.
+  - name: agent
+    description: Agent tool gateway.
+  - name: demo
+    description: Demo controls; enabled only when DEMO_MODE=1.
+  - name: ops
+    description: Health, readiness, metrics, version.
+
+security:
+  - sessionCookie: []
+
+x-conventions:
+  base_path: /api/v1
+  root_paths: [/healthz, /readyz, /metrics, /version]
+  content_types:
+    request: application/json
+    response: application/json
+    problem: application/problem+json
+    csv: text/csv; charset=utf-8
+    docx: application/vnd.openxmlformats-officedocument.wordprocessingml.document
+    zip: application/zip
+    metrics: text/plain; version=0.0.4; charset=utf-8
+  time:
+    instants: ISO 8601 UTC with Z suffix (timestamptz)
+    dates: ISO 8601 date only (YYYY-MM-DD)
+    business_timezone: Europe/Chisinau
+    virtual_clock: >
+      Business calculations use the application clock (demo_state virtual clock), never
+      the host clock. Clients must not send `computed_at` or similar authoritative time.
+  localization:
+    request_locale: Accept-Language
+    response_locale: Content-Language
+    locales: [ru, ro, en]
+    fallback: en
+    errors: >
+      Problem `code` values are stable and English; UI and agents localize by code.
+      `detail` is English diagnostic text and is not a localized user string.
+  request_tracing:
+    request_header: X-Request-ID
+    response_header: X-Request-ID
+    rule: >
+      Echo a client-supplied X-Request-ID when it matches `^[A-Za-z0-9._:-]{8,128}$`;
+      otherwise generate one. The same value appears in logs and audit.
+  versioning:
+    api_version: v1
+    breaking_change: new major path (/api/v2); additive changes are backward compatible
+    openapi_snapshot: committed by T01/T14
+  pii:
+    rule: >
+      Synthetic demo data only. Logs never contain names, emails, medical details, or
+      document bodies. Audit stores identifiers, hashes, and action outcomes, not payloads.
+  medical_data:
+    rule: >
+      No diagnosis is stored. Sick leave exposes category, dates, certificate metadata,
+      and pay split. Certificate metadata is visible to hr and director; managers and
+      employees see category and dates only; accountant sees category, dates, and pay
+      split without certificate metadata or notes.
+
+x-auth:
+  session:
+    scheme: signed_session_cookie
+    cookie_name: sl_session
+    attributes:
+      HttpOnly: true
+      SameSite: Lax
+      Secure: true_when_ENV_prod_harness
+      Path: /
+    absolute_ttl_minutes: 480
+    idle_ttl_minutes: 30
+    rotation: rotate session id on login; logout invalidates server-side session
+    csrf:
+      header: X-CSRF-Token
+      transport: returned by POST /auth/login and GET /me; compared with the session claim
+      required_for: every unsafe method authenticated by sessionCookie
+      exemptions:
+        - /auth/login
+        - /agent/tools/{tool}
+        - /offers/{token}/accept
+      origin_check: >
+        For unsafe session requests, validate Origin/Referer against the configured
+        application origin before accepting the CSRF token.
+  login_modes:
+    password:
+      body: mode=password, email, password
+      hashing: Argon2id
+      status: available in prod_harness; demo seed uses synthetic credentials only
+    demo:
+      body: mode=demo, user_id
+      condition: DEMO_MODE=1
+      rule: >
+        Demo role switcher. No password is required. A disabled user (for example the
+        seeded HR on maternity leave) cannot be selected; the endpoint returns 403
+        `user_disabled`.
+  agent_tokens:
+    scheme: http_bearer
+    header: Authorization
+    format: Bearer sl_agent_<token_id>.<secret>
+    validation: constant-time SHA-256 secret check; status must be active and unexpired
+    scopes: [employee, manager, director, hr, interviewer, candidate_token, accountant, task_owner]
+    principal: >
+      Tokens are minted for a user, carry a fixed scope set, and are audited as
+      `actor=agent`, `on_behalf_of=<user>`. A token never exceeds the actor's effective
+      permissions at call time; access is further filtered by the actor's role and ABAC.
+  offer_tokens:
+    transport: path parameter of POST /offers/{token}/accept
+    properties: opaque, single-use, expiry bound to offers.expires_at
+    scope: one candidate and one offer only
+    failures: 401 `offer_token_invalid` or 410 `offer_expired`; no data leak otherwise
+  export_tokens:
+    issued_by: agent tool export_payroll
+    transport: download_token query parameter of GET /exports/pontaj or /exports/borderou
+    properties: opaque, single-use, 300-second TTL, bound to principal + period + export kind
+    failures: 401 `export_token_invalid`; no data leak otherwise
+    audit: exchange is audited as read_access_export with the agent token id
+  public:
+    routes:
+      - /healthz
+      - /readyz
+      - /version
+      - /auth/login
+      - /offers/{token}/accept
+  internal:
+    routes: [/metrics]
+    rule: bound to loopback or the compose health/metrics network; no end-user RBAC
+
+x-idempotency:
+  header: Idempotency-Key
+  format: '^[A-Za-z0-9._:-]{8,128}$'
+  required_for: every POST/PUT business mutation, including confirm calls of agent tools
+  exempt:
+    - /auth/login
+    - /auth/logout
+    - /healthz
+    - /readyz
+    - /version
+    - agent tool dry_run calls
+  ttl_hours: 24
+  scope: authenticated principal + HTTP method + canonical path
+  request_hash: sha256 over canonical JSON body (sorted keys, UTF-8) and path parameters
+  replay: >
+    A repeated key with the same request hash returns the stored response, the same status,
+    and `Idempotency-Replayed: true`. The effect is not repeated.
+  payload_mismatch: 409 `idempotency_key_reused`
+  in_flight: 409 `idempotency_in_progress` with Retry-After
+  invalid_key: 400 `invalid_idempotency_key`
+  storage_rule: only completed 2xx/4xx application responses are stored; 5xx responses are not
+  agent_tool_rule: >
+    The key is required on the confirm call, not on dry_run. Preview is bound to the
+    confirm token; replay of a confirmed call returns the original result.
+
+x-two-phase:
+  transport: POST /agent/tools/{tool}
+  applies_to_mutating_tools_only: true
+  flow:
+    - step: dry_run
+      request: dry_run=true, no confirm_token
+      effect: no domain mutation, no outbox event, no document; preview + audit preview only
+      response: 200 `AgentToolPreviewResponse`
+    - step: confirm
+      request: dry_run=false, confirm_token, preview_hash, identical arguments, Idempotency-Key
+      effect: server re-validates all facts and permissions, then executes atomically
+      response: 200 `AgentToolAppliedResponse`
+  confirm_token:
+    format: opaque `ct_` + 32 random bytes, base64url
+    ttl_seconds: 600
+    single_use: true
+    binding: token_id + tool + subject + normalized arguments hash + preview_hash
+    stale_facts: 409 `preview_stale`; client must dry-run again and show a new preview
+  details: SPEC/12_AGENT_TOOLS.yaml
+
+x-pagination:
+  style: page_number
+  parameters:
+    page: 1-based, default 1
+    page_size: default 20, max 100
+    sort: comma-separated fields; prefix `-` for descending
+  response_envelope:
+    items: array
+    meta:
+      page: integer
+      page_size: integer
+      total: integer
+      pages: integer
+  filters: endpoint-specific; unknown filters return 422 `validation_failed`
+
+x-concurrency:
+  mechanism: optimistic_locking
+  field: version
+  rule: >
+    Mutating commands carry `expected_version` (single resource) or per-item versions
+    (batch). A mismatch returns 409 `version_mismatch`; the response includes the current
+    version so the client can refresh.
+  response_status: 409
+  note: "This follows SPEC/08_NFR.yaml (`conflict_response: 409`)."
+
+x-rate-limits:
+  default_api: 120 requests/minute/principal
+  session_login: 5 attempts/minute/IP and 10/hour/account
+  agent_tools: 60 requests/minute/token default; per-tool overrides are listed in SPEC/12_AGENT_TOOLS.yaml
+  llm_parse_cv: 20 requests/hour/user
+  exports: 10 requests/hour/user
+  response: 429 `rate_limited` with Retry-After and RateLimit-* headers
+
+x-offline:
+  env: OFFLINE=1
+  rule: all outbound HTTP is blocked at the client layer; deterministic endpoints are unaffected
+  llm_endpoints:
+    - POST /hr/candidates/{id}/parse-cv
+  degradation:
+    parse_cv: "200 with `degraded: true` and an empty/partial profile that requires manual review"
+    agent_tools: never call an LLM; no degradation
+  claim: No endpoint claims AI output when OFFLINE=1.
+
+x-rbac:
+  model: deny_by_default_rbac_plus_abac
+  roles: [employee, manager, director, hr, accountant, owner]
+  scopes: [employee, manager, director, hr, interviewer, candidate_token, accountant, task_owner]
+  effective_permissions: >
+    role grants + active delegation scope + explicit assignment (interviewer, task_owner)
+    + agent-token scopes, intersected. SoD checks are applied after permission resolution and
+    cannot be waived by delegation or token scope.
+  authority: SPEC/13_RBAC_MATRIX.md
+
+x-audit:
+  rule: every business mutation and every agent-tool call (including dry_run) writes an audit row
+  actor_model: actor_user_id + optional agent_token_id + on_behalf_of_user_id + delegation_id
+  fields:
+    - audit_id
+    - occurred_at
+    - actor_user_id
+    - actor_role
+    - agent_token_id
+    - on_behalf_of_user_id
+    - delegation_id
+    - action
+    - entity_type
+    - entity_id
+    - request_id
+    - trace_id
+    - outcome
+    - error_code
+    - before_hash
+    - after_hash
+    - preview_hash
+    - idempotency_key_hash
+    - request_id_header
+  chain: sha256(prev_hash, canonical_row)
+  immutability: append-only; no UPDATE/DELETE through the API
+  reads: sensitive reads (dossier, documents, trace, exports) are audited as read_access
+
+x-state-machines:
+  note: >
+    Canonical state names are defined in SPEC/02_DOMAIN.yaml and listed in
+    SPEC/00_INDEX.md section 4. This section is the API-level trigger map only.
+  request:
+    authority: SPEC/02_DOMAIN.yaml#state_machines.request
+    states: [draft, submitted, auto_approved, pending_manager, pending_director, needs_doc, approved, rejected, cancelled, materialized, recorded, closed, vetoed]
+    api_triggers:
+      - operation: me_requests_create
+        from: [new]
+        to: [submitted, auto_approved, pending_manager, pending_director, needs_doc, rejected]
+        note: Routing is synchronous and policy-driven; no client-supplied route.
+      - operation: me_sick_create
+        from: [new]
+        to: [recorded]
+        note: Sick leave has no approval step.
+      - operation: manager_request_decide
+        from: [pending_manager, pending_director]
+        to: [approved, rejected]
+      - operation: manager_request_decide
+        from: [auto_approved, approved, materialized]
+        to: [vetoed]
+        note: Veto is allowed to manager or director only inside the veto window and before the absence starts (SPEC/03_POLICIES.yaml).
+      - operation: director_batch_sign
+        from: [pending_director]
+        to: [approved, rejected]
+      - operation: internal_escalation
+        from: [pending_manager]
+        to: [pending_director]
+        note: Approver unavailable or exception escalated; SoD and fallback resolution run first.
+      - operation: internal_document_accept
+        from: [needs_doc]
+        to: [submitted]
+        note: Required documents accepted; policy re-evaluation resumes.
+      - operation: internal_scheduler
+        from: [approved, auto_approved]
+        to: [materialized]
+      - operation: internal_scheduler
+        from: [recorded]
+        to: [materialized]
+      - operation: internal_scheduler
+        from: [materialized, recorded]
+        to: [closed]
+      - operation: internal_offboarding
+        from: [submitted, pending_manager, pending_director, approved]
+        to: [cancelled]
+        note: Pending requests are cancelled or reassigned when an offboarding case reaches date X.
+  approval:
+    authority: SPEC/02_DOMAIN.yaml#state_machines.approval
+    states: [pending, approved, rejected, delegated, vetoed]
+    api_triggers:
+      - operation: manager_request_decide
+        from: [pending]
+        to: [approved, rejected]
+      - operation: manager_request_decide
+        from: [approved]
+        to: [vetoed]
+        note: The `approved -> vetoed` edge is the post-approval veto window edge from SPEC/02_DOMAIN.yaml.
+      - operation: internal_delegation
+        from: [pending]
+        to: [delegated]
+  absence:
+    authority: SPEC/02_DOMAIN.yaml#state_machines.absence
+    states: [planned, active, completed, cancelled]
+    api_triggers:
+      - operation: me_requests_create
+        from: [new]
+        to: [planned]
+        note: Materialization creates a planned absence; auto-approved requests materialize immediately.
+      - operation: manager_request_decide
+        from: [planned]
+        to: [cancelled]
+        note: Rejection or veto after materialization cancels the absence.
+      - operation: internal_scheduler
+        from: [planned]
+        to: [active]
+      - operation: internal_scheduler
+        from: [active]
+        to: [completed]
+  offboarding_case:
+    authority: SPEC/02_DOMAIN.yaml#state_machines.offboarding_case
+    states: [initiated, notice_running, handover, settled, terminated, archived]
+    api_triggers:
+      - operation: me_resignation_create
+        from: [new]
+        to: [initiated]
+      - operation: hr_offboarding_task_complete
+        from: [initiated, notice_running, handover]
+        to: [notice_running, handover, settled]
+      - operation: internal_scheduler
+        from: [settled]
+        to: [terminated]
+      - operation: internal_scheduler
+        from: [terminated]
+        to: [archived]
+  offer:
+    authority: SPEC/02_DOMAIN.yaml#state_machines.offer
+    states: [draft, sent, accepted, declined, expired]
+    api_triggers:
+      - operation: hr_offers_create
+        from: [new]
+        to: [draft, sent]
+      - operation: offer_accept
+        from: [sent]
+        to: [accepted]
+        note: A draft offer has no Tier-0 send route; the normal flow creates and sends in one action.
+      - operation: internal_scheduler
+        from: [sent]
+        to: [expired]
+  candidate:
+    authority: SPEC/02_DOMAIN.yaml#state_machines.candidate
+    states: [applied, screening, interview, decision, offer_sent, offer_accepted, hired, rejected]
+    api_triggers:
+      - operation: hr_candidates_create
+        from: [new]
+        to: [applied]
+      - operation: hr_candidate_parse_cv
+        from: [applied]
+        to: [applied, screening]
+        note: Optional human-triggered advance; parsing alone never rejects.
+      - operation: hr_interviews_create
+        from: [screening]
+        to: [interview]
+      - operation: hr_offers_create
+        from: [interview, decision]
+        to: [offer_sent]
+      - operation: offer_accept
+        from: [offer_sent]
+        to: [offer_accepted, hired]
+  employee:
+    authority: SPEC/02_DOMAIN.yaml#state_machines.employee
+    states: [active, on_leave, leaving, terminated, alumni]
+    api_triggers:
+      - operation: offer_accept
+        from: [new]
+        to: [active]
+      - operation: me_resignation_create
+        from: [active, on_leave]
+        to: [leaving]
+      - operation: internal_scheduler
+        from: [leaving]
+        to: [terminated]
+      - operation: internal_scheduler
+        from: [terminated]
+        to: [alumni]
+  task:
+    authority: SPEC/02_DOMAIN.yaml#state_machines.lifecycle_task
+    states: [pending, in_progress, done, blocked]
+    api_triggers:
+      - operation: hr_offboarding_task_complete
+        from: [pending, in_progress]
+        to: [done]
+        note: A blocked task must transition to in_progress after its block is resolved; it cannot jump to done.
+  document:
+    authority: SPEC/02_DOMAIN.yaml#state_machines.document
+    states: [draft, generated, voided]
+    note: Generated documents are immutable; `voided` is a human action outside the Tier-0 API.
+
+x-dto-mapping:
+  note: >
+    Wire DTOs are projections, not a second domain model. The field names below are the
+    API contract; the right-hand side is the authoritative field or derivation in
+    SPEC/02_DOMAIN.yaml. Enumerations that are canonical in SPEC/02_DOMAIN.yaml or
+    SPEC/03_POLICIES.yaml are reused verbatim on the wire.
+  request_view:
+    request_type: requests.request_type (absence or resignation)
+    requested_by_user_id: requests.requested_by_user_id
+    subject_employee_id: requests.subject_employee_id
+    date_range: requests.starts_on + requests.ends_on
+    days_count: requests.days_count
+    hours_count: requests.hours_count
+    current_approver_user_id: requests.current_approver_user_id
+    policy_id: approval_policies.code
+    policy_version: approval_policies.version_no (integer)
+    policy_version_label: derived "<policy_id>_v<version_no>"
+    decision_trace_id: latest decision_traces.id for the request (derived)
+    alternatives: decision_traces.alternatives (derived)
+    required_documents: policy document requirements (derived)
+  approval_view:
+    step_no: approvals.step_no
+    approver_user_id: approvals.approver_user_id
+    is_fallback: approvals.is_fallback
+    delegated_from_user_id: approvals.delegated_from_user_id
+    sod_rule: derived SoD rule id recorded in the audit row
+  lifecycle_task_view:
+    assigned_user_id: lifecycle_tasks.assigned_user_id
+    due_at: lifecycle_tasks.due_at
+    task_type: lifecycle_tasks.task_type
+    sequence: lifecycle_tasks.sequence
+  offboarding_case_view:
+    trigger: derived from offboarding_cases.reason and the initiating event
+    notice: offboarding_cases.notice_days + notice_basis + last_working_day
+    compensation: offboarding_cases.unused_leave_days + compensation_amount + currency
+    access_revocation_date: offboarding_cases.termination_date (date X)
+  offer_view:
+    salary: offers.salary_amount + offers.currency as the Money value object
+    probation_end_date: offers.probation_end_date (computed from the requested probation months)
+    document: documents row referenced by offers.document_id
+  document_view:
+    template_version: documents.template_version (integer, >= 1)
+    template_sha256: documents.template_sha256
+    sha256: documents.sha256
+    file_name: documents.file_name
+  candidate_view:
+    first_name: candidates.first_name
+    last_name: candidates.last_name
+    applied_at: candidates.applied_at
+    profile: candidates.cv_parsed
+  interview_view:
+    interviewer_employee_ids: interviews.interviewer_employee_ids
+    interview_context: derived from interviews + scorecards + ordered scorecard criteria config
+    proposed_slots: interviews.proposed_slots
+    scheduled_at: interviews.scheduled_at
+    duration_minutes: interviews.duration_minutes
+    round: interviews.round
+  scorecard_view:
+    interviewer_user_id: scorecards.interviewer_user_id
+    interviewer_employee_id: scorecards.interviewer_employee_id
+    ratings: scorecards.ratings
+    is_blind: scorecards.is_blind
+  policy_rule_view:
+    id: policy_rules.code
+  user_view:
+    role: users.role (single role per user; the demo role switcher selects a user)
+    scopes: effective scopes derived from role + active delegation + assignment
+    org_unit_ids: derived from the linked employee, empty for non-employee principals
+    display_name: people.first_name + people.last_name
+    locale: people.locale
+
+x-error-model:
+  format: RFC 7807 application/problem+json
+  required_fields: [type, title, status, code, request_id]
+  type_uri: 'urn:staffloop:problem:<code>'
+  stability: code is the stable contract; title/detail are English diagnostics
+  field_errors: JSON Pointer list for 422 responses
+  request_id: echoed from X-Request-ID or generated
+  trace_id: present when a policy or tool evaluation produced a trace
+
+x-error-codes:
+  - code: validation_failed
+    status: 422
+    meaning: Request body, query, or path failed schema or domain validation.
+  - code: invalid_period
+    status: 422
+    meaning: Period is not YYYY-MM or is outside the allowed export range.
+  - code: unsupported_media_type
+    status: 415
+    meaning: Content-Type is not application/json (or the declared binary type).
+  - code: payload_too_large
+    status: 413
+    meaning: Request body exceeds the configured limit (64 KiB for agent calls).
+  - code: authentication_required
+    status: 401
+    meaning: No valid session or bearer token.
+  - code: invalid_credentials
+    status: 401
+    meaning: Email/password login failed.
+  - code: session_expired
+    status: 401
+    meaning: Session is past idle or absolute TTL.
+  - code: user_disabled
+    status: 403
+    meaning: The principal exists but is disabled.
+  - code: csrf_failed
+    status: 403
+    meaning: Missing, mismatched, or expired CSRF token on a session mutation.
+  - code: forbidden
+    status: 403
+    meaning: Permission denied by RBAC/ABAC.
+  - code: not_found
+    status: 404
+    meaning: Resource does not exist or is outside the caller's scope (no existence leak).
+  - code: conflict
+    status: 409
+    meaning: Generic state conflict where no more specific code applies.
+  - code: state_conflict
+    status: 409
+    meaning: The command is not valid from the current state.
+  - code: version_mismatch
+    status: 409
+    meaning: expected_version does not match the stored version.
+  - code: idempotency_key_reused
+    status: 409
+    meaning: The same key was used with a different request hash.
+  - code: idempotency_in_progress
+    status: 409
+    meaning: A request with the same key is still in flight.
+  - code: invalid_idempotency_key
+    status: 400
+    meaning: Key is missing or does not match the allowed format.
+  - code: two_phase_required
+    status: 428
+    meaning: A mutating agent tool was called without dry_run/confirm_token.
+  - code: confirm_token_invalid
+    status: 409
+    meaning: Confirm token is unknown, bound to another tool/subject, or malformed.
+  - code: confirm_token_expired
+    status: 410
+    meaning: Confirm token exceeded its 600-second TTL.
+  - code: confirm_token_consumed
+    status: 409
+    meaning: Confirm token was already used with a different idempotency key.
+  - code: preview_mismatch
+    status: 409
+    meaning: Confirm arguments or preview_hash do not match the dry-run preview.
+  - code: preview_stale
+    status: 409
+    meaning: Facts, policy, approver, or balance changed after the preview; dry-run again.
+  - code: sod_self_approval
+    status: 403
+    meaning: The caller cannot decide their own request or a request they own.
+  - code: sod_route_mismatch
+    status: 403
+    meaning: The caller is not the current approver for this request/level.
+  - code: sod_owner_required
+    status: 403
+    meaning: The request requires the owner (for example a director-originated request).
+  - code: delegation_invalid
+    status: 403
+    meaning: Delegation is absent, expired, revoked, or out of scope.
+  - code: approver_unavailable
+    status: 409
+    meaning: No active approver and no fallback; the request remains pending.
+  - code: not_eligible
+    status: 422
+    meaning: Policy or domain eligibility failed (balance, notice, probation, documents).
+  - code: document_required
+    status: 422
+    meaning: A required supporting document is missing.
+  - code: policy_not_effective
+    status: 422
+    meaning: No policy version is effective for the requested date.
+  - code: overlap_conflict
+    status: 409
+    meaning: The requested absence overlaps an existing active or pending absence.
+  - code: sick_overlap
+    status: 409
+    meaning: A sick episode overlaps another sick episode for the same employee.
+  - code: interview_exists
+    status: 409
+    meaning: An active interview already exists for this candidate and requisition.
+  - code: scorecard_locked
+    status: 409
+    meaning: A scorecard was already submitted and cannot be overwritten.
+  - code: offer_exists
+    status: 409
+    meaning: An active offer already exists for this candidate and requisition.
+  - code: offer_token_invalid
+    status: 401
+    meaning: Offer token is unknown or malformed.
+  - code: offer_expired
+    status: 410
+    meaning: Offer token expired or the offer is no longer acceptable.
+  - code: offer_already_accepted
+    status: 409
+    meaning: Offer was accepted under a different key; the employee already exists.
+  - code: export_token_invalid
+    status: 401
+    meaning: One-time export download token is unknown, expired, or already used.
+  - code: offboarding_exists
+    status: 409
+    meaning: An active offboarding case already exists for this employee.
+  - code: task_already_done
+    status: 409
+    meaning: The task is already done under a different key.
+  - code: task_not_assigned
+    status: 403
+    meaning: The caller is not the task owner.
+  - code: scope_insufficient
+    status: 403
+    meaning: Agent token lacks the required scope.
+  - code: token_invalid
+    status: 401
+    meaning: Agent token is unknown or malformed.
+  - code: token_expired
+    status: 401
+    meaning: Agent token is expired.
+  - code: token_revoked
+    status: 401
+    meaning: Agent token was revoked.
+  - code: rate_limited
+    status: 429
+    meaning: Rate limit exceeded; Retry-After is set.
+  - code: demo_mode_disabled
+    status: 404
+    meaning: Demo endpoints are hidden when DEMO_MODE is not 1.
+  - code: ai_unavailable
+    status: 503
+    meaning: LLM mode was explicitly required but the provider is unavailable.
+  - code: internal_error
+    status: 500
+    meaning: Unhandled server error; request_id is the support key.
+  - code: database_unavailable
+    status: 503
+    meaning: Database temporarily unavailable; Retry-After is set.
+  - code: dependency_timeout
+    status: 504
+    meaning: Downstream dependency timed out after retries.
+
+paths:
+  /auth/login:
+    post:
+      tags: [auth]
+      operationId: auth_login
+      summary: Start a session
+      description: |
+        Password login for prod_harness and synthetic demo users. When DEMO_MODE=1 a demo
+        role switch (`mode=demo`, `user_id`) is available without a password. A disabled
+        user cannot log in. On success sets the `sl_session` cookie and returns the CSRF
+        token and principal.
+      security: []
+      x-csrf: exempt
+      x-idempotency: exempt
+      x-audit: login_success_and_failure
+      x-rate-limit: session_login
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginRequest'
+      responses:
+        '200':
+          description: Session established.
+          headers:
+            Set-Cookie:
+              description: Signed session cookie `sl_session`.
+              schema:
+                type: string
+            X-Request-ID:
+              $ref: '#/components/headers/XRequestID'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LoginResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+
+  /auth/logout:
+    post:
+      tags: [auth]
+      operationId: auth_logout
+      summary: End the current session
+      description: Invalidates the server-side session and clears the cookie. Safe to retry; no business state changes.
+      security:
+        - sessionCookie: []
+      x-csrf: required
+      x-idempotency: exempt
+      x-audit: logout
+      responses:
+        '204':
+          description: Session ended (also returned when the session was already invalid).
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /me:
+    get:
+      tags: [auth]
+      operationId: me_read
+      summary: Current principal, role, scopes, delegation, and CSRF token
+      security:
+        - sessionCookie: []
+      x-audit: read_access_self
+      responses:
+        '200':
+          description: Current principal.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MeResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /me/requests:
+    get:
+      tags: [me]
+      operationId: me_requests_list
+      summary: List the caller's requests
+      security:
+        - sessionCookie: []
+      x-rbac:
+        roles: [employee, manager, director, hr, accountant]
+        abac: self_only
+      x-audit: read_access_self
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+        - $ref: '#/components/parameters/Sort'
+        - name: status
+          in: query
+          required: false
+          style: form
+          explode: true
+          schema:
+            type: array
+            items:
+              $ref: '#/components/schemas/RequestStatus'
+        - name: absence_type
+          in: query
+          required: false
+          schema:
+            $ref: '#/components/schemas/AbsenceType'
+        - name: from
+          in: query
+          required: false
+          schema:
+            type: string
+            format: date
+        - name: to
+          in: query
+          required: false
+          schema:
+            type: string
+            format: date
+      responses:
+        '200':
+          description: Paginated list of the caller's requests.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RequestList'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+    post:
+      tags: [me]
+      operationId: me_requests_create
+      summary: Submit a leave request
+      description: |
+        Creates and synchronously evaluates a leave request. The client supplies intent
+        only; the server computes days, holidays, balance, coverage, blackout, notice,
+        documents, route, trace, and alternatives. `sick` is not accepted here; use
+        `POST /me/sick`. If the policy outcome is `auto_approve`, the request may be
+        auto-approved and materialized immediately, subject to a manager veto window.
+      security:
+        - sessionCookie: []
+      x-rbac:
+        roles: [employee, manager, director, hr, accountant]
+        abac: self_only
+      x-csrf: required
+      x-idempotency: required
+      x-audit: mutation
+      x-state-transition: new->submitted|auto_approved|pending_manager|pending_director|needs_doc
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LeaveCreateRequest'
+      responses:
+        '201':
+          description: Request created and evaluated.
+          headers:
+            Location:
+              description: Trace URL for the created request.
+              schema:
+                type: string
+            X-Request-ID:
+              $ref: '#/components/headers/XRequestID'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LeaveCreateResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+
+  /me/sick:
+    post:
+      tags: [me]
+      operationId: me_sick_create
+      summary: Record a sick leave (no approval)
+      description: |
+        Records a sick episode. No approval is created. The server computes the pay split
+        (first 5 calendar days per episode employer-paid, capped at 15 employer-paid days
+        per calendar year, remainder CNAS), materializes the absence, fires a coverage
+        alert, and maps a borderou payroll row. A medical certificate reference is
+        required; no diagnosis is accepted or stored.
+      security:
+        - sessionCookie: []
+      x-rbac:
+        roles: [employee, manager, director, hr, accountant]
+        abac: self_only
+      x-csrf: required
+      x-idempotency: required
+      x-audit: mutation
+      x-state-transition: new->recorded
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SickCreateRequest'
+      responses:
+        '201':
+          description: Sick leave recorded.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SickCreateResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /me/resignation:
+    post:
+      tags: [me]
+      operationId: me_resignation_create
+      summary: Submit a resignation and open an offboarding case
+      description: |
+        Creates a resignation Request row (for the single inbox) and an offboarding case,
+        computes notice and last working day from the configured notice rules, computes
+        unused annual leave compensation for all unused days, and seeds the handover
+        checklist. It does not terminate employment; the employee remains `leaving` until
+        the human-signed order and date X.
+      security:
+        - sessionCookie: []
+      x-rbac:
+        roles: [employee, manager, director, hr, accountant]
+        abac: self_only
+      x-csrf: required
+      x-idempotency: required
+      x-audit: mutation
+      x-state-transition: employee.active->employee.leaving
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ResignationCreateRequest'
+      responses:
+        '201':
+          description: Offboarding case initiated.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ResignationResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /me/calendar:
+    get:
+      tags: [me, calendar]
+      operationId: me_calendar_read
+      summary: Personal calendar with own absences, holidays, and blackouts
+      security:
+        - sessionCookie: []
+      x-rbac:
+        roles: [employee, manager, director, hr, accountant]
+        abac: self_only
+      x-audit: read_access_self
+      parameters:
+        - name: from
+          in: query
+          required: true
+          schema:
+            type: string
+            format: date
+        - name: to
+          in: query
+          required: true
+          schema:
+            type: string
+            format: date
+      responses:
+        '200':
+          description: Personal calendar.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CalendarResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /manager/inbox:
+    get:
+      tags: [manager]
+      operationId: manager_inbox_list
+      summary: Team approval inbox
+      description: Requests awaiting the caller, including delegated approvals and three ranked alternatives for conflicts.
+      security:
+        - sessionCookie: []
+      x-rbac:
+        roles: [manager, director]
+        abac: org_unit_subtree_and_approver_route
+      x-audit: read_access_team
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+        - name: status
+          in: query
+          required: false
+          schema:
+            type: array
+            items:
+              $ref: '#/components/schemas/RequestStatus'
+      responses:
+        '200':
+          description: Paginated inbox.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InboxResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /manager/requests/{id}/decide:
+    post:
+      tags: [manager]
+      operationId: manager_request_decide
+      summary: Approve, reject, or veto a request
+      description: |
+        Single decision endpoint for any approver (manager, director, or owner) who is the
+        current approver after policy routing, delegation, and fallback. The server resolves
+        the approver and enforces SoD: no self-approval; a director-originated request goes
+        to the owner; an HR-originated request goes to the director; an absent approver uses
+        delegation, otherwise fallback `manager.manager -> director -> owner`. A manager may
+        veto an auto-approved or materialized request only inside the policy veto window and
+        before the absence starts. `veto` and
+        `reject` require a comment. The optional `alternative_id` must be one of the
+        alternatives returned by the preview/list for this request.
+      security:
+        - sessionCookie: []
+      x-rbac:
+        roles: [manager, director, owner]
+        abac: current_approver_or_active_delegate
+      x-csrf: required
+      x-idempotency: required
+      x-audit: mutation_with_sod
+      x-state-transition: pending_manager|pending_director|auto_approved->approved|rejected|vetoed
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DecisionRequest'
+      responses:
+        '200':
+          description: Decision recorded.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DecisionResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /manager/team-calendar:
+    get:
+      tags: [manager, calendar]
+      operationId: manager_team_calendar_read
+      summary: Team calendar with absences, coverage, and blackouts
+      description: Absences are category-only for managers; certificate metadata and notes are never returned.
+      security:
+        - sessionCookie: []
+      x-rbac:
+        roles: [manager, director]
+        abac: org_unit_subtree
+      x-audit: read_access_team
+      parameters:
+        - name: from
+          in: query
+          required: true
+          schema:
+            type: string
+            format: date
+        - name: to
+          in: query
+          required: true
+          schema:
+            type: string
+            format: date
+        - name: org_unit_id
+          in: query
+          required: false
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Team calendar.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CalendarResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /director/exceptions:
+    get:
+      tags: [director]
+      operationId: director_exceptions_list
+      summary: Director exception queue
+      security:
+        - sessionCookie: []
+      x-rbac:
+        roles: [director, owner]
+        abac: company_wide
+      x-audit: read_access_company
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+        - name: kind
+          in: query
+          required: false
+          schema:
+            $ref: '#/components/schemas/ExceptionKind'
+        - name: severity
+          in: query
+          required: false
+          schema:
+            $ref: '#/components/schemas/Severity'
+      responses:
+        '200':
+          description: Exception queue.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ExceptionList'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /director/batch-sign:
+    post:
+      tags: [director]
+      operationId: director_batch_sign
+      summary: Batch approve or reject director-level requests
+      description: |
+        Batch decisions are per-item and each item is SoD-checked independently. With
+        `continue_on_conflict: false` (default) one failing item fails the whole batch with
+        409 and no item is applied. With `continue_on_conflict: true`, successful items are
+        applied and failures are reported in `results`; the batch still returns 200.
+        Maximum 50 items. The batch is one idempotency scope.
+      security:
+        - sessionCookie: []
+      x-rbac:
+        roles: [director, owner]
+        abac: company_wide_but_owner_only_for_director_hr_escalations
+      x-csrf: required
+      x-idempotency: required
+      x-audit: mutation_with_sod
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BatchSignRequest'
+      responses:
+        '200':
+          description: Batch processed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BatchSignResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /admin/policies:
+    get:
+      tags: [admin]
+      operationId: admin_policies_read
+      summary: Read effective and historical policy versions
+      security:
+        - sessionCookie: []
+      x-rbac:
+        roles: [hr, director, owner]
+        abac: policy_read
+      x-audit: read_access
+      parameters:
+        - name: policy_id
+          in: query
+          required: false
+          schema:
+            type: string
+            default: leave_approval
+        - name: as_of
+          in: query
+          required: false
+          schema:
+            type: string
+            format: date
+            description: Select the version effective on this date (virtual clock date if omitted).
+      responses:
+        '200':
+          description: Policy versions.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PolicyList'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+    put:
+      tags: [admin]
+      operationId: admin_policies_write
+      summary: Create a new effective-dated policy version
+      description: |
+        Policies are data, not code. The condition payload is the typed AST defined in
+        SPEC/15_POLICY_ENGINE.md; only `all/any/not` and comparisons are allowed. A new
+        version never mutates history; existing DecisionTraces keep their version. The
+        owner may override, and the override is audited separately.
+      security:
+        - sessionCookie: []
+      x-rbac:
+        roles: [director, owner]
+        abac: policy_write_owner_override
+      x-csrf: required
+      x-idempotency: required
+      x-audit: mutation_high_risk
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PolicyUpdateRequest'
+      responses:
+        '200':
+          description: New policy version created.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PolicyView'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /hr/requisitions:
+    get:
+      tags: [hr]
+      operationId: hr_requisitions_list
+      summary: List requisitions
+      security:
+        - sessionCookie: []
+      x-rbac:
+        roles: [hr, director]
+        abac: hr_company_wide_or_active_hr_delegation
+      x-audit: read_access
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+        - name: org_unit_id
+          in: query
+          required: false
+          schema:
+            type: string
+            format: uuid
+        - name: open_only
+          in: query
+          required: false
+          schema:
+            type: boolean
+            default: false
+      responses:
+        '200':
+          description: Requisition list.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RequisitionList'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+    post:
+      tags: [hr]
+      operationId: hr_requisitions_create
+      summary: Create a requisition
+      security:
+        - sessionCookie: []
+      x-rbac:
+        roles: [hr, director]
+        abac: hr_company_wide_or_active_hr_delegation
+      x-csrf: required
+      x-idempotency: required
+      x-audit: mutation
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RequisitionCreateRequest'
+      responses:
+        '201':
+          description: Requisition created.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RequisitionView'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /hr/candidates:
+    get:
+      tags: [hr]
+      operationId: hr_candidates_list
+      summary: List or read candidates, including the assigned interviewer read path
+      description: |
+        HR and director see the candidate board company-wide. An assigned interviewer
+        (employee, manager, or director with an active interviewer assignment) may read
+        exactly one assigned candidate by supplying `interview_id` (or `candidate_id`);
+        `assigned_to_me=true` is an optional explicit hint. The response includes
+        `interview_context` with the interview,
+        scorecard state, and the five scorecard criteria. An interviewer query without a
+        candidate/interview filter or outside the assignment returns 403/404; the endpoint
+        never exposes other interviews or scorecards.
+      security:
+        - sessionCookie: []
+      x-rbac:
+        roles: [hr, director, employee, manager]
+        scopes: [hr, director, interviewer]
+        abac: hr_company_wide_or_active_hr_delegation_or_assigned_interviewer
+      x-audit: read_access
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+        - name: requisition_id
+          in: query
+          required: false
+          schema:
+            type: string
+            format: uuid
+        - name: candidate_id
+          in: query
+          required: false
+          schema:
+            type: string
+            format: uuid
+        - name: interview_id
+          in: query
+          required: false
+          schema:
+            type: string
+            format: uuid
+        - name: assigned_to_me
+          in: query
+          required: false
+          schema:
+            type: boolean
+            default: false
+        - name: status
+          in: query
+          required: false
+          schema:
+            $ref: '#/components/schemas/CandidateStatus'
+        - name: q
+          in: query
+          required: false
+          schema:
+            type: string
+            maxLength: 100
+      responses:
+        '200':
+          description: Candidate list.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CandidateList'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+    post:
+      tags: [hr]
+      operationId: hr_candidates_create
+      summary: Create a candidate
+      security:
+        - sessionCookie: []
+      x-rbac:
+        roles: [hr, director]
+        abac: hr_company_wide_or_active_hr_delegation
+      x-csrf: required
+      x-idempotency: required
+      x-audit: mutation
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CandidateCreateRequest'
+      responses:
+        '201':
+          description: Candidate created.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CandidateView'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /hr/candidates/{id}/parse-cv:
+    post:
+      tags: [hr]
+      operationId: hr_candidate_parse_cv
+      summary: Parse a CV into a cited candidate profile
+      description: |
+        LLM edge only. Every extracted statement must carry a citation to the source
+        document. The result is a draft that requires human review; no auto-reject and no
+        status change beyond an optional explicit `advance_to_screening`. Under
+        `OFFLINE=1` or an open circuit breaker the endpoint returns 200 with
+        `degraded: true`, no citations, and an empty/partial profile for manual entry.
+      security:
+        - sessionCookie: []
+      x-rbac:
+        roles: [hr, director]
+        abac: hr_company_wide_or_active_hr_delegation
+      x-csrf: required
+      x-idempotency: required
+      x-audit: mutation_ai_assist
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CvParseRequest'
+      responses:
+        '200':
+          description: Parsed profile (possibly degraded).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CvParseResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+
+  /hr/interviews:
+    post:
+      tags: [hr]
+      operationId: hr_interviews_create
+      summary: Schedule an interview with three ranked slots
+      description: |
+        Proposes exactly three availability-engine slots. The client may select one
+        (`selected_slot_index`); otherwise the best-ranked slot is selected. Interviewers
+        must be free for the selected slot. Scorecards are blind until all assigned
+        interviewers submit.
+      security:
+        - sessionCookie: []
+      x-rbac:
+        roles: [hr, director]
+        abac: hr_company_wide_or_active_hr_delegation
+      x-csrf: required
+      x-idempotency: required
+      x-audit: mutation
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/InterviewCreateRequest'
+      responses:
+        '201':
+          description: Interview scheduled.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InterviewView'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /hr/scorecards:
+    post:
+      tags: [hr]
+      operationId: hr_scorecards_create
+      summary: Submit a blind interview scorecard
+      description: |
+        Callable only by an assigned interviewer with an active interviewer assignment,
+        including an HR user who is assigned as an interviewer. A scorecard is immutable
+        after submission and invisible to the other interviewer until both are submitted.
+        No auto-reject follows from a scorecard.
+      security:
+        - sessionCookie: []
+      x-rbac:
+        roles: [employee, manager, director, hr]
+        scopes: [interviewer]
+        abac: assigned_interviewer_only
+      x-csrf: required
+      x-idempotency: required
+      x-audit: mutation_blind
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ScorecardCreateRequest'
+      responses:
+        '201':
+          description: Scorecard submitted and locked.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ScorecardView'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /hr/offers:
+    post:
+      tags: [hr]
+      operationId: hr_offers_create
+      summary: Draft and send an offer
+      description: |
+        Creates an offer, generates the `offer` DOCX in the requested locale, stores the
+        template version and SHA-256, and optionally sends the one-time acceptance link.
+        Human decision required; no offer is auto-sent without an explicit human action.
+      security:
+        - sessionCookie: []
+      x-rbac:
+        roles: [hr, director]
+        abac: hr_company_wide_or_active_hr_delegation
+      x-csrf: required
+      x-idempotency: required
+      x-audit: mutation
+      x-state-transition: candidate.interview|decision->candidate.offer_sent
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OfferCreateRequest'
+      responses:
+        '201':
+          description: Offer created.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OfferView'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /offers/{token}/accept:
+    post:
+      tags: [hr]
+      operationId: offer_accept
+      summary: Accept an offer with the one-time candidate token
+      description: |
+        Public endpoint authenticated by the offer token, not by a session. Single-use and
+        time-bound. Accepting atomically creates exactly one Employee, EmploymentContract,
+        schedule, probation, accrual start, onboarding checklist, and CIM document. A
+        repeated confirm with the same Idempotency-Key returns the same employee; a
+        different key after acceptance returns 409 `offer_already_accepted`.
+      security: []
+      x-csrf: exempt
+      x-idempotency: required
+      x-audit: mutation_public_token
+      x-state-transition: offer.sent->offer.accepted; candidate.offer_sent->candidate.hired; employee.new->employee.active
+      parameters:
+        - name: token
+          in: path
+          required: true
+          schema:
+            type: string
+            minLength: 20
+            maxLength: 256
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OfferAcceptRequest'
+      responses:
+        '201':
+          description: Offer accepted and employee created.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OfferAcceptResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '410':
+          $ref: '#/components/responses/Gone'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /hr/offboarding:
+    get:
+      tags: [hr]
+      operationId: hr_offboarding_list
+      summary: List offboarding cases
+      security:
+        - sessionCookie: []
+      x-rbac:
+        roles: [hr, director]
+        abac: hr_company_wide_or_active_hr_delegation
+      x-audit: read_access
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+        - name: status
+          in: query
+          required: false
+          schema:
+            $ref: '#/components/schemas/OffboardingStatus'
+        - name: employee_id
+          in: query
+          required: false
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Offboarding case list.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OffboardingList'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /hr/offboarding/{id}/tasks/{task}/complete:
+    post:
+      tags: [hr]
+      operationId: hr_offboarding_task_complete
+      summary: Complete an offboarding checklist task
+      description: |
+        Completes one assigned lifecycle task with evidence. Task owners may be hr,
+        manager, director, or accountant; the ABAC check is assignment-based. Completing
+        the final task advances the case status. Access and agent-token revocation at
+        date X remains a scheduled, audited system action, not a client command.
+      security:
+        - sessionCookie: []
+      x-rbac:
+        roles: [hr, manager, director, accountant]
+        abac: assigned_task_owner_only
+      x-csrf: required
+      x-idempotency: required
+      x-audit: mutation
+      x-state-transition: task.pending|in_progress|blocked->task.done
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: task
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TaskCompleteRequest'
+      responses:
+        '200':
+          description: Task completed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TaskCompleteResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /calendar/company:
+    get:
+      tags: [calendar]
+      operationId: calendar_company_read
+      summary: Company calendar
+      description: |
+        Holidays, blackout periods, absences by category, and coverage. Medical certificate
+        metadata and notes are never returned here. `accountant` sees absence category and
+        pay-relevant fields only.
+      security:
+        - sessionCookie: []
+      x-rbac:
+        roles: [employee, manager, director, hr, accountant]
+        abac: company_wide_read_with_medical_minimization
+      x-audit: read_access_company
+      parameters:
+        - name: from
+          in: query
+          required: true
+          schema:
+            type: string
+            format: date
+        - name: to
+          in: query
+          required: true
+          schema:
+            type: string
+            format: date
+        - name: org_unit_id
+          in: query
+          required: false
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Company calendar.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CalendarResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /exports/pontaj:
+    get:
+      tags: [exports]
+      operationId: exports_pontaj_read
+      summary: Monthly pontaj CSV
+      description: |
+        CSV timesheet grid for the period. Accessible by accountant, hr, and director, or
+        by a one-time export token issued by the `export_payroll` agent tool. No medical
+        certificate details; sick leave appears as a category with pay code.
+      security:
+        - sessionCookie: []
+        - {}
+      x-rbac:
+        roles: [accountant, hr, director]
+        abac: finance_export_scope
+      x-audit: read_access_export
+      parameters:
+        - name: period
+          in: query
+          required: true
+          schema:
+            type: string
+            pattern: '^[0-9]{4}-(0[1-9]|1[0-2])$'
+            example: "2026-12"
+        - name: download_token
+          in: query
+          required: false
+          schema:
+            type: string
+            description: One-time token issued by the export_payroll agent tool.
+      responses:
+        '200':
+          description: CSV file.
+          headers:
+            Content-Disposition:
+              schema:
+                type: string
+            X-Export-SHA256:
+              schema:
+                type: string
+          content:
+            text/csv:
+              schema:
+                type: string
+                format: binary
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /exports/borderou:
+    get:
+      tags: [exports]
+      operationId: exports_borderou_read
+      summary: Monthly borderou CSV
+      description: |
+        Leave days by type with pay codes for the period. Same access rules and medical
+        minimization as pontaj.
+      security:
+        - sessionCookie: []
+        - {}
+      x-rbac:
+        roles: [accountant, hr, director]
+        abac: finance_export_scope
+      x-audit: read_access_export
+      parameters:
+        - name: period
+          in: query
+          required: true
+          schema:
+            type: string
+            pattern: '^[0-9]{4}-(0[1-9]|1[0-2])$'
+            example: "2026-12"
+        - name: download_token
+          in: query
+          required: false
+          schema:
+            type: string
+            description: One-time token issued by the export_payroll agent tool.
+      responses:
+        '200':
+          description: CSV file.
+          headers:
+            Content-Disposition:
+              schema:
+                type: string
+            X-Export-SHA256:
+              schema:
+                type: string
+          content:
+            text/csv:
+              schema:
+                type: string
+                format: binary
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /documents/{id}:
+    get:
+      tags: [documents]
+      operationId: documents_read
+      summary: Download a generated DOCX
+      description: |
+        Immutable generated document. Accessible to the employee it belongs to, hr,
+        director, and owner. Response carries ETag = SHA-256 and the template version in
+        headers. A missing or out-of-scope document returns 404.
+      security:
+        - sessionCookie: []
+      x-rbac:
+        roles: [employee, hr, director, owner]
+        abac: document_owner_or_hr_company_wide
+      x-audit: read_access_sensitive
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: DOCX file.
+          headers:
+            ETag:
+              description: Strong validator equal to the document SHA-256.
+              schema:
+                type: string
+            X-Template-Version:
+              schema:
+                type: string
+            Content-Disposition:
+              schema:
+                type: string
+          content:
+            application/vnd.openxmlformats-officedocument.wordprocessingml.document:
+              schema:
+                type: string
+                format: binary
+        '304':
+          description: Not modified (matching If-None-Match).
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /employees/{id}/dossier:
+    get:
+      tags: [documents]
+      operationId: employee_dossier_read
+      summary: Download the employee dossier ZIP
+      description: |
+        ZIP contains `metadata.json`, `documents/*.docx`, and `audit.csv` (manifest).
+        Accessible to the employee, hr, director, and owner. Accountants and managers do
+        not receive the dossier. The ZIP is generated from immutable document hashes.
+      security:
+        - sessionCookie: []
+      x-rbac:
+        roles: [employee, hr, director, owner]
+        abac: employee_self_or_hr_company_wide
+      x-audit: read_access_sensitive
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: ZIP archive.
+          headers:
+            Content-Disposition:
+              schema:
+                type: string
+          content:
+            application/zip:
+              schema:
+                type: string
+                format: binary
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /requests/{id}/trace:
+    get:
+      tags: [trace]
+      operationId: request_trace_read
+      summary: DecisionTrace for a request
+      description: |
+        Returns the stored policy version, facts snapshot hash, rules evaluated, outcome,
+        alternatives, and explanation. Replayable. Accessible to the requester, their
+        manager subtree, hr, director, and owner; accountants never see traces.
+      security:
+        - sessionCookie: []
+      x-rbac:
+        roles: [employee, manager, hr, director, owner]
+        abac: requester_or_manager_subtree_or_hr_company_wide
+      x-audit: read_access
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Decision trace.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TraceResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /admin/audit/verify:
+    get:
+      tags: [admin, trace]
+      operationId: admin_audit_verify
+      summary: Verify the audit hash chain
+      description: Owner-only governance action. Verifies the append-only audit chain and reports the first broken link without exposing payloads.
+      security:
+        - sessionCookie: []
+      x-rbac:
+        roles: [owner]
+        abac: audit_verify_only
+      x-audit: read_access_audit
+      parameters:
+        - name: from
+          in: query
+          required: false
+          schema:
+            type: string
+            format: date-time
+        - name: to
+          in: query
+          required: false
+          schema:
+            type: string
+            format: date-time
+      responses:
+        '200':
+          description: Audit chain verification result.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuditVerifyResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /agent/tools/{tool}:
+    post:
+      tags: [agent]
+      operationId: agent_tools_invoke
+      summary: Invoke one of the 15 scoped agent tools
+      description: |
+        Single gateway for all agent tools. Tool name is in the path; the JSON body is the
+        generic agent envelope. Mutating tools are two-phase (`dry_run=true` then
+        `dry_run=false` with `confirm_token` and `Idempotency-Key`). Read-only tools run
+        directly. Tool-specific input/output JSON Schemas, scopes, and trust rules are in
+        SPEC/12_AGENT_TOOLS.yaml; this operation defines only the transport envelope.
+      security:
+        - agentToken: []
+      x-csrf: exempt
+      x-idempotency: required_for_confirm_only
+      x-audit: every_call
+      x-two-phase: per_tool
+      parameters:
+        - name: tool
+          in: path
+          required: true
+          schema:
+            $ref: '#/components/schemas/ToolName'
+        - $ref: '#/components/parameters/IdempotencyKeyOptional'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AgentToolRequest'
+      responses:
+        '200':
+          description: |
+            Tool result. Mutating dry_run returns `AgentToolPreviewResponse`; mutating
+            confirm returns `AgentToolAppliedResponse`; read-only returns
+            `AgentToolReadResponse`.
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: '#/components/schemas/AgentToolPreviewResponse'
+                  - $ref: '#/components/schemas/AgentToolAppliedResponse'
+                  - $ref: '#/components/schemas/AgentToolReadResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '410':
+          $ref: '#/components/responses/Gone'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '428':
+          $ref: '#/components/responses/PreconditionRequired'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+
+  /demo/reset:
+    post:
+      tags: [demo]
+      operationId: demo_reset
+      summary: Reset the demo database to a seed profile
+      description: Enabled only when DEMO_MODE=1. Resets demo_state and reseeds; no effect outside the demo database. Requires explicit confirmation.
+      security:
+        - sessionCookie: []
+      x-rbac:
+        roles: [owner, director]
+        abac: demo_operator
+      x-demo-only: true
+      x-csrf: required
+      x-idempotency: required
+      x-audit: mutation_demo
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DemoResetRequest'
+      responses:
+        '200':
+          description: Demo reset complete.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DemoResetResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /demo/clock:
+    post:
+      tags: [demo]
+      operationId: demo_clock_set
+      summary: Set or advance the virtual clock
+      description: Enabled only when DEMO_MODE=1. Setting the clock runs due scheduler jobs synchronously and is audited.
+      security:
+        - sessionCookie: []
+      x-rbac:
+        roles: [owner, director]
+        abac: demo_operator
+      x-demo-only: true
+      x-csrf: required
+      x-idempotency: required
+      x-audit: mutation_demo
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DemoClockRequest'
+      responses:
+        '200':
+          description: Virtual clock updated.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DemoClockResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /demo/toggle-user/{id}:
+    post:
+      tags: [demo]
+      operationId: demo_toggle_user
+      summary: Enable or disable a demo user
+      description: |
+        Enabled only when DEMO_MODE=1. Used for the HR-disabled anchor. Disabling a user
+        revokes their sessions and agent tokens; their delegation rules remain active and
+        are audited. A user cannot disable themselves.
+      security:
+        - sessionCookie: []
+      x-rbac:
+        roles: [owner, director]
+        abac: demo_operator
+      x-demo-only: true
+      x-csrf: required
+      x-idempotency: required
+      x-audit: mutation_demo_sod
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DemoToggleUserRequest'
+      responses:
+        '200':
+          description: User state changed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DemoToggleUserResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /demo/ledger:
+    get:
+      tags: [demo]
+      operationId: demo_ledger_read
+      summary: Automation/human ledger
+      description: Enabled only when DEMO_MODE=1. Returns the demo's automation and human-touch counters and entries.
+      security:
+        - sessionCookie: []
+      x-rbac:
+        roles: [owner, director]
+        abac: demo_operator
+      x-demo-only: true
+      x-audit: read_access_demo
+      responses:
+        '200':
+          description: Demo ledger.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DemoLedgerResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /healthz:
+    get:
+      tags: [ops]
+      operationId: healthz
+      summary: Liveness probe
+      security: []
+      servers:
+        - url: /
+      x-csrf: exempt
+      x-idempotency: exempt
+      x-audit: none
+      responses:
+        '200':
+          description: Process is alive.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HealthResponse'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /readyz:
+    get:
+      tags: [ops]
+      operationId: readyz
+      summary: Readiness probe
+      security: []
+      servers:
+        - url: /
+      x-csrf: exempt
+      x-idempotency: exempt
+      x-audit: none
+      responses:
+        '200':
+          description: Ready to serve traffic.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReadyResponse'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+
+  /metrics:
+    get:
+      tags: [ops]
+      operationId: metrics
+      summary: Prometheus metrics
+      description: Internal scrape endpoint. Bound to loopback or the compose metrics network; not exposed to end users.
+      security: []
+      servers:
+        - url: /
+      x-access: internal_network_only
+      x-csrf: exempt
+      x-idempotency: exempt
+      x-audit: none
+      responses:
+        '200':
+          description: Prometheus text exposition.
+          content:
+            text/plain:
+              schema:
+                type: string
+
+  /version:
+    get:
+      tags: [ops]
+      operationId: version
+      summary: Build and API version
+      security: []
+      servers:
+        - url: /
+      x-csrf: exempt
+      x-idempotency: exempt
+      x-audit: none
+      responses:
+        '200':
+          description: Version information.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VersionResponse'
+
+components:
+  securitySchemes:
+    sessionCookie:
+      type: apiKey
+      in: cookie
+      name: sl_session
+      description: Signed session cookie; CSRF header required for unsafe methods.
+    agentToken:
+      type: http
+      scheme: bearer
+      bearerFormat: AgentToken
+      description: Scoped agent token `sl_agent_<id>.<secret>`.
+  headers:
+    XRequestID:
+      description: Request correlation id.
+      schema:
+        type: string
+        pattern: '^[A-Za-z0-9._:-]{8,128}$'
+    IdempotencyReplayed:
+      description: Present and true when a stored idempotent response was replayed.
+      schema:
+        type: boolean
+  parameters:
+    Page:
+      name: page
+      in: query
+      required: false
+      schema:
+        type: integer
+        minimum: 1
+        default: 1
+    PageSize:
+      name: page_size
+      in: query
+      required: false
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 100
+        default: 20
+    Sort:
+      name: sort
+      in: query
+      required: false
+      schema:
+        type: string
+        pattern: '^-?[a-z_]+(,-?[a-z_]+)*$'
+        example: "-created_at"
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      schema:
+        type: string
+        pattern: '^[A-Za-z0-9._:-]{8,128}$'
+    IdempotencyKeyOptional:
+      name: Idempotency-Key
+      in: header
+      required: false
+      schema:
+        type: string
+        pattern: '^[A-Za-z0-9._:-]{8,128}$'
+        description: Required for mutating confirm calls; omitted for read-only calls and dry_run.
+  responses:
+    BadRequest:
+      description: Malformed request or invalid idempotency key.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    Unauthorized:
+      description: Missing or invalid authentication, or invalid offer token.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    Forbidden:
+      description: Authenticated but not allowed (RBAC, ABAC, CSRF, SoD, disabled user, scope).
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    NotFound:
+      description: Resource not found or outside the caller's scope.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    Conflict:
+      description: State, version, or idempotency conflict.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    Gone:
+      description: Token or offer expired.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    UnprocessableEntity:
+      description: Schema or domain validation failed.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    PreconditionRequired:
+      description: Two-phase confirmation is required.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    TooManyRequests:
+      description: Rate limit exceeded; retry after the advertised delay.
+      headers:
+        Retry-After:
+          schema:
+            type: integer
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    InternalServerError:
+      description: Unhandled server error.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    ServiceUnavailable:
+      description: Dependency unavailable; retry after the advertised delay.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    GatewayTimeout:
+      description: Dependency timed out.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+  schemas:
+    Problem:
+      type: object
+      additionalProperties: false
+      required: [type, title, status, code, request_id]
+      properties:
+        type:
+          type: string
+          pattern: '^urn:staffloop:problem:[a-z0-9_]+$'
+          example: "urn:staffloop:problem:sod_self_approval"
+        title:
+          type: string
+        status:
+          type: integer
+          minimum: 400
+          maximum: 599
+        code:
+          type: string
+          pattern: '^[a-z][a-z0-9_]*$'
+        detail:
+          type: string
+        instance:
+          type: string
+          description: Path of the failed request.
+        request_id:
+          type: string
+        trace_id:
+          type: [string, "null"]
+        retry_after_seconds:
+          type: [integer, "null"]
+        errors:
+          type: array
+          items:
+            $ref: '#/components/schemas/FieldError'
+        meta:
+          type: object
+          additionalProperties: true
+    FieldError:
+      type: object
+      additionalProperties: false
+      required: [pointer, code, detail]
+      properties:
+        pointer:
+          type: string
+          description: JSON Pointer to the failing field.
+          example: "/start_date"
+        code:
+          type: string
+        detail:
+          type: string
+    Role:
+      type: string
+      enum: [employee, manager, director, hr, accountant, owner]
+    Scope:
+      type: string
+      enum: [employee, manager, director, hr, interviewer, candidate_token, accountant, task_owner]
+    Locale:
+      type: string
+      enum: [ru, ro, en]
+      default: ru
+    AbsenceType:
+      type: string
+      enum: [annual, sick, unpaid, maternity, parental_paid, parental_unpaid, time_off]
+    AbsenceUnit:
+      type: string
+      enum: [calendar_days, working_days, hours]
+    RequestStatus:
+      type: string
+      enum: [draft, submitted, auto_approved, pending_manager, pending_director, needs_doc, approved, rejected, cancelled, materialized, recorded, closed, vetoed]
+    ApprovalStatus:
+      type: string
+      enum: [pending, approved, rejected, delegated, vetoed]
+    AbsenceStatus:
+      type: string
+      enum: [planned, active, completed, cancelled]
+    EmployeeStatus:
+      type: string
+      enum: [active, on_leave, leaving, terminated, alumni]
+    CandidateStatus:
+      type: string
+      enum: [applied, screening, interview, decision, offer_sent, offer_accepted, hired, rejected]
+    OfferStatus:
+      type: string
+      enum: [draft, sent, accepted, declined, expired]
+    OffboardingStatus:
+      type: string
+      enum: [initiated, notice_running, handover, settled, terminated, archived]
+    LifecycleTaskStatus:
+      type: string
+      enum: [pending, in_progress, done, blocked]
+    DocumentStatus:
+      type: string
+      enum: [draft, generated, voided]
+    DocumentFamily:
+      type: string
+      enum: [offer, cim, ordin, adeverinta]
+    OrderType:
+      type: string
+      enum: [leave, termination, maternity, other]
+    Severity:
+      type: string
+      enum: [low, normal, high]
+    PolicyOutcome:
+      type: string
+      enum: [auto_approve, require_manager, require_director, require_owner, needs_documents, record_only, reject]
+    ExceptionKind:
+      type: string
+      enum: [coverage_conflict, unpaid_over_limit, blackout, policy_exception, hire_approval, termination_approval]
+    DecisionAction:
+      type: string
+      enum: [approve, reject, veto]
+    BatchDecision:
+      type: string
+      enum: [approve, reject]
+    ToolName:
+      type: string
+      enum:
+        - propose_leave
+        - decide_request
+        - report_sick
+        - schedule_interview
+        - submit_scorecard
+        - make_offer
+        - accept_offer
+        - initiate_resignation
+        - complete_task
+        - check_availability
+        - get_balance
+        - list_requests
+        - suggest_alternatives
+        - get_offboarding_status
+        - export_payroll
+    Money:
+      type: object
+      additionalProperties: false
+      required: [amount, currency]
+      properties:
+        amount:
+          type: string
+          pattern: '^[0-9]+(\.[0-9]{1,2})?$'
+          example: "12500.00"
+        currency:
+          type: string
+          enum: [MDL]
+    DateRange:
+      type: object
+      additionalProperties: false
+      required: [start_date, end_date]
+      properties:
+        start_date:
+          type: string
+          format: date
+        end_date:
+          type: string
+          format: date
+    PageMeta:
+      type: object
+      additionalProperties: false
+      required: [page, page_size, total, pages]
+      properties:
+        page:
+          type: integer
+          minimum: 1
+        page_size:
+          type: integer
+          minimum: 1
+        total:
+          type: integer
+          minimum: 0
+        pages:
+          type: integer
+          minimum: 0
+    StateTransition:
+      type: object
+      additionalProperties: false
+      required: [from, to, trigger]
+      properties:
+        from:
+          type: string
+        to:
+          type: string
+        trigger:
+          type: string
+    Warning:
+      type: object
+      additionalProperties: false
+      required: [code, message, severity]
+      properties:
+        code:
+          type: string
+          example: coverage_below_requirement
+        message:
+          type: string
+        severity:
+          type: string
+          enum: [info, warning, blocking]
+        meta:
+          type: object
+          additionalProperties: true
+    DocumentRef:
+      type: object
+      additionalProperties: false
+      required: [id, family, locale]
+      properties:
+        id:
+          type: string
+          format: uuid
+        family:
+          $ref: '#/components/schemas/DocumentFamily'
+        locale:
+          $ref: '#/components/schemas/Locale'
+        template_version:
+          type: integer
+          minimum: 1
+        template_sha256:
+          type: string
+          pattern: '^[a-f0-9]{64}$'
+        sha256:
+          type: string
+          pattern: '^[a-f0-9]{64}$'
+        file_name:
+          type: string
+    DocumentMeta:
+      type: object
+      additionalProperties: false
+      required: [id, family, locale, status, generated_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        family:
+          $ref: '#/components/schemas/DocumentFamily'
+        locale:
+          $ref: '#/components/schemas/Locale'
+        employee_id:
+          type: [string, "null"]
+          format: uuid
+        candidate_id:
+          type: [string, "null"]
+          format: uuid
+        status:
+          $ref: '#/components/schemas/DocumentStatus'
+        generated_at:
+          type: string
+          format: date-time
+        order_type:
+          $ref: '#/components/schemas/OrderType'
+        template_version:
+          type: integer
+          minimum: 1
+        template_sha256:
+          type: string
+          pattern: '^[a-f0-9]{64}$'
+        sha256:
+          type: string
+          pattern: '^[a-f0-9]{64}$'
+        file_name:
+          type: string
+    UserView:
+      type: object
+      additionalProperties: false
+      required: [id, person_id, email, display_name, role, scopes, org_unit_ids, locale, active, version]
+      properties:
+        id:
+          type: string
+          format: uuid
+        person_id:
+          type: string
+          format: uuid
+        employee_id:
+          type: [string, "null"]
+          format: uuid
+        email:
+          type: string
+          format: email
+        display_name:
+          type: string
+        role:
+          $ref: '#/components/schemas/Role'
+        scopes:
+          type: array
+          items:
+            $ref: '#/components/schemas/Scope'
+        org_unit_ids:
+          type: array
+          items:
+            type: string
+            format: uuid
+        locale:
+          $ref: '#/components/schemas/Locale'
+        active:
+          type: boolean
+        version:
+          type: integer
+          minimum: 0
+    SessionView:
+      type: object
+      additionalProperties: false
+      required: [expires_at, idle_expires_at]
+      properties:
+        expires_at:
+          type: string
+          format: date-time
+        idle_expires_at:
+          type: string
+          format: date-time
+    DelegationScope:
+      type: string
+      enum: [all, leave, sick, hiring, offboarding, documents, policies]
+    DelegationReason:
+      type: string
+      enum: [maternity_leave, parental_leave, vacation, sick_leave, business_trip, other]
+    DelegationView:
+      type: object
+      additionalProperties: false
+      required: [id, delegator_user_id, delegate_user_id, scope, starts_at, ends_at, is_active, created_by_user_id, version]
+      properties:
+        id:
+          type: string
+          format: uuid
+        delegator_user_id:
+          type: string
+          format: uuid
+        delegate_user_id:
+          type: string
+          format: uuid
+        scope:
+          $ref: '#/components/schemas/DelegationScope'
+        reason_code:
+          $ref: '#/components/schemas/DelegationReason'
+        reason:
+          type: [string, "null"]
+        starts_at:
+          type: string
+          format: date-time
+        ends_at:
+          type: string
+          format: date-time
+        is_active:
+          type: boolean
+        revoked_at:
+          type: [string, "null"]
+          format: date-time
+        created_by_user_id:
+          type: string
+          format: uuid
+        version:
+          type: integer
+          minimum: 0
+    LoginRequest:
+      oneOf:
+        - $ref: '#/components/schemas/PasswordLoginRequest'
+        - $ref: '#/components/schemas/DemoLoginRequest'
+      discriminator:
+        propertyName: mode
+        mapping:
+          password: '#/components/schemas/PasswordLoginRequest'
+          demo: '#/components/schemas/DemoLoginRequest'
+    PasswordLoginRequest:
+      type: object
+      additionalProperties: false
+      required: [mode, email, password]
+      properties:
+        mode:
+          type: string
+          const: password
+        email:
+          type: string
+          format: email
+        password:
+          type: string
+          minLength: 1
+          maxLength: 256
+    DemoLoginRequest:
+      type: object
+      additionalProperties: false
+      required: [mode, user_id]
+      properties:
+        mode:
+          type: string
+          const: demo
+        user_id:
+          type: string
+          format: uuid
+    LoginResponse:
+      type: object
+      additionalProperties: false
+      required: [user, session, csrf_token, locale, demo_mode]
+      properties:
+        user:
+          $ref: '#/components/schemas/UserView'
+        session:
+          $ref: '#/components/schemas/SessionView'
+        csrf_token:
+          type: string
+          description: Token to send as X-CSRF-Token on unsafe session requests.
+        locale:
+          $ref: '#/components/schemas/Locale'
+        demo_mode:
+          type: boolean
+    MeResponse:
+      type: object
+      additionalProperties: false
+      required: [user, session, csrf_token, locale, demo_mode, delegations]
+      properties:
+        user:
+          $ref: '#/components/schemas/UserView'
+        session:
+          $ref: '#/components/schemas/SessionView'
+        csrf_token:
+          type: string
+        locale:
+          $ref: '#/components/schemas/Locale'
+        demo_mode:
+          type: boolean
+        employee:
+          $ref: '#/components/schemas/EmployeeSummary'
+        delegations:
+          type: array
+          items:
+            $ref: '#/components/schemas/DelegationView'
+        delegated_from:
+          type: array
+          items:
+            $ref: '#/components/schemas/DelegationView'
+    EmployeeSummary:
+      type: object
+      additionalProperties: false
+      required: [id, status, org_unit_id, position_id]
+      properties:
+        id:
+          type: string
+          format: uuid
+        status:
+          $ref: '#/components/schemas/EmployeeStatus'
+        org_unit_id:
+          type: string
+          format: uuid
+        position_id:
+          type: string
+          format: uuid
+        manager_employee_id:
+          type: [string, "null"]
+          format: uuid
+        fte:
+          type: number
+          minimum: 0
+          maximum: 1
+        hire_date:
+          type: string
+          format: date
+    ApprovalView:
+      type: object
+      additionalProperties: false
+      required: [id, request_id, approver_user_id, step_no, is_fallback, status, version]
+      properties:
+        id:
+          type: string
+          format: uuid
+        request_id:
+          type: string
+          format: uuid
+        approver_user_id:
+          type: string
+          format: uuid
+        step_no:
+          type: integer
+          minimum: 1
+        is_fallback:
+          type: boolean
+        delegated_from_user_id:
+          type: [string, "null"]
+          format: uuid
+        status:
+          $ref: '#/components/schemas/ApprovalStatus'
+        decided_at:
+          type: [string, "null"]
+          format: date-time
+        comment:
+          type: [string, "null"]
+        sod_rule:
+          type: [string, "null"]
+          example: director_to_owner
+        version:
+          type: integer
+          minimum: 0
+    AlternativeView:
+      type: object
+      additionalProperties: false
+      required: [id, rank, date_range, days, score, coverage_ok, balance_after, reasons]
+      properties:
+        id:
+          type: string
+          format: uuid
+        rank:
+          type: integer
+          minimum: 1
+          maximum: 3
+        date_range:
+          $ref: '#/components/schemas/DateRange'
+        days:
+          type: number
+          minimum: 0
+        score:
+          type: number
+        coverage_ok:
+          type: boolean
+        balance_after:
+          type: number
+        reasons:
+          type: array
+          items:
+            type: string
+    CoverageView:
+      type: object
+      additionalProperties: false
+      required: [required, available, gap, status]
+      properties:
+        required:
+          type: integer
+          minimum: 0
+        available:
+          type: integer
+          minimum: 0
+        gap:
+          type: integer
+        status:
+          type: string
+          enum: [covered, at_risk, uncovered]
+        affected_org_unit_ids:
+          type: array
+          items:
+            type: string
+            format: uuid
+    EvaluationView:
+      type: object
+      additionalProperties: false
+      required: [outcome, route, policy_id, policy_version, trace_id, alternatives, warnings, required_documents]
+      properties:
+        outcome:
+          $ref: '#/components/schemas/PolicyOutcome'
+        route:
+          type: string
+          enum: [auto_approved, pending_manager, pending_director, needs_doc, rejected]
+        policy_id:
+          type: [string, "null"]
+          example: leave_approval
+        policy_version:
+          type: [integer, "null"]
+          minimum: 1
+        policy_version_label:
+          type: string
+          example: leave_approval_v1
+        trace_id:
+          type: string
+          format: uuid
+        alternatives:
+          type: array
+          maxItems: 3
+          items:
+            $ref: '#/components/schemas/AlternativeView'
+        warnings:
+          type: array
+          items:
+            $ref: '#/components/schemas/Warning'
+        required_documents:
+          type: array
+          items:
+            $ref: '#/components/schemas/DocumentRef'
+        balance_after:
+          type: number
+        coverage:
+          $ref: '#/components/schemas/CoverageView'
+        veto_deadline:
+          type: [string, "null"]
+          format: date-time
+    RequestView:
+      type: object
+      additionalProperties: false
+      required: [id, request_type, requested_by_user_id, subject_employee_id, org_unit_id, status, version, created_at, updated_at]
+      allOf:
+        - if:
+            properties:
+              request_type:
+                const: absence
+            required: [request_type]
+          then:
+            required: [absence_type, date_range]
+      properties:
+        id:
+          type: string
+          format: uuid
+        request_no:
+          type: string
+          example: REQ-2026-0001
+        request_type:
+          type: string
+          enum: [absence, resignation]
+        absence_type:
+          $ref: '#/components/schemas/AbsenceType'
+        requested_by_user_id:
+          type: string
+          format: uuid
+        subject_employee_id:
+          type: string
+          format: uuid
+        org_unit_id:
+          type: string
+          format: uuid
+        date_range:
+          oneOf:
+            - $ref: '#/components/schemas/DateRange'
+            - type: "null"
+        unit:
+          $ref: '#/components/schemas/AbsenceUnit'
+        days_count:
+          type: number
+          minimum: 0
+        hours_count:
+          type: number
+          minimum: 0
+        status:
+          $ref: '#/components/schemas/RequestStatus'
+        current_approver_user_id:
+          type: [string, "null"]
+          format: uuid
+        policy_id:
+          type: string
+          example: leave_approval
+        policy_version:
+          type: integer
+          minimum: 1
+        policy_version_label:
+          type: string
+          example: leave_approval_v1
+        decision_trace_id:
+          type: [string, "null"]
+          format: uuid
+        absence_id:
+          type: [string, "null"]
+          format: uuid
+        required_documents:
+          type: array
+          items:
+            $ref: '#/components/schemas/DocumentRef'
+        alternatives:
+          type: array
+          maxItems: 3
+          items:
+            $ref: '#/components/schemas/AlternativeView'
+        version:
+          type: integer
+          minimum: 0
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+    LeaveCreateRequest:
+      type: object
+      additionalProperties: false
+      required: [absence_type, start_date, end_date]
+      properties:
+        absence_type:
+          type: string
+          enum: [annual, unpaid, maternity, parental_paid, parental_unpaid, time_off]
+        start_date:
+          type: string
+          format: date
+        end_date:
+          type: string
+          format: date
+        unit:
+          $ref: '#/components/schemas/AbsenceUnit'
+        reason:
+          type: string
+          maxLength: 1000
+        supporting_document_ids:
+          type: array
+          maxItems: 10
+          items:
+            type: string
+            format: uuid
+        locale:
+          $ref: '#/components/schemas/Locale'
+    LeaveCreateResponse:
+      type: object
+      additionalProperties: false
+      required: [request, evaluation]
+      properties:
+        request:
+          $ref: '#/components/schemas/RequestView'
+        evaluation:
+          $ref: '#/components/schemas/EvaluationView'
+        state_transition:
+          $ref: '#/components/schemas/StateTransition'
+    SickCertificate:
+      type: object
+      additionalProperties: false
+      required: [number, issued_on]
+      properties:
+        number:
+          type: string
+          minLength: 1
+          maxLength: 64
+        issued_on:
+          type: string
+          format: date
+        issued_by:
+          type: string
+          maxLength: 200
+        document_id:
+          type: [string, "null"]
+          format: uuid
+    SickCreateRequest:
+      type: object
+      additionalProperties: false
+      required: [start_date, end_date, medical_certificate]
+      properties:
+        start_date:
+          type: string
+          format: date
+        end_date:
+          type: string
+          format: date
+        medical_certificate:
+          $ref: '#/components/schemas/SickCertificate'
+        note:
+          type: string
+          maxLength: 1000
+          description: Non-medical administrative note only; diagnosis is rejected.
+        locale:
+          $ref: '#/components/schemas/Locale'
+    SickSplit:
+      type: object
+      additionalProperties: false
+      required: [employer_paid_days, cnas_paid_days, employer_paid_days_ytd, cap_remaining_days, policy_id, policy_version]
+      properties:
+        employer_paid_days:
+          type: integer
+          minimum: 0
+        cnas_paid_days:
+          type: integer
+          minimum: 0
+        employer_paid_days_ytd:
+          type: integer
+          minimum: 0
+        cap_remaining_days:
+          type: integer
+          minimum: 0
+        policy_id:
+          type: string
+          example: sick_pay_split
+        policy_version:
+          type: integer
+          minimum: 1
+        source:
+          type: string
+    PayrollMapping:
+      type: object
+      additionalProperties: false
+      required: [export_kind, pay_code, period]
+      properties:
+        export_kind:
+          type: string
+          enum: [pontaj, borderou]
+        pay_code:
+          type: string
+        period:
+          type: string
+          pattern: '^[0-9]{4}-(0[1-9]|1[0-2])$'
+    SickCreateResponse:
+      type: object
+      additionalProperties: false
+      required: [request, absence, split, coverage_alert, payroll_mapping, trace_id]
+      properties:
+        request:
+          $ref: '#/components/schemas/RequestView'
+        absence:
+          $ref: '#/components/schemas/AbsenceView'
+        split:
+          $ref: '#/components/schemas/SickSplit'
+        coverage_alert:
+          $ref: '#/components/schemas/CoverageView'
+        payroll_mapping:
+          $ref: '#/components/schemas/PayrollMapping'
+        trace_id:
+          type: string
+          format: uuid
+        state_transition:
+          $ref: '#/components/schemas/StateTransition'
+    AbsenceView:
+      type: object
+      additionalProperties: false
+      required: [id, employee_id, absence_type, date_range, unit, days_count, status, version]
+      properties:
+        id:
+          type: string
+          format: uuid
+        employee_id:
+          type: string
+          format: uuid
+        absence_type:
+          $ref: '#/components/schemas/AbsenceType'
+        date_range:
+          $ref: '#/components/schemas/DateRange'
+        unit:
+          $ref: '#/components/schemas/AbsenceUnit'
+        days_count:
+          type: number
+          minimum: 0
+        working_days_count:
+          type: number
+          minimum: 0
+        hours_count:
+          type: number
+          minimum: 0
+        status:
+          $ref: '#/components/schemas/AbsenceStatus'
+        request_id:
+          type: [string, "null"]
+          format: uuid
+        document_id:
+          type: [string, "null"]
+          format: uuid
+        coverage_alert:
+          type: boolean
+        version:
+          type: integer
+          minimum: 0
+    ResignationCreateRequest:
+      type: object
+      additionalProperties: false
+      required: [resignation_date, ground]
+      properties:
+        resignation_date:
+          type: string
+          format: date
+        ground:
+          type: string
+          enum: [standard, art_85_2]
+        reason:
+          type: string
+          maxLength: 1000
+        requested_last_working_day:
+          type: [string, "null"]
+          format: date
+        handover_note:
+          type: string
+          maxLength: 2000
+        locale:
+          $ref: '#/components/schemas/Locale'
+    NoticeView:
+      type: object
+      additionalProperties: false
+      required: [notice_days, notice_rule, last_working_day, source_article]
+      properties:
+        notice_days:
+          type: integer
+          minimum: 0
+        notice_rule:
+          type: string
+          example: general_14_calendar_days
+        last_working_day:
+          type: string
+          format: date
+        source_article:
+          type: string
+          example: "Codul muncii art. 85"
+    CompensationView:
+      type: object
+      additionalProperties: false
+      required: [unused_leave_days, amount, policy_id, policy_version]
+      properties:
+        unused_leave_days:
+          type: number
+          minimum: 0
+        amount:
+          $ref: '#/components/schemas/Money'
+        policy_id:
+          type: string
+          example: compensation
+        policy_version:
+          type: integer
+          minimum: 1
+        source_article:
+          type: string
+          example: "Codul muncii art. 119(1)"
+    OffboardingCaseView:
+      type: object
+      additionalProperties: false
+      required: [id, employee_id, trigger, status, notice, last_working_day, access_revocation_date, compensation, checklist, version, created_at, updated_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        employee_id:
+          type: string
+          format: uuid
+        trigger:
+          type: string
+          enum: [resignation, mutual, fixed_term_end, probation_fail]
+        status:
+          $ref: '#/components/schemas/OffboardingStatus'
+        notice:
+          $ref: '#/components/schemas/NoticeView'
+        last_working_day:
+          type: string
+          format: date
+        access_revocation_date:
+          type: string
+          format: date
+        compensation:
+          $ref: '#/components/schemas/CompensationView'
+        checklist:
+          type: array
+          items:
+            $ref: '#/components/schemas/LifecycleTaskView'
+        pending_requests:
+          type: integer
+          minimum: 0
+        version:
+          type: integer
+          minimum: 0
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+    LifecycleTaskView:
+      type: object
+      additionalProperties: false
+      required: [id, task_type, title, status, sequence, version]
+      properties:
+        id:
+          type: string
+          format: uuid
+        task_type:
+          type: string
+        title:
+          type: string
+        description:
+          type: [string, "null"]
+        assigned_user_id:
+          type: [string, "null"]
+          format: uuid
+        status:
+          $ref: '#/components/schemas/LifecycleTaskStatus'
+        due_at:
+          type: [string, "null"]
+          format: date-time
+        blocked_reason:
+          type: [string, "null"]
+        completed_at:
+          type: [string, "null"]
+          format: date-time
+        completed_by_user_id:
+          type: [string, "null"]
+          format: uuid
+        sequence:
+          type: integer
+          minimum: 1
+        version:
+          type: integer
+          minimum: 0
+    ResignationResponse:
+      type: object
+      additionalProperties: false
+      required: [request, offboarding_case, notice, compensation, pending_requests]
+      properties:
+        request:
+          $ref: '#/components/schemas/RequestView'
+        offboarding_case:
+          $ref: '#/components/schemas/OffboardingCaseView'
+        notice:
+          $ref: '#/components/schemas/NoticeView'
+        compensation:
+          $ref: '#/components/schemas/CompensationView'
+        pending_requests:
+          type: integer
+          minimum: 0
+        trace_id:
+          type: [string, "null"]
+          format: uuid
+        state_transition:
+          $ref: '#/components/schemas/StateTransition'
+    DecisionRequest:
+      type: object
+      additionalProperties: false
+      required: [decision, expected_version]
+      properties:
+        decision:
+          $ref: '#/components/schemas/DecisionAction'
+        comment:
+          type: string
+          maxLength: 2000
+        alternative_id:
+          type: [string, "null"]
+          format: uuid
+        expected_version:
+          type: integer
+          minimum: 0
+        delegation_id:
+          type: [string, "null"]
+          format: uuid
+    DecisionResponse:
+      type: object
+      additionalProperties: false
+      required: [request, approval, trace_id, state_transition]
+      properties:
+        request:
+          $ref: '#/components/schemas/RequestView'
+        approval:
+          $ref: '#/components/schemas/ApprovalView'
+        absence:
+          oneOf:
+            - $ref: '#/components/schemas/AbsenceView'
+            - type: "null"
+        trace_id:
+          type: string
+          format: uuid
+        state_transition:
+          $ref: '#/components/schemas/StateTransition'
+        sod_rule:
+          type: string
+    BatchSignItem:
+      type: object
+      additionalProperties: false
+      required: [request_id, version]
+      properties:
+        request_id:
+          type: string
+          format: uuid
+        version:
+          type: integer
+          minimum: 0
+    BatchSignRequest:
+      type: object
+      additionalProperties: false
+      required: [decision, items]
+      properties:
+        decision:
+          $ref: '#/components/schemas/BatchDecision'
+        comment:
+          type: string
+          maxLength: 2000
+        items:
+          type: array
+          minItems: 1
+          maxItems: 50
+          items:
+            $ref: '#/components/schemas/BatchSignItem'
+        continue_on_conflict:
+          type: boolean
+          default: false
+    BatchSignItemResult:
+      type: object
+      additionalProperties: false
+      required: [request_id, outcome]
+      properties:
+        request_id:
+          type: string
+          format: uuid
+        outcome:
+          type: string
+          enum: [approved, rejected, skipped, failed]
+        code:
+          type: [string, "null"]
+        detail:
+          type: [string, "null"]
+        request_status:
+          $ref: '#/components/schemas/RequestStatus'
+        approval_id:
+          type: [string, "null"]
+          format: uuid
+        trace_id:
+          type: [string, "null"]
+          format: uuid
+    BatchSignResponse:
+      type: object
+      additionalProperties: false
+      required: [batch_id, processed_at, results, summary]
+      properties:
+        batch_id:
+          type: string
+          format: uuid
+        processed_at:
+          type: string
+          format: date-time
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/BatchSignItemResult'
+        summary:
+          type: object
+          additionalProperties: false
+          required: [approved, rejected, skipped, failed]
+          properties:
+            approved:
+              type: integer
+              minimum: 0
+            rejected:
+              type: integer
+              minimum: 0
+            skipped:
+              type: integer
+              minimum: 0
+            failed:
+              type: integer
+              minimum: 0
+    ExceptionView:
+      type: object
+      additionalProperties: false
+      required: [id, kind, severity, summary, version]
+      properties:
+        id:
+          type: string
+          format: uuid
+        kind:
+          $ref: '#/components/schemas/ExceptionKind'
+        severity:
+          $ref: '#/components/schemas/Severity'
+        request_id:
+          type: [string, "null"]
+          format: uuid
+        employee_id:
+          type: [string, "null"]
+          format: uuid
+        org_unit_id:
+          type: [string, "null"]
+          format: uuid
+        due_at:
+          type: [string, "null"]
+          format: date-time
+        summary:
+          type: string
+        version:
+          type: integer
+          minimum: 0
+    ExceptionList:
+      type: object
+      additionalProperties: false
+      required: [items, meta]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/ExceptionView'
+        meta:
+          $ref: '#/components/schemas/PageMeta'
+    InboxItem:
+      type: object
+      additionalProperties: false
+      required: [request, approval]
+      properties:
+        request:
+          $ref: '#/components/schemas/RequestView'
+        approval:
+          $ref: '#/components/schemas/ApprovalView'
+        requester_display_name:
+          type: string
+        sla_due_at:
+          type: [string, "null"]
+          format: date-time
+        delegated:
+          type: boolean
+    InboxResponse:
+      type: object
+      additionalProperties: false
+      required: [items, meta]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/InboxItem'
+        meta:
+          $ref: '#/components/schemas/PageMeta'
+    RequestList:
+      type: object
+      additionalProperties: false
+      required: [items, meta]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/RequestView'
+        meta:
+          $ref: '#/components/schemas/PageMeta'
+    PolicyRule:
+      type: object
+      additionalProperties: false
+      required: [id, priority, condition, outcome]
+      properties:
+        id:
+          type: string
+          pattern: '^[a-z][a-z0-9_]{2,63}$'
+          description: Stable rule id; persisted as policy_rules.code.
+        priority:
+          type: integer
+          minimum: 1
+        condition:
+          type: object
+          description: Typed condition AST from SPEC/15_POLICY_ENGINE.md.
+          additionalProperties: true
+        outcome:
+          $ref: '#/components/schemas/PolicyOutcome'
+        explanation_key:
+          type: string
+          pattern: '^[a-z][a-z0-9_.]{2,127}$'
+        stop_processing:
+          type: boolean
+          default: false
+        is_fallback:
+          type: boolean
+          default: false
+    PolicyVeto:
+      type: object
+      additionalProperties: false
+      required: [window_hours, eligible_roles, eligible_statuses, not_after_start, reason_required, release_balance_reservation]
+      properties:
+        window_hours:
+          type: integer
+          minimum: 0
+          maximum: 168
+        eligible_roles:
+          type: array
+          items:
+            $ref: '#/components/schemas/Role'
+        eligible_statuses:
+          type: array
+          items:
+            $ref: '#/components/schemas/RequestStatus'
+        not_after_start:
+          type: boolean
+        reason_required:
+          type: boolean
+        release_balance_reservation:
+          type: boolean
+    PolicyView:
+      type: object
+      additionalProperties: false
+      required: [policy_id, version_label, version_number, status, effective_from, rules, veto, created_by, created_at, source_file]
+      properties:
+        policy_id:
+          type: string
+          example: leave_approval
+        version_label:
+          type: string
+          example: leave_approval_v1
+        version_number:
+          type: integer
+          minimum: 1
+        status:
+          type: string
+          enum: [draft, active, retired]
+        effective_from:
+          type: string
+          format: date
+        effective_to:
+          type: [string, "null"]
+          format: date
+        rules:
+          type: array
+          items:
+            $ref: '#/components/schemas/PolicyRule'
+        veto:
+          $ref: '#/components/schemas/PolicyVeto'
+        created_by:
+          type: string
+          format: uuid
+        created_at:
+          type: string
+          format: date-time
+        source_file:
+          type: string
+          example: config/policies/leave_approval_v1.yaml
+        version:
+          type: integer
+          minimum: 0
+    PolicyList:
+      type: object
+      additionalProperties: false
+      required: [items, effective]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/PolicyView'
+        effective:
+          $ref: '#/components/schemas/PolicyView'
+    PolicyUpdateRequest:
+      type: object
+      additionalProperties: false
+      required: [policy_id, version_label, effective_from, rules, change_reason, expected_version]
+      properties:
+        policy_id:
+          type: string
+          pattern: '^[a-z][a-z0-9_]{2,63}$'
+        version_label:
+          type: string
+          pattern: '^[a-z][a-z0-9_]{2,63}$'
+        effective_from:
+          type: string
+          format: date
+        rules:
+          type: array
+          minItems: 1
+          items:
+            $ref: '#/components/schemas/PolicyRule'
+        veto:
+          $ref: '#/components/schemas/PolicyVeto'
+        change_reason:
+          type: string
+          minLength: 10
+          maxLength: 2000
+        expected_version:
+          type: integer
+          minimum: 0
+    RequisitionCreateRequest:
+      type: object
+      additionalProperties: false
+      required: [title, org_unit_id, position_id, headcount, term_type, target_start_date, reason, hiring_manager_employee_id]
+      properties:
+        title:
+          type: string
+          minLength: 3
+          maxLength: 200
+        org_unit_id:
+          type: string
+          format: uuid
+        position_id:
+          type: string
+          format: uuid
+        headcount:
+          type: integer
+          minimum: 1
+          maximum: 10
+        term_type:
+          type: string
+          enum: [indefinite, fixed_term]
+        fte:
+          type: number
+          minimum: 0.1
+          maximum: 1.5
+          default: 1.0
+        salary_range:
+          type: object
+          additionalProperties: false
+          required: [min, max]
+          properties:
+            min:
+              $ref: '#/components/schemas/Money'
+            max:
+              $ref: '#/components/schemas/Money'
+        target_start_date:
+          type: string
+          format: date
+        reason:
+          type: string
+          minLength: 10
+          maxLength: 2000
+        hiring_manager_employee_id:
+          type: string
+          format: uuid
+        locale:
+          $ref: '#/components/schemas/Locale'
+    RequisitionView:
+      type: object
+      additionalProperties: false
+      required: [id, title, org_unit_id, position_id, headcount, term_type, fte, filled_count, is_open, hiring_manager_employee_id, created_at, version]
+      properties:
+        id:
+          type: string
+          format: uuid
+        title:
+          type: string
+        org_unit_id:
+          type: string
+          format: uuid
+        position_id:
+          type: string
+          format: uuid
+        headcount:
+          type: integer
+          minimum: 1
+        term_type:
+          type: string
+          enum: [indefinite, fixed_term]
+        fte:
+          type: number
+          minimum: 0.1
+          maximum: 1.5
+        salary_min:
+          $ref: '#/components/schemas/Money'
+        salary_max:
+          $ref: '#/components/schemas/Money'
+        filled_count:
+          type: integer
+          minimum: 0
+        is_open:
+          type: boolean
+        hiring_manager_employee_id:
+          type: string
+          format: uuid
+        created_at:
+          type: string
+          format: date-time
+        version:
+          type: integer
+          minimum: 0
+    RequisitionList:
+      type: object
+      additionalProperties: false
+      required: [items, meta]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/RequisitionView'
+        meta:
+          $ref: '#/components/schemas/PageMeta'
+    CandidateCreateRequest:
+      type: object
+      additionalProperties: false
+      required: [requisition_id, first_name, last_name, email, source, locale]
+      properties:
+        requisition_id:
+          type: string
+          format: uuid
+        first_name:
+          type: string
+          minLength: 1
+          maxLength: 100
+        last_name:
+          type: string
+          minLength: 1
+          maxLength: 100
+        email:
+          type: string
+          format: email
+        phone:
+          type: [string, "null"]
+          maxLength: 32
+        source:
+          type: string
+          enum: [referral, careers_page, agency, other]
+        cv_document_id:
+          type: [string, "null"]
+          format: uuid
+        locale:
+          $ref: '#/components/schemas/Locale'
+        profile:
+          $ref: '#/components/schemas/CvProfile'
+          description: >
+            Optional manual profile for the offline fallback (AC-07). When provided, the
+            candidate is created with this profile and `requires_human_review=true`; no
+            citations are fabricated. The normal online flow omits it and uses
+            `POST /hr/candidates/{id}/parse-cv`.
+    CandidateView:
+      type: object
+      additionalProperties: false
+      required: [id, requisition_id, first_name, last_name, email, status, applied_at, created_at, version]
+      properties:
+        id:
+          type: string
+          format: uuid
+        requisition_id:
+          type: string
+          format: uuid
+        first_name:
+          type: string
+        last_name:
+          type: string
+        email:
+          type: string
+          format: email
+        phone:
+          type: [string, "null"]
+        status:
+          $ref: '#/components/schemas/CandidateStatus'
+        profile:
+          oneOf:
+            - $ref: '#/components/schemas/CvProfile'
+            - type: "null"
+        interview_context:
+          $ref: '#/components/schemas/InterviewContext'
+        applied_at:
+          type: string
+          format: date-time
+        created_at:
+          type: string
+          format: date-time
+        version:
+          type: integer
+          minimum: 0
+    CandidateList:
+      type: object
+      additionalProperties: false
+      required: [items, meta]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/CandidateView'
+        meta:
+          $ref: '#/components/schemas/PageMeta'
+    ScorecardCriterion:
+      type: object
+      additionalProperties: false
+      required: [key, label_key, max_score]
+      properties:
+        key:
+          type: string
+          pattern: '^[a-z][a-z0-9_]{2,63}$'
+        label_key:
+          type: string
+          pattern: '^[a-z][a-z0-9_.]{2,127}$'
+        max_score:
+          type: integer
+          const: 5
+        weight:
+          type: number
+          minimum: 0
+          maximum: 10
+          default: 1
+    InterviewContext:
+      type: object
+      additionalProperties: false
+      required: [interview_id, candidate_id, requisition_id, round, duration_minutes, mode, proposed_slots, scorecard_state, scorecards_submitted, blind, can_view_other_scorecard, criteria]
+      properties:
+        interview_id:
+          type: string
+          format: uuid
+        candidate_id:
+          type: string
+          format: uuid
+        requisition_id:
+          type: string
+          format: uuid
+        round:
+          type: integer
+          minimum: 1
+        scheduled_at:
+          type: [string, "null"]
+          format: date-time
+        duration_minutes:
+          type: integer
+          minimum: 15
+        mode:
+          type: string
+          enum: [onsite, video]
+        proposed_slots:
+          type: array
+          minItems: 3
+          maxItems: 3
+          items:
+            $ref: '#/components/schemas/InterviewSlot'
+        scorecard_state:
+          type: string
+          enum: [open, submitted_sealed, both_submitted]
+        scorecards_submitted:
+          type: integer
+          minimum: 0
+          maximum: 3
+        blind:
+          type: boolean
+          const: true
+        can_view_other_scorecard:
+          type: boolean
+          const: false
+        my_scorecard:
+          type: object
+          additionalProperties: false
+          required: [submitted]
+          properties:
+            submitted:
+              type: boolean
+            submitted_at:
+              type: [string, "null"]
+              format: date-time
+        criteria:
+          type: array
+          minItems: 5
+          maxItems: 5
+          items:
+            $ref: '#/components/schemas/ScorecardCriterion'
+    Citation:
+      type: object
+      additionalProperties: false
+      required: [field, quote, confidence]
+      properties:
+        field:
+          type: string
+          example: experience[0].employer
+        quote:
+          type: string
+          maxLength: 500
+        page:
+          type: [integer, "null"]
+          minimum: 1
+        confidence:
+          type: number
+          minimum: 0
+          maximum: 1
+    CvProfile:
+      type: object
+      additionalProperties: false
+      required: [summary, skills, experience, education, languages, citations, requires_human_review]
+      properties:
+        summary:
+          type: string
+          maxLength: 3000
+        skills:
+          type: array
+          items:
+            type: string
+        experience:
+          type: array
+          items:
+            type: object
+            additionalProperties: true
+        education:
+          type: array
+          items:
+            type: object
+            additionalProperties: true
+        languages:
+          type: array
+          items:
+            type: string
+        citations:
+          type: array
+          items:
+            $ref: '#/components/schemas/Citation'
+        requires_human_review:
+          type: boolean
+          const: true
+    CvParseRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        document_id:
+          type: [string, "null"]
+          format: uuid
+        advance_to_screening:
+          type: boolean
+          default: false
+        force_llm:
+          type: boolean
+          default: false
+          description: Explicitly require the LLM; with OFFLINE=1 or an open circuit this fails 503 `ai_unavailable`.
+    CvParseResponse:
+      type: object
+      additionalProperties: false
+      required: [candidate_id, profile, degraded, requires_human_review, model]
+      properties:
+        candidate_id:
+          type: string
+          format: uuid
+        profile:
+          $ref: '#/components/schemas/CvProfile'
+        degraded:
+          type: boolean
+        requires_human_review:
+          type: boolean
+        model:
+          type: [string, "null"]
+        status:
+          $ref: '#/components/schemas/CandidateStatus'
+    InterviewSlot:
+      type: object
+      additionalProperties: false
+      required: [start_at, end_at, timezone]
+      properties:
+        start_at:
+          type: string
+          format: date-time
+        end_at:
+          type: string
+          format: date-time
+        timezone:
+          type: string
+          const: Europe/Chisinau
+    InterviewCreateRequest:
+      type: object
+      additionalProperties: false
+      required: [candidate_id, requisition_id, interviewer_employee_ids, proposed_slots, mode, locale]
+      properties:
+        candidate_id:
+          type: string
+          format: uuid
+        requisition_id:
+          type: string
+          format: uuid
+        round:
+          type: integer
+          minimum: 1
+          default: 1
+        interviewer_employee_ids:
+          type: array
+          minItems: 2
+          maxItems: 3
+          items:
+            type: string
+            format: uuid
+        proposed_slots:
+          type: array
+          minItems: 3
+          maxItems: 3
+          items:
+            $ref: '#/components/schemas/InterviewSlot'
+        selected_slot_index:
+          type: [integer, "null"]
+          minimum: 0
+          maximum: 2
+        duration_minutes:
+          type: integer
+          minimum: 15
+          maximum: 240
+          default: 60
+        mode:
+          type: string
+          enum: [onsite, video]
+        location:
+          type: [string, "null"]
+          maxLength: 200
+        locale:
+          $ref: '#/components/schemas/Locale'
+    InterviewView:
+      type: object
+      additionalProperties: false
+      required: [id, candidate_id, requisition_id, round, interviewer_employee_ids, proposed_slots, duration_minutes, mode, scorecards_submitted, blind, created_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        candidate_id:
+          type: string
+          format: uuid
+        requisition_id:
+          type: string
+          format: uuid
+        round:
+          type: integer
+          minimum: 1
+        interviewer_employee_ids:
+          type: array
+          items:
+            type: string
+            format: uuid
+        proposed_slots:
+          type: array
+          minItems: 3
+          maxItems: 3
+          items:
+            $ref: '#/components/schemas/InterviewSlot'
+        selected_slot_index:
+          type: integer
+          minimum: 0
+          maximum: 2
+        scheduled_at:
+          type: [string, "null"]
+          format: date-time
+        duration_minutes:
+          type: integer
+          minimum: 15
+        mode:
+          type: string
+          enum: [onsite, video]
+        scorecards_submitted:
+          type: integer
+          minimum: 0
+        blind:
+          type: boolean
+        created_at:
+          type: string
+          format: date-time
+    ScorecardCreateRequest:
+      type: object
+      additionalProperties: false
+      required: [interview_id, candidate_id, interviewer_user_id, ratings, recommendation, summary]
+      properties:
+        interview_id:
+          type: string
+          format: uuid
+        candidate_id:
+          type: string
+          format: uuid
+        interviewer_user_id:
+          type: string
+          format: uuid
+          description: Must equal the authenticated subject; the employee id is derived by the server.
+        ratings:
+          type: object
+          minProperties: 1
+          maxProperties: 10
+          additionalProperties:
+            type: integer
+            minimum: 1
+            maximum: 5
+        recommendation:
+          type: string
+          enum: [strong_hire, hire, no_hire, strong_no_hire]
+        strengths:
+          type: string
+          maxLength: 2000
+        concerns:
+          type: string
+          maxLength: 2000
+        summary:
+          type: string
+          minLength: 1
+          maxLength: 4000
+    ScorecardView:
+      type: object
+      additionalProperties: false
+      required: [id, interview_id, candidate_id, interviewer_user_id, interviewer_employee_id, is_blind, recommendation, submitted_at, locked, both_submitted]
+      properties:
+        id:
+          type: string
+          format: uuid
+        interview_id:
+          type: string
+          format: uuid
+        candidate_id:
+          type: string
+          format: uuid
+        interviewer_user_id:
+          type: string
+          format: uuid
+        interviewer_employee_id:
+          type: string
+          format: uuid
+        is_blind:
+          type: boolean
+        recommendation:
+          type: string
+          enum: [strong_hire, hire, no_hire, strong_no_hire]
+        submitted_at:
+          type: string
+          format: date-time
+        locked:
+          type: boolean
+        both_submitted:
+          type: boolean
+        dissent_detected:
+          type: boolean
+    OfferCreateRequest:
+      type: object
+      additionalProperties: false
+      required: [candidate_id, requisition_id, position_id, start_date, salary, probation_months, work_schedule_id, expires_at, locale]
+      properties:
+        candidate_id:
+          type: string
+          format: uuid
+        requisition_id:
+          type: string
+          format: uuid
+        position_id:
+          type: string
+          format: uuid
+        start_date:
+          type: string
+          format: date
+        salary:
+          $ref: '#/components/schemas/Money'
+        probation_months:
+          type: integer
+          minimum: 0
+          maximum: 6
+          default: 3
+        work_schedule_id:
+          type: string
+          format: uuid
+        expires_at:
+          type: string
+          format: date-time
+        locale:
+          $ref: '#/components/schemas/Locale'
+        send:
+          type: boolean
+          default: true
+    OfferView:
+      type: object
+      additionalProperties: false
+      required: [id, offer_no, candidate_id, status, start_date, salary, probation_end_date, expires_at, document, version]
+      properties:
+        id:
+          type: string
+          format: uuid
+        offer_no:
+          type: string
+          example: OFF-2026-0001
+        candidate_id:
+          type: string
+          format: uuid
+        status:
+          $ref: '#/components/schemas/OfferStatus'
+        start_date:
+          type: string
+          format: date
+        salary:
+          $ref: '#/components/schemas/Money'
+        probation_end_date:
+          type: [string, "null"]
+          format: date
+        expires_at:
+          type: string
+          format: date-time
+        document:
+          $ref: '#/components/schemas/DocumentMeta'
+        version:
+          type: integer
+          minimum: 0
+    OfferAcceptRequest:
+      type: object
+      additionalProperties: false
+      required: [full_name, consent, locale]
+      properties:
+        full_name:
+          type: string
+          minLength: 2
+          maxLength: 200
+          description: Must match the candidate name; confirmation, not identity proof.
+        consent:
+          type: boolean
+          const: true
+        locale:
+          $ref: '#/components/schemas/Locale'
+    OfferAcceptResponse:
+      type: object
+      additionalProperties: false
+      required: [offer_id, offer_status, candidate_id, candidate_status, employee, contract_id, onboarding_tasks, documents, accepted_at]
+      properties:
+        offer_id:
+          type: string
+          format: uuid
+        offer_status:
+          $ref: '#/components/schemas/OfferStatus'
+        candidate_id:
+          type: string
+          format: uuid
+        candidate_status:
+          $ref: '#/components/schemas/CandidateStatus'
+        employee:
+          $ref: '#/components/schemas/EmployeeSummary'
+        contract_id:
+          type: string
+          format: uuid
+        onboarding_tasks:
+          type: array
+          items:
+            $ref: '#/components/schemas/LifecycleTaskView'
+        documents:
+          type: array
+          items:
+            $ref: '#/components/schemas/DocumentMeta'
+        accepted_at:
+          type: string
+          format: date-time
+        state_transition:
+          $ref: '#/components/schemas/StateTransition'
+    OffboardingList:
+      type: object
+      additionalProperties: false
+      required: [items, meta]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/OffboardingCaseView'
+        meta:
+          $ref: '#/components/schemas/PageMeta'
+    TaskCompleteRequest:
+      type: object
+      additionalProperties: false
+      required: [evidence, expected_version]
+      properties:
+        evidence:
+          type: object
+          additionalProperties: false
+          required: [kind]
+          properties:
+            kind:
+              type: string
+              enum: [note, document, signature]
+            document_id:
+              type: [string, "null"]
+              format: uuid
+            note:
+              type: [string, "null"]
+              maxLength: 2000
+        expected_version:
+          type: integer
+          minimum: 0
+    TaskCompleteResponse:
+      type: object
+      additionalProperties: false
+      required: [task, offboarding_case, remaining_tasks, state_transition]
+      properties:
+        task:
+          $ref: '#/components/schemas/LifecycleTaskView'
+        offboarding_case:
+          $ref: '#/components/schemas/OffboardingCaseView'
+        remaining_tasks:
+          type: integer
+          minimum: 0
+        state_transition:
+          $ref: '#/components/schemas/StateTransition'
+    HolidayView:
+      type: object
+      additionalProperties: false
+      required: [date, name_key, kind, source]
+      properties:
+        date:
+          type: string
+          format: date
+        name_key:
+          type: string
+        kind:
+          type: string
+          enum: [fixed, easter, transfer, local_hram]
+        source:
+          type: string
+    AbsenceCalendarEntry:
+      type: object
+      additionalProperties: false
+      required: [employee_id, absence_type, date_range, status]
+      properties:
+        employee_id:
+          type: string
+          format: uuid
+        absence_type:
+          $ref: '#/components/schemas/AbsenceType'
+        date_range:
+          $ref: '#/components/schemas/DateRange'
+        status:
+          $ref: '#/components/schemas/AbsenceStatus'
+        org_unit_id:
+          type: string
+          format: uuid
+        details_visibility:
+          type: string
+          enum: [category_only, full]
+    BlackoutView:
+      type: object
+      additionalProperties: false
+      required: [date_range, reason_code]
+      properties:
+        date_range:
+          $ref: '#/components/schemas/DateRange'
+        reason_code:
+          type: string
+        org_unit_ids:
+          type: array
+          items:
+            type: string
+            format: uuid
+    CoverageEntry:
+      type: object
+      additionalProperties: false
+      required: [date, org_unit_id, required, available, status]
+      properties:
+        date:
+          type: string
+          format: date
+        org_unit_id:
+          type: string
+          format: uuid
+        required:
+          type: integer
+          minimum: 0
+        available:
+          type: integer
+          minimum: 0
+        status:
+          type: string
+          enum: [covered, at_risk, uncovered]
+    CalendarResponse:
+      type: object
+      additionalProperties: false
+      required: [from, to, timezone, holidays, absences, blackouts, coverage, generated_at]
+      properties:
+        from:
+          type: string
+          format: date
+        to:
+          type: string
+          format: date
+        timezone:
+          type: string
+          const: Europe/Chisinau
+        holidays:
+          type: array
+          items:
+            $ref: '#/components/schemas/HolidayView'
+        absences:
+          type: array
+          items:
+            $ref: '#/components/schemas/AbsenceCalendarEntry'
+        blackouts:
+          type: array
+          items:
+            $ref: '#/components/schemas/BlackoutView'
+        coverage:
+          type: array
+          items:
+            $ref: '#/components/schemas/CoverageEntry'
+        generated_at:
+          type: string
+          format: date-time
+    RuleEvaluation:
+      type: object
+      additionalProperties: false
+      required: [rule_id, priority, matched]
+      properties:
+        rule_id:
+          type: string
+        priority:
+          type: integer
+        matched:
+          type: boolean
+        explanation_key:
+          type: string
+    TraceResponse:
+      type: object
+      additionalProperties: false
+      required: [request_id, trace_id, policy_id, policy_version, facts_hash, facts, rules_evaluated, outcome, created_at, replayable]
+      properties:
+        request_id:
+          type: string
+          format: uuid
+        trace_id:
+          type: string
+          format: uuid
+        policy_id:
+          type: string
+          example: leave_approval
+        policy_version:
+          type: integer
+          minimum: 1
+        facts_hash:
+          type: string
+          pattern: '^[a-f0-9]{64}$'
+        facts:
+          type: object
+          additionalProperties: true
+          description: Frozen facts snapshot; may be redacted for non-HR readers.
+        rules_evaluated:
+          type: array
+          items:
+            $ref: '#/components/schemas/RuleEvaluation'
+        outcome:
+          $ref: '#/components/schemas/PolicyOutcome'
+        alternatives:
+          type: array
+          maxItems: 3
+          items:
+            $ref: '#/components/schemas/AlternativeView'
+        explanation:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+        replayable:
+          type: boolean
+          const: true
+    AuditVerifyResponse:
+      type: object
+      additionalProperties: false
+      required: [status, checked_events, head_hash, verified_at]
+      properties:
+        status:
+          type: string
+          enum: [valid, broken]
+        checked_events:
+          type: integer
+          minimum: 0
+        head_hash:
+          type: string
+          pattern: '^[a-f0-9]{64}$'
+        first_broken_event_id:
+          type: [string, "null"]
+          format: uuid
+        verified_at:
+          type: string
+          format: date-time
+    AuditRef:
+      type: object
+      additionalProperties: false
+      required: [audit_id, hash, recorded_at, actor_user_id, actor_role, action, entity_type, outcome]
+      properties:
+        audit_id:
+          type: string
+          format: uuid
+        hash:
+          type: string
+          pattern: '^[a-f0-9]{64}$'
+        recorded_at:
+          type: string
+          format: date-time
+        actor_user_id:
+          type: string
+          format: uuid
+        actor_role:
+          $ref: '#/components/schemas/Role'
+        on_behalf_of_user_id:
+          type: [string, "null"]
+          format: uuid
+        agent_token_id:
+          type: [string, "null"]
+          format: uuid
+        delegation_id:
+          type: [string, "null"]
+          format: uuid
+        action:
+          type: string
+        entity_type:
+          type: string
+        entity_id:
+          type: [string, "null"]
+          format: uuid
+        trace_id:
+          type: [string, "null"]
+          format: uuid
+        outcome:
+          type: string
+          enum: [success, denied, error]
+        error_code:
+          type: [string, "null"]
+    TraceSummary:
+      type: object
+      additionalProperties: false
+      required: [trace_id, policy_id, policy_version, outcome, facts_hash]
+      properties:
+        trace_id:
+          type: string
+          format: uuid
+        policy_id:
+          type: string
+          example: leave_approval
+        policy_version:
+          type: integer
+          minimum: 1
+        outcome:
+          $ref: '#/components/schemas/PolicyOutcome'
+        facts_hash:
+          type: string
+          pattern: '^[a-f0-9]{64}$'
+    PreviewTrace:
+      type: object
+      additionalProperties: false
+      required: [trace_id, policy_id, policy_version, outcome, facts_hash, rules_evaluated, explanation, created_at, replayable]
+      properties:
+        request_id:
+          type: [string, "null"]
+          format: uuid
+        trace_id:
+          type: string
+          format: uuid
+        policy_id:
+          type: string
+        policy_version:
+          type: integer
+          minimum: 1
+        outcome:
+          $ref: '#/components/schemas/PolicyOutcome'
+        facts_hash:
+          type: string
+          pattern: '^[a-f0-9]{64}$'
+        facts:
+          type: object
+          additionalProperties: true
+        rules_evaluated:
+          type: array
+          items:
+            $ref: '#/components/schemas/RuleEvaluation'
+        alternatives:
+          type: array
+          maxItems: 3
+          items:
+            $ref: '#/components/schemas/AlternativeView'
+        explanation:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+        replayable:
+          type: boolean
+          const: true
+    AgentToolRequest:
+      type: object
+      additionalProperties: false
+      required: [arguments, dry_run]
+      properties:
+        arguments:
+          type: object
+          additionalProperties: true
+          description: Tool-specific input validated against SPEC/12_AGENT_TOOLS.yaml.
+        dry_run:
+          type: boolean
+        confirm_token:
+          type: [string, "null"]
+          maxLength: 512
+        preview_hash:
+          type: [string, "null"]
+          pattern: '^sha256:[a-f0-9]{64}$'
+    AgentToolPreviewResponse:
+      type: object
+      additionalProperties: false
+      required: [status, tool, preview, preview_hash, confirm_token, expires_at, trace, warnings, audit]
+      properties:
+        status:
+          type: string
+          const: preview
+        tool:
+          $ref: '#/components/schemas/ToolName'
+        preview:
+          type: object
+          additionalProperties: true
+        preview_hash:
+          type: string
+          pattern: '^sha256:[a-f0-9]{64}$'
+        confirm_token:
+          type: string
+        expires_at:
+          type: string
+          format: date-time
+        trace:
+          $ref: '#/components/schemas/PreviewTrace'
+        warnings:
+          type: array
+          items:
+            $ref: '#/components/schemas/Warning'
+        audit:
+          $ref: '#/components/schemas/AuditRef'
+    AgentToolAppliedResponse:
+      type: object
+      additionalProperties: false
+      required: [status, tool, result, audit, idempotency]
+      properties:
+        status:
+          type: string
+          const: applied
+        tool:
+          $ref: '#/components/schemas/ToolName'
+        result:
+          type: object
+          additionalProperties: true
+        audit:
+          $ref: '#/components/schemas/AuditRef'
+        idempotency:
+          type: object
+          additionalProperties: false
+          required: [key_hash, replayed]
+          properties:
+            key_hash:
+              type: string
+              pattern: '^sha256:[a-f0-9]{64}$'
+            replayed:
+              type: boolean
+    AgentToolReadResponse:
+      type: object
+      additionalProperties: false
+      required: [status, tool, result, audit]
+      properties:
+        status:
+          type: string
+          const: ok
+        tool:
+          $ref: '#/components/schemas/ToolName'
+        result:
+          type: object
+          additionalProperties: true
+        audit:
+          $ref: '#/components/schemas/AuditRef'
+    DemoResetRequest:
+      type: object
+      additionalProperties: false
+      required: [confirm, seed_profile]
+      properties:
+        confirm:
+          type: boolean
+          const: true
+        seed_profile:
+          type: string
+          enum: [demo, empty]
+        reason:
+          type: string
+          maxLength: 500
+    DemoResetResponse:
+      type: object
+      additionalProperties: false
+      required: [reset_at, demo_state_version, counts]
+      properties:
+        reset_at:
+          type: string
+          format: date-time
+        demo_state_version:
+          type: integer
+          minimum: 0
+        counts:
+          type: object
+          additionalProperties: false
+          required: [users, employees, requests, candidates, documents, events]
+          properties:
+            users:
+              type: integer
+            employees:
+              type: integer
+            requests:
+              type: integer
+            candidates:
+              type: integer
+            documents:
+              type: integer
+            events:
+              type: integer
+    DemoClockRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        now:
+          type: string
+          format: date-time
+        offset_seconds:
+          type: integer
+        reset:
+          type: boolean
+      anyOf:
+        - required: [now]
+        - required: [offset_seconds]
+        - required: [reset]
+    DemoClockResponse:
+      type: object
+      additionalProperties: false
+      required: [now, virtual, offset_seconds]
+      properties:
+        now:
+          type: string
+          format: date-time
+        virtual:
+          type: boolean
+          const: true
+        offset_seconds:
+          type: integer
+    DemoToggleUserRequest:
+      type: object
+      additionalProperties: false
+      required: [active, reason]
+      properties:
+        active:
+          type: boolean
+        reason:
+          type: string
+          minLength: 5
+          maxLength: 500
+    DemoToggleUserResponse:
+      type: object
+      additionalProperties: false
+      required: [user_id, active, sessions_revoked, agent_tokens_revoked, delegations_created, warnings]
+      properties:
+        user_id:
+          type: string
+          format: uuid
+        active:
+          type: boolean
+        sessions_revoked:
+          type: integer
+          minimum: 0
+        agent_tokens_revoked:
+          type: integer
+          minimum: 0
+        delegations_created:
+          type: array
+          items:
+            $ref: '#/components/schemas/DelegationView'
+        warnings:
+          type: array
+          items:
+            $ref: '#/components/schemas/Warning'
+    LedgerEntry:
+      type: object
+      additionalProperties: false
+      required: [at, flow, actor_type, action, outcome]
+      properties:
+        at:
+          type: string
+          format: date-time
+        flow:
+          type: string
+        actor_type:
+          type: string
+          enum: [machine, human]
+        action:
+          type: string
+        outcome:
+          type: string
+        request_id:
+          type: [string, "null"]
+          format: uuid
+    DemoLedgerResponse:
+      type: object
+      additionalProperties: false
+      required: [generated_at, counters, entries]
+      properties:
+        generated_at:
+          type: string
+          format: date-time
+        counters:
+          type: object
+          additionalProperties: false
+          required: [automation_decisions, human_decisions, human_touches, estimated_hr_hours_saved]
+          properties:
+            automation_decisions:
+              type: integer
+            human_decisions:
+              type: integer
+            human_touches:
+              type: integer
+            estimated_hr_hours_saved:
+              type: number
+        entries:
+          type: array
+          items:
+            $ref: '#/components/schemas/LedgerEntry'
+    HealthResponse:
+      type: object
+      additionalProperties: false
+      required: [status, version]
+      properties:
+        status:
+          type: string
+          const: ok
+        version:
+          type: string
+    ReadyResponse:
+      type: object
+      additionalProperties: false
+      required: [status, checks]
+      properties:
+        status:
+          type: string
+          enum: [ready, not_ready]
+        checks:
+          type: object
+          additionalProperties: false
+          required: [db, migrations, outbox]
+          properties:
+            db:
+              type: string
+              enum: [ok, fail]
+            migrations:
+              type: string
+              enum: [ok, pending]
+            outbox:
+              type: string
+              enum: [ok, degraded]
+    VersionResponse:
+      type: object
+      additionalProperties: false
+      required: [version, spec_version, api_version, git_sha, build_time, environment]
+      properties:
+        version:
+          type: string
+        spec_version:
+          type: string
+        api_version:
+          type: string
+          const: v1
+        git_sha:
+          type: string
+        build_time:
+          type: string
+          format: date-time
+        environment:
+          type: string
+          enum: [demo, ai, prod_harness]

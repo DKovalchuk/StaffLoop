@@ -1,0 +1,2856 @@
+spec_version: "1.1.0"
+status: phase_0_specification
+date: "2026-12-11"
+normative_language: en
+transport:
+  method: POST
+  path: /agent/tools/{tool}
+  base_path: /api/v1
+  content_type: application/json
+  accept: application/json
+  max_request_bytes: 65536
+  max_response_bytes: 1048576
+  authentication: agent_bearer
+  authorization: scoped_agent_token_plus_abac_plus_sod
+  audit: every_call
+  idempotency: confirm_calls_only
+  two_phase: mutating_tools_only
+  related_specs:
+    - SPEC/04_API.yaml
+    - SPEC/08_NFR.yaml
+    - SPEC/12_AGENT_TOOLS.yaml
+    - SPEC/13_RBAC_MATRIX.md
+    - SPEC/02_DOMAIN.yaml
+    - SPEC/03_POLICIES.yaml
+    - SPEC/10_ACCEPTANCE.md
+  authority: >
+    This file is normative for tool names, input/output JSON Schemas, scopes, idempotency,
+    audit, and trust rules. SPEC/04_API.yaml is normative for the transport envelope,
+    RFC 7807 problem shape, and HTTP status codes. Domain state machines and invariants are
+    normative in SPEC/02_DOMAIN.yaml; policy rules are normative in SPEC/03_POLICIES.yaml.
+
+tool_catalog:
+  mutations:
+    - propose_leave
+    - decide_request
+    - report_sick
+    - schedule_interview
+    - submit_scorecard
+    - make_offer
+    - accept_offer
+    - initiate_resignation
+    - complete_task
+  read_only:
+    - check_availability
+    - get_balance
+    - list_requests
+    - suggest_alternatives
+    - get_offboarding_status
+    - export_payroll
+  counts:
+    total: 15
+    mutating: 9
+    read_only: 6
+  two_phase_required_for: all 9 mutating tools
+  two_phase_forbidden_for: all 6 read-only tools
+
+scope_model:
+  scopes:
+    employee: Self-service on the token subject's own records only.
+    manager: Team approvals and reads inside the caller's org-unit subtree; never self-approval.
+    director: Company-wide approvals, exceptions, policies, and hire/fire decisions.
+    hr: Company-wide HR operations, documents, candidates, offers, offboarding, policy read.
+    interviewer: Assigned interview only; blind scorecards; no other interviews.
+    candidate_token: One offer token only; cannot enumerate or read anything else.
+    accountant: Payroll exports and finance fields only; no medical certificate metadata, notes, dossier, or trace.
+    task_owner: One assigned lifecycle task only.
+  composition: >
+    A tool requires the scopes in `required_scopes`. A token may hold several scopes, but
+    at call time the server intersects token scopes with the actor's effective permissions
+    (role + active delegation scope + assignment). A token never escalates the actor.
+  owner_note: >
+    The owner role is a governance principal. For `decide_request` only, an owner token may
+    be issued the `director` scope so the owner can decide director-originated requests.
+    The audit keeps `actor_role=owner`; SoD still applies.
+
+protocol:
+  version: "1.0"
+  request_envelope:
+    schema:
+      type: object
+      additionalProperties: false
+      required: [arguments, dry_run]
+      properties:
+        arguments:
+          type: object
+          additionalProperties: true
+          description: Tool-specific input, validated against this file.
+        dry_run:
+          type: boolean
+        confirm_token:
+          type: [string, "null"]
+          maxLength: 512
+        preview_hash:
+          type: [string, "null"]
+          pattern: '^sha256:[a-f0-9]{64}$'
+  response_variants:
+    preview:
+      http_status: 200
+      required: [status, tool, preview, preview_hash, confirm_token, expires_at, trace, warnings, audit]
+      status_const: preview
+    applied:
+      http_status: 200
+      required: [status, tool, result, audit, idempotency]
+      status_const: applied
+    read:
+      http_status: 200
+      required: [status, tool, result, audit]
+      status_const: ok
+  steps:
+    - name: dry_run
+      request: {dry_run: true}
+      requirements:
+        - arguments must validate against the tool input_schema
+        - token must be active and hold required scopes
+        - ABAC and SoD checks run read-only
+      effects:
+        - no domain mutation
+        - no request, approval, absence, offer, document, or outbox event is created
+        - preview audit row is written
+      response: preview
+    - name: confirm
+      request: {dry_run: false, confirm_token: "...", preview_hash: "sha256:..."}
+      requirements:
+        - Idempotency-Key header is required
+        - arguments must be byte-identical after canonical normalization to the preview
+        - confirm token must be unexpired, unconsumed, and bound to this tool and subject
+        - facts, policy version, approver, balance, and permissions are re-validated
+      effects:
+        - one atomic domain transaction
+        - domain event and audit row in the same transaction
+        - idempotency row stores the result for 24 hours
+      response: applied
+  confirm_token:
+    format: 'ct_<32 random bytes base64url>'
+    ttl_seconds: 600
+    single_use: true
+    storage: only sha256(token) is stored
+    binding: [token_id, tool, subject_user_id, normalized_arguments_hash, preview_hash]
+    errors:
+      missing: 428 two_phase_required
+      invalid: 409 confirm_token_invalid
+      expired: 410 confirm_token_expired
+      consumed: 409 confirm_token_consumed
+  preview_hash:
+    algorithm: sha256 over canonical JSON of the server preview plus policy_version and facts_hash
+    format: 'sha256:<64 lowercase hex>'
+    mismatch: 409 preview_mismatch
+  stale_preview: 409 preview_stale
+  read_only_calls:
+    dry_run: must be false or absent
+    confirm_token: must be absent
+    idempotency_key: not required
+  examples:
+    dry_run:
+      request:
+        arguments:
+          absence_type: annual
+          start_date: "2026-12-21"
+          end_date: "2026-12-23"
+          locale: ru
+        dry_run: true
+      response:
+        status: preview
+        tool: propose_leave
+        preview:
+          route: auto_approved
+          balance_after: 21
+          policy_id: leave_approval
+          policy_version: 1
+        preview_hash: "sha256:0f1e2d3c4b5a69788796a5b4c3d2e1f00112233445566778899aabbccddeeff0"
+        confirm_token: "ct_example-only-not-a-real-token"
+        expires_at: "2026-12-11T23:45:00Z"
+        trace:
+          trace_id: "11111111-1111-4111-8111-111111111111"
+          policy_id: leave_approval
+          policy_version: 1
+          outcome: auto_approve
+          facts_hash: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          rules_evaluated:
+            - rule_id: auto_small_annual
+              priority: 700
+              matched: true
+              explanation_key: policy.auto_small_annual
+          explanation: "Small annual leave with sufficient balance and coverage."
+          created_at: "2026-12-11T23:35:00Z"
+          replayable: true
+        warnings: []
+        audit:
+          audit_id: "22222222-2222-4222-8222-222222222222"
+          hash: "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+          recorded_at: "2026-12-11T23:35:00Z"
+          actor_user_id: "33333333-3333-4333-8333-333333333333"
+          actor_role: employee
+          action: agent.propose_leave.preview
+          entity_type: agent_tool
+          outcome: success
+    confirm:
+      request:
+        arguments:
+          absence_type: annual
+          start_date: "2026-12-21"
+          end_date: "2026-12-23"
+          locale: ru
+        dry_run: false
+        confirm_token: "ct_example-only-not-a-real-token"
+        preview_hash: "sha256:0f1e2d3c4b5a69788796a5b4c3d2e1f00112233445566778899aabbccddeeff0"
+      response:
+        status: applied
+        tool: propose_leave
+        result:
+          request_id: "44444444-4444-4444-8444-444444444444"
+          status: auto_approved
+          decision_trace_id: "11111111-1111-4111-8111-111111111111"
+        audit:
+          audit_id: "55555555-5555-4555-8555-555555555555"
+          hash: "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+          recorded_at: "2026-12-11T23:36:00Z"
+          actor_user_id: "33333333-3333-4333-8333-333333333333"
+          actor_role: employee
+          action: agent.propose_leave.confirm
+          entity_type: leave_request
+          entity_id: "44444444-4444-4444-8444-444444444444"
+          outcome: success
+        idempotency:
+          key_hash: "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+          replayed: false
+
+token_model:
+  table: agent_tokens
+  statuses: [active, revoked, expired]
+  format: 'sl_agent_<token_id>.<secret>'
+  secret_storage: sha256(secret) with constant-time comparison
+  default_ttl_hours: 8
+  max_ttl_hours: 24
+  resolved_claims:
+    - token_id
+    - subject_user_id
+    - actor_role
+    - scopes
+    - expires_at
+    - status
+  validation_order:
+    - token exists and format matches
+    - status is active and not expired
+    - subject user is active (a disabled user invalidates the token)
+    - token scopes include the tool required scopes
+    - ABAC scope check from the actor's role, delegation, and assignment
+    - SoD check
+  on_user_disable: all active tokens for that user become revoked in the same transaction
+  on_offboarding_date_x: all active tokens for the employee become revoked at date X
+  audit: actor=agent, on_behalf_of=subject_user_id, agent_token_id, actor_role
+
+idempotency_model:
+  header: Idempotency-Key
+  required: confirm call only
+  format: '^[A-Za-z0-9._:-]{8,128}$'
+  ttl_hours: 24
+  scope: token_id + tool + subject_user_id
+  request_hash: sha256 over canonical JSON arguments + confirm_token target ids
+  replay: return the original applied result with `idempotency.replayed=true`
+  payload_mismatch: 409 idempotency_key_reused
+  missing_on_confirm: 400 invalid_idempotency_key
+  in_flight: 409 idempotency_in_progress
+  dry_run: no key required and no idempotency row
+  read_only: not applicable
+
+audit_model:
+  actor: agent on_behalf_of user
+  required_fields:
+    - audit_id
+    - event_id
+    - occurred_at
+    - actor_user_id
+    - actor_role
+    - agent_token_id
+    - on_behalf_of_user_id
+    - tool
+    - tool_version
+    - action
+    - entity_type
+    - entity_id
+    - request_id
+    - trace_id
+    - outcome
+    - error_code
+    - before_hash
+    - after_hash
+    - preview_hash
+    - idempotency_key_hash
+    - request_id_header
+  excluded:
+    - raw arguments
+    - names and emails
+    - medical details
+    - document bodies
+    - secrets and tokens
+  hash_chain: sha256(prev_hash || canonical_row)
+  write_rule: same transaction as the domain change; dry_run and read calls write separate audit rows
+
+trust_model:
+  authority: server
+  principles:
+    - Agent-provided values are intent and references, never authoritative facts.
+    - The server recomputes balances, dates, eligibility, notice, compensation, coverage, ranking, sick split, SoD, and approvals.
+    - Unknown input fields are rejected with 422 validation_failed; no extra fields are ignored silently.
+    - A client cannot name an approver, route, outcome, employee for another subject, eligibility result, or computed amount.
+    - Confirmation re-validates all facts; a stale preview is rejected with 409 preview_stale.
+    - LLM output never determines approval, balance, notice, compensation, or eligibility; tools never call an LLM.
+    - Outputs are minimized to the caller's ABAC scope; unauthorized identifiers return 404, not 403, unless the resource is known to the caller.
+    - Dry-run is side-effect-free except for the audit preview row.
+    - Every mutating tool is two-phase; a read-only tool cannot be made mutating by arguments.
+  idempotency: >
+    A repeated confirm with the same key and arguments returns the same result without a
+    second domain effect. A new key after a terminal state returns the specific conflict
+    code for that tool.
+  errors: RFC 7807 application/problem+json with a stable `code`.
+
+error_model:
+  content_type: application/problem+json
+  common_codes:
+    - validation_failed
+    - unsupported_media_type
+    - payload_too_large
+    - authentication_required
+    - token_invalid
+    - token_expired
+    - token_revoked
+    - user_disabled
+    - scope_insufficient
+    - forbidden
+    - not_found
+    - conflict
+    - state_conflict
+    - version_mismatch
+    - idempotency_key_reused
+    - idempotency_in_progress
+    - invalid_idempotency_key
+    - two_phase_required
+    - confirm_token_invalid
+    - confirm_token_expired
+    - confirm_token_consumed
+    - preview_mismatch
+    - preview_stale
+    - sod_self_approval
+    - sod_route_mismatch
+    - sod_owner_required
+    - delegation_invalid
+    - approver_unavailable
+    - not_eligible
+    - document_required
+    - policy_not_effective
+    - overlap_conflict
+    - rate_limited
+    - internal_error
+    - database_unavailable
+    - dependency_timeout
+  http_status:
+    validation_failed: 422
+    unsupported_media_type: 415
+    payload_too_large: 413
+    authentication_required: 401
+    token_invalid: 401
+    token_expired: 401
+    token_revoked: 401
+    user_disabled: 403
+    scope_insufficient: 403
+    forbidden: 403
+    not_found: 404
+    conflict: 409
+    state_conflict: 409
+    version_mismatch: 409
+    idempotency_key_reused: 409
+    idempotency_in_progress: 409
+    invalid_idempotency_key: 400
+    two_phase_required: 428
+    confirm_token_invalid: 409
+    confirm_token_expired: 410
+    confirm_token_consumed: 409
+    preview_mismatch: 409
+    preview_stale: 409
+    sod_self_approval: 403
+    sod_route_mismatch: 403
+    sod_owner_required: 403
+    delegation_invalid: 403
+    approver_unavailable: 409
+    not_eligible: 422
+    document_required: 422
+    policy_not_effective: 422
+    overlap_conflict: 409
+    rate_limited: 429
+    internal_error: 500
+    database_unavailable: 503
+    dependency_timeout: 504
+
+tools:
+  - name: propose_leave
+    version: "1.0"
+    two_phase: true
+    mutation: true
+    summary: Propose a leave request and obtain a server-computed preview and policy trace.
+    description: >
+      Submits an absence request for the authenticated subject. The server computes days,
+      holidays, balance impact, coverage, blackout, notice, documents, policy route, and up
+      to three ranked alternatives. The caller cannot supply a route, approver, balance, or
+      computed days. Sick leave is rejected here and must use report_sick.
+    required_scopes:
+      any_of:
+        - [employee]
+    principal_binding: self_only
+    maps_to:
+      route: POST /me/requests
+      domain: [Request, LeaveBalance, Absence, DecisionTrace, Approval]
+      acceptance: [AC-02, AC-03, AC-10, AC-16]
+    input_schema:
+      $schema: https://json-schema.org/draft/2020-12/schema
+      type: object
+      additionalProperties: false
+      required: [absence_type, start_date, end_date]
+      properties:
+        employee_id:
+          type: string
+          format: uuid
+          description: Optional self identifier; if present it must equal the token subject.
+        absence_type:
+          type: string
+          enum: [annual, unpaid, maternity, parental_paid, parental_unpaid, time_off]
+        start_date:
+          type: string
+          format: date
+        end_date:
+          type: string
+          format: date
+        unit:
+          type: string
+          enum: [calendar_days, working_days, hours]
+          default: calendar_days
+        reason:
+          type: string
+          maxLength: 1000
+        supporting_document_ids:
+          type: array
+          maxItems: 10
+          items:
+            type: string
+            format: uuid
+        locale:
+          type: string
+          enum: [ru, ro, en]
+          default: ru
+    preview_schema:
+      $schema: https://json-schema.org/draft/2020-12/schema
+      type: object
+      additionalProperties: false
+      required: [route, evaluation, balance_after, coverage, warnings]
+      properties:
+        route:
+          type: string
+          enum: [auto_approved, pending_manager, pending_director, needs_doc, rejected]
+        evaluation:
+          type: object
+          additionalProperties: false
+          required: [outcome, policy_id, policy_version, trace_id, alternatives, warnings, required_documents]
+          properties:
+            outcome:
+              type: string
+              enum: [auto_approve, require_manager, require_director, require_owner, needs_documents, record_only, reject]
+            policy_id:
+              type: string
+              example: leave_approval
+            policy_version:
+              type: integer
+              minimum: 1
+            trace_id:
+              type: string
+              format: uuid
+            alternatives:
+              type: array
+              maxItems: 3
+              items:
+                type: object
+                additionalProperties: false
+                required: [rank, date_range, days, score, coverage_ok, balance_after, reasons]
+                properties:
+                  rank:
+                    type: integer
+                    minimum: 1
+                    maximum: 3
+                  date_range:
+                    type: object
+                    additionalProperties: false
+                    required: [start_date, end_date]
+                    properties:
+                      start_date:
+                        type: string
+                        format: date
+                      end_date:
+                        type: string
+                        format: date
+                  days:
+                    type: number
+                    minimum: 0
+                  score:
+                    type: number
+                  coverage_ok:
+                    type: boolean
+                  balance_after:
+                    type: number
+                  reasons:
+                    type: array
+                    items:
+                      type: string
+            warnings:
+              type: array
+              items:
+                type: object
+                additionalProperties: true
+            required_documents:
+              type: array
+              items:
+                type: object
+                additionalProperties: true
+        balance_after:
+          type: number
+        coverage:
+          type: object
+          additionalProperties: false
+          required: [required, available, gap, status]
+          properties:
+            required:
+              type: integer
+              minimum: 0
+            available:
+              type: integer
+              minimum: 0
+            gap:
+              type: integer
+            status:
+              type: string
+              enum: [covered, at_risk, uncovered]
+        absence_preview:
+          type: object
+          additionalProperties: false
+          properties:
+            date_range:
+              type: object
+              additionalProperties: false
+              required: [start_date, end_date]
+              properties:
+                start_date:
+                  type: string
+                  format: date
+                end_date:
+                  type: string
+                  format: date
+            days:
+              type: number
+              minimum: 0
+            unit:
+              type: string
+              enum: [calendar_days, working_days, hours]
+        veto_deadline:
+          type: [string, "null"]
+          format: date-time
+        warnings:
+          type: array
+          items:
+            type: object
+            additionalProperties: true
+    output_schema:
+      $schema: https://json-schema.org/draft/2020-12/schema
+      type: object
+      additionalProperties: false
+      required: [request_id, status, decision_trace_id, created_at]
+      properties:
+        request_id:
+          type: string
+          format: uuid
+        status:
+          type: string
+          enum: [submitted, auto_approved, pending_manager, pending_director, needs_doc, rejected]
+        absence_id:
+          type: [string, "null"]
+          format: uuid
+        approval_ids:
+          type: array
+          items:
+            type: string
+            format: uuid
+        decision_trace_id:
+          type: string
+          format: uuid
+        next_actions:
+          type: array
+          items:
+            type: string
+        created_at:
+          type: string
+          format: date-time
+    idempotency:
+      required_on_confirm: true
+      ttl_hours: 24
+      replay: stored_result
+      payload_mismatch: 409 idempotency_key_reused
+    audit:
+      event: agent.propose_leave
+      preview_event: agent.propose_leave.preview
+      confirm_event: agent.propose_leave.confirm
+      target: leave_request
+      trace_required: true
+    trust_rules:
+      - The server ignores any client-provided days, balance, route, approver, or eligibility.
+      - Only the token subject may propose; a mismatched employee_id returns 403 forbidden.
+      - The preview is computed from the virtual clock, the effective holiday calendar, and the effective policy version.
+      - Confirm is rejected if the balance, policy, coverage, or approver changed since preview (409 preview_stale).
+      - sick is not a valid absence_type for this tool.
+    side_effects:
+      - Creates a Request in submitted/auto_approved/pending_* status.
+      - May materialize an Absence and reserve balance when auto-approved.
+      - Writes a DecisionTrace and a domain event.
+    error_codes:
+      [validation_failed, forbidden, not_eligible, document_required, policy_not_effective, overlap_conflict, two_phase_required, preview_stale, preview_mismatch, idempotency_key_reused, rate_limited]
+    rate_limit: {limit: 30, window_seconds: 60}
+
+  - name: decide_request
+    version: "1.0"
+    two_phase: true
+    mutation: true
+    summary: Approve, reject, or veto a routed request as the current approver.
+    description: >
+      The server resolves the approver from the request's Approval route, active
+      delegation, and fallback chain. SoD is enforced: no self-approval, director-origin
+      goes to owner, HR-origin goes to director, manager-origin goes to skip-level manager
+      or director, and all-unavailable leaves the request pending. An auto-approved request
+      may be vetoed by a manager or director only inside the policy veto window and before the
+      absence starts.
+    required_scopes:
+      any_of:
+        - [manager]
+        - [director]
+    principal_binding: current_approver_or_active_delegate
+    maps_to:
+      route: POST /manager/requests/{id}/decide
+      domain: [Request, Approval, Absence, DecisionTrace]
+      acceptance: [AC-02, AC-03, AC-09, AC-12]
+    input_schema:
+      $schema: https://json-schema.org/draft/2020-12/schema
+      type: object
+      additionalProperties: false
+      required: [request_id, decision, expected_version]
+      properties:
+        request_id:
+          type: string
+          format: uuid
+        decision:
+          type: string
+          enum: [approve, reject, veto]
+        comment:
+          type: string
+          maxLength: 2000
+        alternative_id:
+          type: [string, "null"]
+          format: uuid
+        expected_version:
+          type: integer
+          minimum: 0
+        delegation_id:
+          type: [string, "null"]
+          format: uuid
+    preview_schema:
+      $schema: https://json-schema.org/draft/2020-12/schema
+      type: object
+      additionalProperties: false
+      required: [request_id, current_status, requested_by_user_id, approver_user_id, route, sod_rule, transition, warnings]
+      properties:
+        request_id:
+          type: string
+          format: uuid
+        current_status:
+          type: string
+          enum: [pending_manager, pending_director, auto_approved]
+        requested_by_user_id:
+          type: string
+          format: uuid
+        approver_user_id:
+          type: string
+          format: uuid
+        route:
+          type: string
+          enum: [manager, director, owner, delegated]
+        sod_rule:
+          type: string
+        transition:
+          type: object
+          additionalProperties: false
+          required: [from, to]
+          properties:
+            from:
+              type: string
+            to:
+              type: string
+        alternatives:
+          type: array
+          maxItems: 3
+          items:
+            type: object
+            additionalProperties: true
+        warnings:
+          type: array
+          items:
+            type: object
+            additionalProperties: true
+    output_schema:
+      $schema: https://json-schema.org/draft/2020-12/schema
+      type: object
+      additionalProperties: false
+      required: [request_id, status, approval_id, approval_status, decision_trace_id, decided_at]
+      properties:
+        request_id:
+          type: string
+          format: uuid
+        status:
+          type: string
+          enum: [approved, rejected, vetoed]
+        approval_id:
+          type: string
+          format: uuid
+        approval_status:
+          type: string
+          enum: [approved, rejected, vetoed, delegated]
+        absence_id:
+          type: [string, "null"]
+          format: uuid
+        decision_trace_id:
+          type: string
+          format: uuid
+        decided_at:
+          type: string
+          format: date-time
+    idempotency:
+      required_on_confirm: true
+      ttl_hours: 24
+      replay: stored_result
+      payload_mismatch: 409 idempotency_key_reused
+    audit:
+      event: agent.decide_request
+      preview_event: agent.decide_request.preview
+      confirm_event: agent.decide_request.confirm
+      target: approval
+      trace_required: true
+      sod_fields: [requested_by_user_id, approver_user_id, route, sod_rule, delegation_id]
+    trust_rules:
+      - The client cannot name or change the approver; the server resolves it from the request route and delegation.
+      - Self-approval is rejected even if the caller is an admin, owner, or delegate (403 sod_self_approval).
+      - A director-originated request is owner-only (403 sod_owner_required for other approvers).
+      - An HR-originated request is director-only; an HR self-approval is rejected.
+      - An absent approver uses an active delegation, else fallback manager.manager -> director -> owner; no fallback auto-approves.
+      - The alternative_id, if supplied, must be one of the request's stored alternatives and must not change the requester or type.
+      - A veto is valid only for auto_approved or materialized, only by manager/director, and only before the stored veto_deadline and absence start.
+    side_effects:
+      - Writes Approval status and request state.
+      - Approving may materialize an Absence and consume/release balance.
+      - Rejecting or vetoing cancels a materialized absence and restores balance.
+      - Writes a DecisionTrace and a domain event.
+    error_codes:
+      [validation_failed, forbidden, not_found, state_conflict, version_mismatch, sod_self_approval, sod_route_mismatch, sod_owner_required, delegation_invalid, approver_unavailable, two_phase_required, preview_stale, preview_mismatch, idempotency_key_reused]
+    rate_limit: {limit: 60, window_seconds: 60}
+
+  - name: report_sick
+    version: "1.0"
+    two_phase: true
+    mutation: true
+    summary: Record a sick leave without approval and compute the employer/CNAS split.
+    description: >
+      Sick leave is a fact, not an approval. The server validates the medical certificate
+      reference, records the episode, computes the first-5-days-per-episode and 15-days-per-
+      year employer cap, materializes the absence, fires a coverage alert, and maps a
+      borderou payroll row. No Approval is created.
+    required_scopes:
+      any_of:
+        - [employee]
+    principal_binding: self_only
+    maps_to:
+      route: POST /me/sick
+      domain: [Request, Absence, SickSplit, CoverageRequirement, PayrollExportRow]
+      acceptance: [AC-04, AC-14, AC-09]
+    input_schema:
+      $schema: https://json-schema.org/draft/2020-12/schema
+      type: object
+      additionalProperties: false
+      required: [start_date, end_date, medical_certificate]
+      properties:
+        employee_id:
+          type: string
+          format: uuid
+          description: Optional self identifier; must equal the token subject.
+        start_date:
+          type: string
+          format: date
+        end_date:
+          type: string
+          format: date
+        medical_certificate:
+          type: object
+          additionalProperties: false
+          required: [number, issued_on]
+          properties:
+            number:
+              type: string
+              minLength: 1
+              maxLength: 64
+            issued_on:
+              type: string
+              format: date
+            issued_by:
+              type: string
+              maxLength: 200
+            document_id:
+              type: [string, "null"]
+              format: uuid
+        note:
+          type: string
+          maxLength: 1000
+          description: Administrative note only; diagnosis is rejected.
+        locale:
+          type: string
+          enum: [ru, ro, en]
+          default: ru
+    preview_schema:
+      $schema: https://json-schema.org/draft/2020-12/schema
+      type: object
+      additionalProperties: false
+      required: [split, coverage_alert, payroll_mapping, absence_preview, warnings]
+      properties:
+        split:
+          type: object
+          additionalProperties: false
+          required: [employer_paid_days, cnas_paid_days, employer_paid_days_ytd, cap_remaining_days, policy_id, policy_version]
+          properties:
+            employer_paid_days:
+              type: integer
+              minimum: 0
+            cnas_paid_days:
+              type: integer
+              minimum: 0
+            employer_paid_days_ytd:
+              type: integer
+              minimum: 0
+            cap_remaining_days:
+              type: integer
+              minimum: 0
+            policy_id:
+              type: string
+              example: sick_pay_split
+            policy_version:
+              type: integer
+              minimum: 1
+        coverage_alert:
+          type: object
+          additionalProperties: false
+          required: [required, available, gap, status]
+          properties:
+            required:
+              type: integer
+              minimum: 0
+            available:
+              type: integer
+              minimum: 0
+            gap:
+              type: integer
+            status:
+              type: string
+              enum: [covered, at_risk, uncovered]
+        payroll_mapping:
+          type: object
+          additionalProperties: false
+          required: [export_kind, pay_code, period]
+          properties:
+            export_kind:
+              type: string
+              enum: [pontaj, borderou]
+            pay_code:
+              type: string
+            period:
+              type: string
+              pattern: '^[0-9]{4}-(0[1-9]|1[0-2])$'
+        absence_preview:
+          type: object
+          additionalProperties: false
+          properties:
+            date_range:
+              type: object
+              additionalProperties: false
+              required: [start_date, end_date]
+              properties:
+                start_date:
+                  type: string
+                  format: date
+                end_date:
+                  type: string
+                  format: date
+            days:
+              type: integer
+              minimum: 0
+        warnings:
+          type: array
+          items:
+            type: object
+            additionalProperties: true
+    output_schema:
+      $schema: https://json-schema.org/draft/2020-12/schema
+      type: object
+      additionalProperties: false
+      required: [request_id, status, absence_id, split, coverage_alert, payroll_mapping, decision_trace_id, recorded_at]
+      properties:
+        request_id:
+          type: string
+          format: uuid
+        status:
+          type: string
+          const: recorded
+        absence_id:
+          type: string
+          format: uuid
+        split:
+          type: object
+          additionalProperties: true
+        coverage_alert:
+          type: object
+          additionalProperties: true
+        payroll_mapping:
+          type: object
+          additionalProperties: true
+        decision_trace_id:
+          type: string
+          format: uuid
+        recorded_at:
+          type: string
+          format: date-time
+    idempotency:
+      required_on_confirm: true
+      ttl_hours: 24
+      replay: stored_result
+      payload_mismatch: 409 idempotency_key_reused
+    audit:
+      event: agent.report_sick
+      preview_event: agent.report_sick.preview
+      confirm_event: agent.report_sick.confirm
+      target: sick_absence
+      trace_required: true
+    trust_rules:
+      - No approval is created and the tool must not be routed through an approver.
+      - The certificate is required; a missing certificate is 422 document_required.
+      - The server computes the split and ignores any client-provided days or amounts.
+      - No diagnosis is accepted or stored; note is administrative only.
+      - Only the token subject may report; a mismatched employee_id is 403 forbidden.
+    side_effects:
+      - Creates a Request in recorded status and a planned/active Absence.
+      - Creates a coverage alert and a payroll export row mapping.
+      - Writes a DecisionTrace and a domain event; no Approval.
+    error_codes:
+      [validation_failed, forbidden, document_required, sick_overlap, overlap_conflict, policy_not_effective, two_phase_required, preview_stale, preview_mismatch, idempotency_key_reused]
+    rate_limit: {limit: 30, window_seconds: 60}
+
+  - name: schedule_interview
+    version: "1.0"
+    two_phase: true
+    mutation: true
+    summary: Schedule an interview with three availability-engine slots.
+    description: >
+      The server re-runs the availability engine, checks interviewer conflicts and candidate/
+      requisition state, ranks exactly three slots, and schedules the selected slot. Slots are
+      in Europe/Chisinau. The caller cannot fabricate availability.
+    required_scopes:
+      any_of:
+        - [hr]
+    principal_binding: hr_scope
+    maps_to:
+      route: POST /hr/interviews
+      domain: [Interview, Candidate, Requisition, WorkSchedule, BlackoutPeriod]
+      acceptance: [AC-01, AC-12]
+    input_schema:
+      $schema: https://json-schema.org/draft/2020-12/schema
+      type: object
+      additionalProperties: false
+      required: [candidate_id, requisition_id, interviewer_employee_ids, proposed_slots, mode]
+      properties:
+        candidate_id:
+          type: string
+          format: uuid
+        requisition_id:
+          type: string
+          format: uuid
+        round:
+          type: integer
+          minimum: 1
+          default: 1
+        interviewer_employee_ids:
+          type: array
+          minItems: 2
+          maxItems: 3
+          items:
+            type: string
+            format: uuid
+        proposed_slots:
+          type: array
+          minItems: 3
+          maxItems: 3
+          items:
+            type: object
+            additionalProperties: false
+            required: [start_at, end_at, timezone]
+            properties:
+              start_at:
+                type: string
+                format: date-time
+              end_at:
+                type: string
+                format: date-time
+              timezone:
+                type: string
+                const: Europe/Chisinau
+        duration_minutes:
+          type: integer
+          minimum: 15
+          maximum: 240
+          default: 60
+        selected_slot_index:
+          type: [integer, "null"]
+          minimum: 0
+          maximum: 2
+        mode:
+          type: string
+          enum: [onsite, video]
+        location:
+          type: [string, "null"]
+          maxLength: 200
+        locale:
+          type: string
+          enum: [ru, ro, en]
+          default: ru
+    preview_schema:
+      $schema: https://json-schema.org/draft/2020-12/schema
+      type: object
+      additionalProperties: false
+      required: [candidate_id, proposed_slots, selected_slot_index, conflicts, warnings]
+      properties:
+        candidate_id:
+          type: string
+          format: uuid
+        proposed_slots:
+          type: array
+          minItems: 3
+          maxItems: 3
+          items:
+            type: object
+            additionalProperties: true
+        selected_slot_index:
+          type: integer
+          minimum: 0
+          maximum: 2
+        conflicts:
+          type: array
+          items:
+            type: object
+            additionalProperties: true
+        interviewer_availability:
+          type: array
+          items:
+            type: object
+            additionalProperties: true
+        warnings:
+          type: array
+          items:
+            type: object
+            additionalProperties: true
+    output_schema:
+      $schema: https://json-schema.org/draft/2020-12/schema
+      type: object
+      additionalProperties: false
+      required: [interview_id, candidate_id, round, interviewer_employee_ids, proposed_slots, scheduled_at, duration_minutes, mode, notification_queued]
+      properties:
+        interview_id:
+          type: string
+          format: uuid
+        candidate_id:
+          type: string
+          format: uuid
+        round:
+          type: integer
+          minimum: 1
+        selected_slot_index:
+          type: integer
+          minimum: 0
+          maximum: 2
+        proposed_slots:
+          type: array
+          items:
+            type: object
+            additionalProperties: true
+        interviewer_employee_ids:
+          type: array
+          items:
+            type: string
+            format: uuid
+        scheduled_at:
+          type: [string, "null"]
+          format: date-time
+        duration_minutes:
+          type: integer
+          minimum: 15
+        mode:
+          type: string
+          enum: [onsite, video]
+        calendar_event_id:
+          type: [string, "null"]
+          format: uuid
+        notification_queued:
+          type: boolean
+    idempotency:
+      required_on_confirm: true
+      ttl_hours: 24
+      replay: stored_result
+      payload_mismatch: 409 idempotency_key_reused
+    audit:
+      event: agent.schedule_interview
+      preview_event: agent.schedule_interview.preview
+      confirm_event: agent.schedule_interview.confirm
+      target: interview
+      trace_required: false
+    trust_rules:
+      - The server re-computes slot availability; client proposed_slots are proposals, not facts.
+      - Every interviewer must be free and active for the selected slot.
+      - Exactly three slots are required; the selected index must exist.
+      - No slot may be in the past according to the virtual clock.
+      - The candidate must be in screening and the requisition open and compatible.
+    side_effects:
+      - Creates an Interview and candidate status interview.
+      - Queues interviewer notifications through the outbox.
+    error_codes:
+      [validation_failed, forbidden, not_found, interview_exists, state_conflict, two_phase_required, preview_stale, preview_mismatch, idempotency_key_reused]
+    rate_limit: {limit: 30, window_seconds: 60}
+
+  - name: submit_scorecard
+    version: "1.0"
+    two_phase: true
+    mutation: true
+    summary: Submit a blind, immutable interview scorecard as the assigned interviewer.
+    description: >
+      Only an assigned interviewer may submit. The dry_run preview is also the interviewer's
+      scoped read path: it returns only the assigned candidate, interview context, the five
+      criteria, and the caller's own scorecard state. The scorecard is locked after
+      submission and is invisible to the other interviewer until both are submitted. The
+      server computes dissent; no auto-reject or hire decision follows from a scorecard.
+    required_scopes:
+      any_of:
+        - [interviewer]
+    principal_binding: assigned_interviewer
+    maps_to:
+      route: POST /hr/scorecards
+      domain: [Scorecard, Interview, Candidate]
+      acceptance: [AC-01, AC-09, AC-12]
+    input_schema:
+      $schema: https://json-schema.org/draft/2020-12/schema
+      type: object
+      additionalProperties: false
+      required: [interview_id, candidate_id, interviewer_user_id, ratings, recommendation, summary]
+      properties:
+        interview_id:
+          type: string
+          format: uuid
+        candidate_id:
+          type: string
+          format: uuid
+        interviewer_user_id:
+          type: string
+          format: uuid
+          description: Must equal the token subject and an assigned interviewer.
+        ratings:
+          type: object
+          minProperties: 1
+          maxProperties: 10
+          additionalProperties:
+            type: integer
+            minimum: 1
+            maximum: 5
+        recommendation:
+          type: string
+          enum: [strong_hire, hire, no_hire, strong_no_hire]
+        strengths:
+          type: string
+          maxLength: 2000
+        concerns:
+          type: string
+          maxLength: 2000
+        summary:
+          type: string
+          minLength: 1
+          maxLength: 4000
+    preview_schema:
+      $schema: https://json-schema.org/draft/2020-12/schema
+      type: object
+      additionalProperties: false
+      required: [interview_id, interviewer_user_id, candidate, interview, criteria, my_scorecard, is_blind, both_submitted, warnings]
+      properties:
+        interview_id:
+          type: string
+          format: uuid
+        interviewer_user_id:
+          type: string
+          format: uuid
+        interviewer_employee_id:
+          type: string
+          format: uuid
+        candidate:
+          type: object
+          additionalProperties: false
+          required: [candidate_id, first_name, last_name, status]
+          properties:
+            candidate_id:
+              type: string
+              format: uuid
+            first_name:
+              type: string
+            last_name:
+              type: string
+            status:
+              type: string
+              enum: [interview]
+        interview:
+          type: object
+          additionalProperties: false
+          required: [interview_id, requisition_id, round, scheduled_at, duration_minutes, mode]
+          properties:
+            interview_id:
+              type: string
+              format: uuid
+            requisition_id:
+              type: string
+              format: uuid
+            round:
+              type: integer
+              minimum: 1
+            scheduled_at:
+              type: [string, "null"]
+              format: date-time
+            duration_minutes:
+              type: integer
+              minimum: 15
+            mode:
+              type: string
+              enum: [onsite, video]
+        criteria:
+          type: array
+          minItems: 5
+          maxItems: 5
+          items:
+            type: object
+            additionalProperties: false
+            required: [key, label_key, max_score]
+            properties:
+              key:
+                type: string
+              label_key:
+                type: string
+              max_score:
+                type: integer
+                const: 5
+        my_scorecard:
+          type: object
+          additionalProperties: false
+          required: [submitted]
+          properties:
+            submitted:
+              type: boolean
+            submitted_at:
+              type: [string, "null"]
+              format: date-time
+        is_blind:
+          type: boolean
+        both_submitted:
+          type: boolean
+        dissent_detected:
+          type: boolean
+        warnings:
+          type: array
+          items:
+            type: object
+            additionalProperties: true
+    output_schema:
+      $schema: https://json-schema.org/draft/2020-12/schema
+      type: object
+      additionalProperties: false
+      required: [scorecard_id, interview_id, candidate_id, interviewer_user_id, interviewer_employee_id, is_blind, recommendation, submitted_at, locked, both_submitted]
+      properties:
+        scorecard_id:
+          type: string
+          format: uuid
+        interview_id:
+          type: string
+          format: uuid
+        candidate_id:
+          type: string
+          format: uuid
+        interviewer_user_id:
+          type: string
+          format: uuid
+        interviewer_employee_id:
+          type: string
+          format: uuid
+        is_blind:
+          type: boolean
+        recommendation:
+          type: string
+          enum: [strong_hire, hire, no_hire, strong_no_hire]
+        submitted_at:
+          type: string
+          format: date-time
+        locked:
+          type: boolean
+          const: true
+        both_submitted:
+          type: boolean
+        dissent_detected:
+          type: boolean
+    idempotency:
+      required_on_confirm: true
+      ttl_hours: 24
+      replay: stored_result
+      payload_mismatch: 409 idempotency_key_reused
+    audit:
+      event: agent.submit_scorecard
+      preview_event: agent.submit_scorecard.preview
+      confirm_event: agent.submit_scorecard.confirm
+      target: scorecard
+      trace_required: false
+    trust_rules:
+      - The token subject must be an assigned interviewer for this interview (403 forbidden).
+      - The dry_run preview returns only the assigned candidate, interview context, five criteria, and the caller's own scorecard state; no other candidate or scorecard is readable.
+      - The server does not reveal the other interviewer's scorecard before both are submitted.
+      - A second submission with a different idempotency key is 409 scorecard_locked.
+      - Ratings are 1-5; the client cannot add hidden criteria or change the candidate.
+      - No auto-reject or auto-hire is triggered by any recommendation.
+    side_effects:
+      - Creates an immutable Scorecard.
+      - May reveal both scorecards when the second submission lands and compute dissent.
+      - Writes a domain event; no candidate rejection.
+    error_codes:
+      [validation_failed, forbidden, not_found, scorecard_locked, state_conflict, two_phase_required, preview_stale, preview_mismatch, idempotency_key_reused]
+    rate_limit: {limit: 30, window_seconds: 60}
+
+  - name: make_offer
+    version: "1.0"
+    two_phase: true
+    mutation: true
+    summary: Create and optionally send an offer with a generated offer DOCX.
+    description: >
+      Creates an offer for an interviewed candidate, validates probation <= 6 months and
+      schedule/position consistency, generates the `offer` DOCX in the requested locale,
+      stores template version and SHA-256, and optionally sends the one-time acceptance link.
+      Human decision; no automatic offer.
+    required_scopes:
+      any_of:
+        - [hr]
+    principal_binding: hr_scope
+    maps_to:
+      route: POST /hr/offers
+      domain: [Offer, Candidate, Requisition, Document, DocumentTemplate]
+      acceptance: [AC-01, AC-11, AC-12]
+    input_schema:
+      $schema: https://json-schema.org/draft/2020-12/schema
+      type: object
+      additionalProperties: false
+      required: [candidate_id, requisition_id, position_id, start_date, salary, probation_months, work_schedule_id, expires_at, locale]
+      properties:
+        candidate_id:
+          type: string
+          format: uuid
+        requisition_id:
+          type: string
+          format: uuid
+        position_id:
+          type: string
+          format: uuid
+        start_date:
+          type: string
+          format: date
+        salary:
+          type: object
+          additionalProperties: false
+          required: [amount, currency]
+          properties:
+            amount:
+              type: string
+              pattern: '^[0-9]+(\.[0-9]{1,2})?$'
+            currency:
+              type: string
+              enum: [MDL]
+        probation_months:
+          type: integer
+          minimum: 0
+          maximum: 6
+          default: 3
+        work_schedule_id:
+          type: string
+          format: uuid
+        expires_at:
+          type: string
+          format: date-time
+        locale:
+          type: string
+          enum: [ru, ro, en]
+          default: ru
+        send:
+          type: boolean
+          default: true
+    preview_schema:
+      $schema: https://json-schema.org/draft/2020-12/schema
+      type: object
+      additionalProperties: false
+      required: [candidate_id, offer_preview, documents, checks, warnings]
+      properties:
+        candidate_id:
+          type: string
+          format: uuid
+        offer_preview:
+          type: object
+          additionalProperties: false
+          required: [start_date, salary, probation_months, expires_at]
+          properties:
+            start_date:
+              type: string
+              format: date
+            salary:
+              type: object
+              additionalProperties: true
+            probation_months:
+              type: integer
+            probation_end_date:
+              type: [string, "null"]
+              format: date
+            expires_at:
+              type: string
+              format: date-time
+        documents:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [family, locale, template_version]
+            properties:
+              family:
+                type: string
+                const: offer
+              locale:
+                type: string
+                enum: [ru, ro, en]
+              template_version:
+                type: integer
+                minimum: 1
+        checks:
+          type: object
+          additionalProperties: false
+          properties:
+            requisition_open:
+              type: boolean
+            candidate_status:
+              type: string
+            schedule_matches_fte:
+              type: boolean
+        warnings:
+          type: array
+          items:
+            type: object
+            additionalProperties: true
+    output_schema:
+      $schema: https://json-schema.org/draft/2020-12/schema
+      type: object
+      additionalProperties: false
+      required: [offer_id, offer_no, status, candidate_id, candidate_status, probation_end_date, document, expires_at]
+      properties:
+        offer_id:
+          type: string
+          format: uuid
+        offer_no:
+          type: string
+        status:
+          type: string
+          enum: [draft, sent]
+        candidate_id:
+          type: string
+          format: uuid
+        candidate_status:
+          type: string
+          enum: [offer_sent]
+        probation_end_date:
+          type: [string, "null"]
+          format: date
+        document:
+          type: object
+          additionalProperties: false
+          required: [id, family, locale, template_version, sha256]
+          properties:
+            id:
+              type: string
+              format: uuid
+            family:
+              type: string
+              const: offer
+            locale:
+              type: string
+              enum: [ru, ro, en]
+            template_version:
+              type: integer
+              minimum: 1
+            sha256:
+              type: string
+              pattern: '^[a-f0-9]{64}$'
+        expires_at:
+          type: string
+          format: date-time
+    idempotency:
+      required_on_confirm: true
+      ttl_hours: 24
+      replay: stored_result
+      payload_mismatch: 409 idempotency_key_reused
+    audit:
+      event: agent.make_offer
+      preview_event: agent.make_offer.preview
+      confirm_event: agent.make_offer.confirm
+      target: offer
+      trace_required: false
+      document_hash: true
+    trust_rules:
+      - The server validates requisition, candidate stage, position, schedule, and probation <= 6 months.
+      - The client cannot set a hire date outside the policy or bypass the probation ceiling.
+      - The generated DOCX text comes from templates and field maps, never from free LLM text.
+      - The document hash and template version are stored; the client cannot supply either.
+      - No offer is sent without `send=true` and a human-confirmed flow.
+    side_effects:
+      - Creates an Offer and an immutable offer DOCX.
+      - Moves the candidate to offer_sent.
+      - Queues the one-time acceptance link notification when send=true.
+    error_codes:
+      [validation_failed, forbidden, not_found, offer_exists, state_conflict, not_eligible, two_phase_required, preview_stale, preview_mismatch, idempotency_key_reused]
+    rate_limit: {limit: 20, window_seconds: 60}
+
+  - name: accept_offer
+    version: "1.0"
+    two_phase: true
+    mutation: true
+    summary: Accept an offer with the one-time candidate token and create the employee.
+    description: >
+      Candidate-scoped public tool. The offer token is the only credential. Acceptance is
+      atomic: exactly one Employee, EmploymentContract, WorkSchedule assignment, probation,
+      accrual start, onboarding checklist, and CIM document are created. Idempotent replay
+      returns the same employee; a different key after acceptance is 409.
+    required_scopes:
+      any_of:
+        - [candidate_token]
+    principal_binding: offer_token
+    maps_to:
+      route: POST /offers/{token}/accept
+      domain: [Offer, Candidate, Employee, EmploymentContract, WorkSchedule, LifecycleTask, Document]
+      acceptance: [AC-01, AC-11, AC-12]
+    input_schema:
+      $schema: https://json-schema.org/draft/2020-12/schema
+      type: object
+      additionalProperties: false
+      required: [offer_token, full_name, consent, locale]
+      properties:
+        offer_token:
+          type: string
+          minLength: 20
+          maxLength: 256
+        full_name:
+          type: string
+          minLength: 2
+          maxLength: 200
+        consent:
+          type: boolean
+          const: true
+        locale:
+          type: string
+          enum: [ru, ro, en]
+          default: ru
+    preview_schema:
+      $schema: https://json-schema.org/draft/2020-12/schema
+      type: object
+      additionalProperties: false
+      required: [offer_id, candidate_id, candidate_full_name, start_date, position_id, employee_preview, onboarding_task_titles, warnings]
+      properties:
+        offer_id:
+          type: string
+          format: uuid
+        candidate_id:
+          type: string
+          format: uuid
+        candidate_full_name:
+          type: string
+        start_date:
+          type: string
+          format: date
+        position_id:
+          type: string
+          format: uuid
+        employee_preview:
+          type: object
+          additionalProperties: false
+          required: [status, org_unit_id]
+          properties:
+            status:
+              type: string
+              const: active
+            org_unit_id:
+              type: string
+              format: uuid
+        onboarding_task_titles:
+          type: array
+          items:
+            type: string
+        documents:
+          type: array
+          items:
+            type: object
+            additionalProperties: true
+        warnings:
+          type: array
+          items:
+            type: object
+            additionalProperties: true
+    output_schema:
+      $schema: https://json-schema.org/draft/2020-12/schema
+      type: object
+      additionalProperties: false
+      required: [offer_id, offer_status, candidate_id, candidate_status, employee_id, contract_id, onboarding_task_ids, document_ids, accepted_at]
+      properties:
+        offer_id:
+          type: string
+          format: uuid
+        offer_status:
+          type: string
+          const: accepted
+        candidate_id:
+          type: string
+          format: uuid
+        candidate_status:
+          type: string
+          const: hired
+        employee_id:
+          type: string
+          format: uuid
+        contract_id:
+          type: string
+          format: uuid
+        onboarding_task_ids:
+          type: array
+          items:
+            type: string
+            format: uuid
+        document_ids:
+          type: array
+          items:
+            type: string
+            format: uuid
+        accepted_at:
+          type: string
+          format: date-time
+    idempotency:
+      required_on_confirm: true
+      ttl_hours: 24
+      replay: stored_result
+      payload_mismatch: 409 idempotency_key_reused
+      terminal_conflict: 409 offer_already_accepted
+    audit:
+      event: agent.accept_offer
+      preview_event: agent.accept_offer.preview
+      confirm_event: agent.accept_offer.confirm
+      target: offer
+      trace_required: false
+      public_token: true
+    trust_rules:
+      - The offer token is the only credential; the client cannot supply an employee or candidate id.
+      - The token must be unexpired, unconsumed, and match the candidate.
+      - full_name must match the candidate name stored on the offer; it is a confirmation, not identity proof.
+      - Acceptance creates exactly one employee and is atomic; partial states are not observable.
+      - The server ignores any client-supplied salary, start date, or position change.
+      - The client cannot accept a draft or expired offer.
+    side_effects:
+      - Creates Employee, EmploymentContract, WorkSchedule, probation, accrual start, onboarding checklist.
+      - Generates the CIM and related documents with hashes.
+      - Consumes the offer token and writes domain events.
+    error_codes:
+      [validation_failed, offer_token_invalid, offer_expired, offer_already_accepted, not_eligible, two_phase_required, preview_stale, preview_mismatch, idempotency_key_reused]
+    rate_limit: {limit: 10, window_seconds: 60}
+
+  - name: initiate_resignation
+    version: "1.0"
+    two_phase: true
+    mutation: true
+    summary: Start a resignation with computed notice, last working day, and compensation.
+    description: >
+      Creates an offboarding case for the token subject. The server computes notice (14
+      calendar days general; 1 month for head/deputy/chief accountant; art. 85(2) grounds),
+      last working day, all-unused annual leave compensation, checklist, and pending-request
+      handling. It never terminates employment; date X revocation is a scheduled human-signed
+      action.
+    required_scopes:
+      any_of:
+        - [employee]
+    principal_binding: self_only
+    maps_to:
+      route: POST /me/resignation
+      domain: [OffboardingCase, Employee, LeaveBalance, CompensationRule, NoticeRule, LifecycleTask]
+      acceptance: [AC-05, AC-09, AC-12]
+    input_schema:
+      $schema: https://json-schema.org/draft/2020-12/schema
+      type: object
+      additionalProperties: false
+      required: [resignation_date, ground]
+      properties:
+        employee_id:
+          type: string
+          format: uuid
+          description: Optional self identifier; must equal the token subject.
+        resignation_date:
+          type: string
+          format: date
+        ground:
+          type: string
+          enum: [standard, art_85_2]
+        reason:
+          type: string
+          maxLength: 1000
+        requested_last_working_day:
+          type: [string, "null"]
+          format: date
+        handover_note:
+          type: string
+          maxLength: 2000
+        locale:
+          type: string
+          enum: [ru, ro, en]
+          default: ru
+    preview_schema:
+      $schema: https://json-schema.org/draft/2020-12/schema
+      type: object
+      additionalProperties: false
+      required: [notice, last_working_day, access_revocation_date, compensation, checklist_preview, pending_requests, warnings]
+      properties:
+        notice:
+          type: object
+          additionalProperties: false
+          required: [notice_days, notice_rule, last_working_day, source_article]
+          properties:
+            notice_days:
+              type: integer
+              minimum: 0
+            notice_rule:
+              type: string
+            last_working_day:
+              type: string
+              format: date
+            source_article:
+              type: string
+        last_working_day:
+          type: string
+          format: date
+        access_revocation_date:
+          type: string
+          format: date
+        compensation:
+          type: object
+          additionalProperties: false
+          required: [unused_leave_days, amount, policy_id, policy_version]
+          properties:
+            unused_leave_days:
+              type: number
+              minimum: 0
+            amount:
+              type: object
+              additionalProperties: false
+              required: [amount, currency]
+              properties:
+                amount:
+                  type: string
+                  pattern: '^[0-9]+(\.[0-9]{1,2})?$'
+                currency:
+                  type: string
+                  const: MDL
+            policy_id:
+              type: string
+              example: compensation
+            policy_version:
+              type: integer
+              minimum: 1
+        checklist_preview:
+          type: array
+          items:
+            type: object
+            additionalProperties: true
+        pending_requests:
+          type: integer
+          minimum: 0
+        warnings:
+          type: array
+          items:
+            type: object
+            additionalProperties: true
+    output_schema:
+      $schema: https://json-schema.org/draft/2020-12/schema
+      type: object
+      additionalProperties: false
+      required: [request_id, offboarding_case_id, status, notice, last_working_day, compensation, task_ids, pending_requests, created_at]
+      properties:
+        request_id:
+          type: string
+          format: uuid
+        offboarding_case_id:
+          type: string
+          format: uuid
+        status:
+          type: string
+          const: initiated
+        notice:
+          type: object
+          additionalProperties: true
+        last_working_day:
+          type: string
+          format: date
+        compensation:
+          type: object
+          additionalProperties: true
+        task_ids:
+          type: array
+          items:
+            type: string
+            format: uuid
+        pending_requests:
+          type: integer
+          minimum: 0
+        created_at:
+          type: string
+          format: date-time
+    idempotency:
+      required_on_confirm: true
+      ttl_hours: 24
+      replay: stored_result
+      payload_mismatch: 409 idempotency_key_reused
+    audit:
+      event: agent.initiate_resignation
+      preview_event: agent.initiate_resignation.preview
+      confirm_event: agent.initiate_resignation.confirm
+      target: offboarding_case
+      trace_required: true
+    trust_rules:
+      - Only the token subject may resign; a mismatched employee_id is 403 forbidden.
+      - The server computes notice and last working day; the client cannot set a termination date.
+      - requested_last_working_day is a preference and may be rejected by notice rules.
+      - The server computes all unused annual leave compensation; the client cannot supply days or amounts.
+      - No auto-termination occurs; employee status moves to leaving only.
+    side_effects:
+      - Creates an OffboardingCase and checklist tasks.
+      - Moves Employee to leaving.
+      - Computes compensation and identifies pending requests for cancellation/reassignment.
+      - Writes a DecisionTrace and domain events.
+    error_codes:
+      [validation_failed, forbidden, offboarding_exists, state_conflict, not_eligible, two_phase_required, preview_stale, preview_mismatch, idempotency_key_reused]
+    rate_limit: {limit: 10, window_seconds: 60}
+
+  - name: complete_task
+    version: "1.0"
+    two_phase: true
+    mutation: true
+    summary: Complete an assigned offboarding checklist task with evidence.
+    description: >
+      Completes one lifecycle task for the task owner. The server checks assignment and
+      current version, stores evidence references, and advances the offboarding case when the
+      final task is done. It cannot revoke access early or bypass blocked tasks.
+    required_scopes:
+      any_of:
+        - [task_owner]
+    principal_binding: assigned_task_owner
+    maps_to:
+      route: POST /hr/offboarding/{id}/tasks/{task}/complete
+      domain: [LifecycleTask, OffboardingCase, Document]
+      acceptance: [AC-05, AC-09, AC-12]
+    input_schema:
+      $schema: https://json-schema.org/draft/2020-12/schema
+      type: object
+      additionalProperties: false
+      required: [offboarding_case_id, task_id, evidence, expected_version]
+      properties:
+        offboarding_case_id:
+          type: string
+          format: uuid
+        task_id:
+          type: string
+          format: uuid
+        evidence:
+          type: object
+          additionalProperties: false
+          required: [kind]
+          properties:
+            kind:
+              type: string
+              enum: [note, document, signature]
+            document_id:
+              type: [string, "null"]
+              format: uuid
+            note:
+              type: [string, "null"]
+              maxLength: 2000
+        expected_version:
+          type: integer
+          minimum: 0
+    preview_schema:
+      $schema: https://json-schema.org/draft/2020-12/schema
+      type: object
+      additionalProperties: false
+      required: [task, offboarding_case_status, remaining_tasks, next_case_status, warnings]
+      properties:
+        task:
+          type: object
+          additionalProperties: false
+          required: [id, task_type, title, status, assigned_user_id, due_at]
+          properties:
+            id:
+              type: string
+              format: uuid
+            task_type:
+              type: string
+            title:
+              type: string
+            status:
+              type: string
+              enum: [pending, in_progress, done, blocked]
+            assigned_user_id:
+              type: [string, "null"]
+              format: uuid
+            due_at:
+              type: [string, "null"]
+              format: date-time
+            sequence:
+              type: integer
+              minimum: 1
+        offboarding_case_status:
+          type: string
+          enum: [initiated, notice_running, handover, settled, terminated, archived]
+        remaining_tasks:
+          type: integer
+          minimum: 0
+        next_case_status:
+          type: string
+          enum: [initiated, notice_running, handover, settled, terminated, archived]
+        warnings:
+          type: array
+          items:
+            type: object
+            additionalProperties: true
+    output_schema:
+      $schema: https://json-schema.org/draft/2020-12/schema
+      type: object
+      additionalProperties: false
+      required: [task_id, task_status, offboarding_case_id, case_status, remaining_tasks, completed_at]
+      properties:
+        task_id:
+          type: string
+          format: uuid
+        task_status:
+          type: string
+          const: done
+        offboarding_case_id:
+          type: string
+          format: uuid
+        case_status:
+          type: string
+          enum: [initiated, notice_running, handover, settled]
+        remaining_tasks:
+          type: integer
+          minimum: 0
+        completed_at:
+          type: string
+          format: date-time
+    idempotency:
+      required_on_confirm: true
+      ttl_hours: 24
+      replay: stored_result
+      payload_mismatch: 409 idempotency_key_reused
+    audit:
+      event: agent.complete_task
+      preview_event: agent.complete_task.preview
+      confirm_event: agent.complete_task.confirm
+      target: lifecycle_task
+      trace_required: false
+    trust_rules:
+      - The token subject must be the assigned task owner; HR bypass is not available through this tool.
+      - A blocked task cannot be force-completed; the block must be resolved first.
+      - Evidence is required and must reference a document the caller can access.
+      - The client cannot revoke access or terminate the employee through this tool.
+      - expected_version must match the task version.
+    side_effects:
+      - Sets LifecycleTask status done and stores evidence metadata.
+      - May advance the offboarding case status.
+      - Writes a domain event.
+    error_codes:
+      [validation_failed, forbidden, task_not_assigned, not_found, task_already_done, version_mismatch, state_conflict, two_phase_required, preview_stale, preview_mismatch, idempotency_key_reused]
+    rate_limit: {limit: 60, window_seconds: 60}
+
+  - name: check_availability
+    version: "1.0"
+    two_phase: false
+    mutation: false
+    summary: Check calendar availability, coverage, holidays, and blackouts for a range.
+    description: >
+      Deterministic read-only computation. Returns working days, calendar days, holidays,
+      blackouts, coverage per unit, conflicts, and optional ranked alternatives. It never
+      reserves balance or creates a request.
+    required_scopes:
+      any_of:
+        - [employee]
+        - [manager]
+        - [hr]
+        - [director]
+    principal_binding: self_team_or_company_scope
+    maps_to:
+      route: GET /me/calendar and GET /manager/team-calendar (computed view)
+      domain: [WorkSchedule, HolidayCalendar, CoverageRequirement, BlackoutPeriod, LeaveBalance]
+      acceptance: [AC-02, AC-03, AC-13, AC-16]
+    input_schema:
+      $schema: https://json-schema.org/draft/2020-12/schema
+      type: object
+      additionalProperties: false
+      required: [date_range]
+      properties:
+        date_range:
+          type: object
+          additionalProperties: false
+          required: [start_date, end_date]
+          properties:
+            start_date:
+              type: string
+              format: date
+            end_date:
+              type: string
+              format: date
+        absence_type:
+          type: string
+          enum: [annual, sick, unpaid, maternity, parental_paid, parental_unpaid, time_off]
+          default: annual
+        unit:
+          type: string
+          enum: [calendar_days, working_days, hours]
+          default: calendar_days
+        org_unit_id:
+          type: string
+          format: uuid
+        employee_ids:
+          type: array
+          maxItems: 50
+          items:
+            type: string
+            format: uuid
+        include_alternatives:
+          type: boolean
+          default: false
+        limit:
+          type: integer
+          minimum: 1
+          maximum: 3
+          default: 3
+    output_schema:
+      $schema: https://json-schema.org/draft/2020-12/schema
+      type: object
+      additionalProperties: false
+      required: [date_range, timezone, calendar_days, working_days, holidays, coverage, blackouts, conflicts, alternatives]
+      properties:
+        date_range:
+          type: object
+          additionalProperties: false
+          required: [start_date, end_date]
+          properties:
+            start_date:
+              type: string
+              format: date
+            end_date:
+              type: string
+              format: date
+        timezone:
+          type: string
+          const: Europe/Chisinau
+        calendar_days:
+          type: integer
+          minimum: 0
+        working_days:
+          type: integer
+          minimum: 0
+        holidays:
+          type: array
+          items:
+            type: object
+            additionalProperties: true
+        coverage:
+          type: object
+          additionalProperties: false
+          required: [required, available, gap, status]
+          properties:
+            required:
+              type: integer
+              minimum: 0
+            available:
+              type: integer
+              minimum: 0
+            gap:
+              type: integer
+            status:
+              type: string
+              enum: [covered, at_risk, uncovered]
+        coverage_by_unit:
+          type: array
+          items:
+            type: object
+            additionalProperties: true
+        blackouts:
+          type: array
+          items:
+            type: object
+            additionalProperties: true
+        conflicts:
+          type: array
+          items:
+            type: object
+            additionalProperties: true
+        alternatives:
+          type: array
+          maxItems: 3
+          items:
+            type: object
+            additionalProperties: true
+        policy_id:
+          type: string
+          example: leave_approval
+        policy_version:
+          type: integer
+          minimum: 1
+    idempotency:
+      required: false
+      mode: read_only
+    audit:
+      event: agent.check_availability
+      mode: read_access
+      pii: minimized
+    trust_rules:
+      - The server computes all availability values; client-supplied coverage or holidays are ignored.
+      - Manager scope is limited to the org-unit subtree; employee scope is self only.
+      - No balance is reserved and no request is created by this read.
+    side_effects: []
+    error_codes: [validation_failed, forbidden, not_found, policy_not_effective, rate_limited]
+    rate_limit: {limit: 120, window_seconds: 60}
+
+  - name: get_balance
+    version: "1.0"
+    two_phase: false
+    mutation: false
+    summary: Read leave balances for the subject, a team member, or company scope.
+    description: >
+      Returns entitled, accrued, used, reserved, and available amounts with the policy
+      version and next accrual date. Balance is computed by the server from the ledger and
+      accrual rules; the client cannot supply a balance.
+    required_scopes:
+      any_of:
+        - [employee]
+        - [manager]
+        - [hr]
+        - [director]
+    principal_binding: self_team_or_company_scope
+    maps_to:
+      route: GET /me/requests (balance summary embedded in evaluation)
+      domain: [LeaveBalance, AccrualRule, Absence, Request]
+      acceptance: [AC-02, AC-03, AC-16]
+    input_schema:
+      $schema: https://json-schema.org/draft/2020-12/schema
+      type: object
+      additionalProperties: false
+      properties:
+        employee_id:
+          type: string
+          format: uuid
+        absence_type:
+          type: string
+          enum: [annual, sick, unpaid, maternity, parental_paid, parental_unpaid, time_off]
+          default: annual
+        as_of:
+          type: string
+          format: date
+    output_schema:
+      $schema: https://json-schema.org/draft/2020-12/schema
+      type: object
+      additionalProperties: false
+      required: [employee_id, as_of, balances, policy_id, policy_version]
+      properties:
+        employee_id:
+          type: string
+          format: uuid
+        as_of:
+          type: string
+          format: date
+        policy_id:
+          type: string
+          example: accrual
+        policy_version:
+          type: integer
+          minimum: 1
+        balances:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [absence_type, unit, entitled, accrued, used, reserved, available]
+            properties:
+              absence_type:
+                type: string
+                enum: [annual, sick, unpaid, maternity, parental_paid, parental_unpaid, time_off]
+              unit:
+                type: string
+                enum: [calendar_days, working_days, hours]
+              entitled:
+                type: number
+              accrued:
+                type: number
+              used:
+                type: number
+              reserved:
+                type: number
+              available:
+                type: number
+              next_accrual_date:
+                type: [string, "null"]
+                format: date
+        source:
+          type: string
+    idempotency:
+      required: false
+      mode: read_only
+    audit:
+      event: agent.get_balance
+      mode: read_access
+      pii: minimized
+    trust_rules:
+      - Employee scope is self only; manager is subtree; hr and director are company-wide.
+      - Values are computed from the balance ledger; client amounts are ignored.
+      - A different employee outside scope returns 404 not_found.
+    side_effects: []
+    error_codes: [validation_failed, forbidden, not_found, rate_limited]
+    rate_limit: {limit: 120, window_seconds: 60}
+
+  - name: list_requests
+    version: "1.0"
+    two_phase: false
+    mutation: false
+    summary: List requests visible in the caller's scope.
+    description: >
+      Returns a paginated request list filtered by status, absence type, and date range.
+      Visibility is self, team subtree, or company depending on the effective scope. Medical
+      certificate details are never included.
+    required_scopes:
+      any_of:
+        - [employee]
+        - [manager]
+        - [hr]
+        - [director]
+    principal_binding: self_team_or_company_scope
+    maps_to:
+      route: GET /me/requests and GET /manager/inbox
+      domain: [Request, Approval]
+      acceptance: [AC-02, AC-03, AC-09]
+    input_schema:
+      $schema: https://json-schema.org/draft/2020-12/schema
+      type: object
+      additionalProperties: false
+      properties:
+        scope:
+          type: string
+          enum: [self, team, company]
+          default: self
+        status:
+          type: array
+          items:
+            type: string
+            enum: [draft, submitted, auto_approved, pending_manager, pending_director, needs_doc, approved, rejected, cancelled, materialized, recorded, closed, vetoed]
+        absence_type:
+          type: array
+          items:
+            type: string
+            enum: [annual, sick, unpaid, maternity, parental_paid, parental_unpaid, time_off]
+        from:
+          type: string
+          format: date
+        to:
+          type: string
+          format: date
+        page:
+          type: integer
+          minimum: 1
+          default: 1
+        page_size:
+          type: integer
+          minimum: 1
+          maximum: 100
+          default: 20
+        sort:
+          type: string
+          pattern: '^-?[a-z_]+(,-?[a-z_]+)*$'
+    output_schema:
+      $schema: https://json-schema.org/draft/2020-12/schema
+      type: object
+      additionalProperties: false
+      required: [items, page, page_size, total, pages]
+      properties:
+        items:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [request_id, request_type, requested_by_user_id, subject_employee_id, date_range, status, version]
+            properties:
+              request_id:
+                type: string
+                format: uuid
+              request_type:
+                type: string
+                enum: [absence, resignation]
+              absence_type:
+                type: string
+                enum: [annual, sick, unpaid, maternity, parental_paid, parental_unpaid, time_off]
+              requested_by_user_id:
+                type: string
+                format: uuid
+              subject_employee_id:
+                type: string
+                format: uuid
+              date_range:
+                oneOf:
+                  - type: object
+                    additionalProperties: false
+                    required: [start_date, end_date]
+                    properties:
+                      start_date:
+                        type: string
+                        format: date
+                      end_date:
+                        type: string
+                        format: date
+                  - type: "null"
+              days_count:
+                type: number
+                minimum: 0
+              status:
+                type: string
+                enum: [draft, submitted, auto_approved, pending_manager, pending_director, needs_doc, approved, rejected, cancelled, materialized, recorded, closed, vetoed]
+              current_approver_user_id:
+                type: [string, "null"]
+                format: uuid
+              policy_id:
+                type: [string, "null"]
+              policy_version:
+                type: [integer, "null"]
+                minimum: 1
+              version:
+                type: integer
+                minimum: 0
+        page:
+          type: integer
+          minimum: 1
+        page_size:
+          type: integer
+          minimum: 1
+        total:
+          type: integer
+          minimum: 0
+        pages:
+          type: integer
+          minimum: 0
+    idempotency:
+      required: false
+      mode: read_only
+    audit:
+      event: agent.list_requests
+      mode: read_access
+      pii: minimized
+    trust_rules:
+      - Scope self is self only; team is the manager's subtree; company requires hr or director.
+      - A caller cannot widen scope by argument; the effective scope is the intersection.
+      - Medical certificate metadata and notes are never returned.
+    side_effects: []
+    error_codes: [validation_failed, forbidden, rate_limited]
+    rate_limit: {limit: 120, window_seconds: 60}
+
+  - name: suggest_alternatives
+    version: "1.0"
+    two_phase: false
+    mutation: false
+    summary: Suggest up to three deterministic, ranked alternative leave windows.
+    description: >
+      Runs the deterministic alternatives generator. Every alternative satisfies balance,
+      coverage, blackout, notice, and duration constraints. Ranking uses fixed weights
+      documented in SPEC/15_POLICY_ENGINE.md; no LLM and no randomness.
+    required_scopes:
+      any_of:
+        - [employee]
+        - [manager]
+        - [hr]
+    principal_binding: self_team_or_hr_scope
+    maps_to:
+      route: POST /me/requests (alternatives in evaluation) and GET /manager/inbox
+      domain: [LeaveBalance, CoverageRequirement, HolidayCalendar, BlackoutPeriod]
+      acceptance: [AC-03, AC-12]
+    input_schema:
+      $schema: https://json-schema.org/draft/2020-12/schema
+      type: object
+      additionalProperties: false
+      required: [absence_type, date_range]
+      properties:
+        absence_type:
+          type: string
+          enum: [annual, unpaid, maternity, parental_paid, parental_unpaid, time_off]
+        date_range:
+          type: object
+          additionalProperties: false
+          required: [start_date, end_date]
+          properties:
+            start_date:
+              type: string
+              format: date
+            end_date:
+              type: string
+              format: date
+        unit:
+          type: string
+          enum: [calendar_days, working_days, hours]
+          default: calendar_days
+        employee_id:
+          type: string
+          format: uuid
+        org_unit_id:
+          type: string
+          format: uuid
+        constraints:
+          type: object
+          additionalProperties: false
+          properties:
+            max_shift_days:
+              type: integer
+              minimum: 0
+              maximum: 60
+            min_duration_days:
+              type: integer
+              minimum: 1
+            prefer_direction:
+              type: string
+              enum: [earlier, later, nearest]
+        limit:
+          type: integer
+          minimum: 1
+          maximum: 3
+          default: 3
+    output_schema:
+      $schema: https://json-schema.org/draft/2020-12/schema
+      type: object
+      additionalProperties: false
+      required: [requested_range, alternatives, policy_id, policy_version, deterministic]
+      properties:
+        requested_range:
+          type: object
+          additionalProperties: true
+        alternatives:
+          type: array
+          maxItems: 3
+          items:
+            type: object
+            additionalProperties: false
+            required: [rank, date_range, days, score, coverage_status, balance_after, reasons]
+            properties:
+              rank:
+                type: integer
+                minimum: 1
+                maximum: 3
+              date_range:
+                type: object
+                additionalProperties: false
+                required: [start_date, end_date]
+                properties:
+                  start_date:
+                    type: string
+                    format: date
+                  end_date:
+                    type: string
+                    format: date
+              days:
+                type: number
+                minimum: 0
+              score:
+                type: number
+              coverage_status:
+                type: string
+                enum: [covered, at_risk, uncovered]
+              balance_after:
+                type: number
+              reasons:
+                type: array
+                items:
+                  type: string
+        policy_id:
+          type: string
+          example: leave_approval
+        policy_version:
+          type: integer
+          minimum: 1
+        deterministic:
+          type: boolean
+          const: true
+    idempotency:
+      required: false
+      mode: read_only
+    audit:
+      event: agent.suggest_alternatives
+      mode: read_access
+      pii: minimized
+    trust_rules:
+      - Alternatives are generated by the deterministic engine; the client cannot supply candidate windows as authoritative.
+      - Employee scope is self; manager is subtree; hr is company-wide.
+      - No alternative is reserved or booked by this read.
+    side_effects: []
+    error_codes: [validation_failed, forbidden, not_found, not_eligible, policy_not_effective, rate_limited]
+    rate_limit: {limit: 60, window_seconds: 60}
+
+  - name: get_offboarding_status
+    version: "1.0"
+    two_phase: false
+    mutation: false
+    summary: Read an offboarding case with checklist, notice, compensation, and revocation date.
+    description: >
+      Returns case status, notice, last working day, access revocation date, compensation,
+      checklist summary, and pending requests. Employee self sees own case; HR and director
+      see company-wide; task owners see only their task context. Medical data is not part of
+      this view.
+    required_scopes:
+      any_of:
+        - [employee]
+        - [hr]
+        - [director]
+        - [task_owner]
+    principal_binding: employee_self_hr_or_task_owner
+    maps_to:
+      route: GET /hr/offboarding
+      domain: [OffboardingCase, LifecycleTask, Employee, LeaveBalance]
+      acceptance: [AC-05, AC-06, AC-09]
+    input_schema:
+      $schema: https://json-schema.org/draft/2020-12/schema
+      type: object
+      additionalProperties: false
+      properties:
+        offboarding_case_id:
+          type: string
+          format: uuid
+        employee_id:
+          type: string
+          format: uuid
+        include_checklist:
+          type: boolean
+          default: true
+      oneOf:
+        - required: [offboarding_case_id]
+        - required: [employee_id]
+      not:
+        required: [offboarding_case_id, employee_id]
+    output_schema:
+      $schema: https://json-schema.org/draft/2020-12/schema
+      type: object
+      additionalProperties: false
+      required: [offboarding_case_id, employee_id, trigger, status, notice, last_working_day, access_revocation_date, compensation, checklist, pending_requests, version]
+      properties:
+        offboarding_case_id:
+          type: string
+          format: uuid
+        employee_id:
+          type: string
+          format: uuid
+        trigger:
+          type: string
+          enum: [resignation, mutual, fixed_term_end, probation_fail]
+        status:
+          type: string
+          enum: [initiated, notice_running, handover, settled, terminated, archived]
+        notice:
+          type: object
+          additionalProperties: true
+        last_working_day:
+          type: string
+          format: date
+        access_revocation_date:
+          type: string
+          format: date
+        compensation:
+          type: object
+          additionalProperties: true
+        checklist:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [id, task_type, title, status, assigned_user_id, due_at, sequence]
+            properties:
+              id:
+                type: string
+                format: uuid
+              task_type:
+                type: string
+              title:
+                type: string
+              status:
+                type: string
+                enum: [pending, in_progress, done, blocked]
+              assigned_user_id:
+                type: [string, "null"]
+                format: uuid
+              due_at:
+                type: [string, "null"]
+                format: date-time
+              sequence:
+                type: integer
+                minimum: 1
+        pending_requests:
+          type: integer
+          minimum: 0
+        documents:
+          type: array
+          items:
+            type: object
+            additionalProperties: true
+        version:
+          type: integer
+          minimum: 0
+    idempotency:
+      required: false
+      mode: read_only
+    audit:
+      event: agent.get_offboarding_status
+      mode: read_access
+      pii: minimized
+    trust_rules:
+      - Employee self sees only their own case.
+      - A task owner sees only tasks assigned to them; other checklist items are omitted.
+      - HR and director see company-wide; no medical details are included.
+      - The client cannot request another employee's case outside scope; 404 is returned.
+    side_effects: []
+    error_codes: [validation_failed, forbidden, not_found, rate_limited]
+    rate_limit: {limit: 60, window_seconds: 60}
+
+  - name: export_payroll
+    version: "1.0"
+    two_phase: false
+    mutation: false
+    summary: Generate a pontaj or borderou CSV and return a one-time download reference.
+    description: >
+      Accountant-scoped read that materializes a payroll export file and returns a summary,
+      SHA-256, row count, and a one-time download token. The token is bound to the principal,
+      period, and export kind and expires in 300 seconds. Medical certificate metadata and
+      notes are excluded; sick leave appears as a category with its pay code.
+    required_scopes:
+      any_of:
+        - [accountant]
+    principal_binding: accountant_scope
+    maps_to:
+      route: GET /exports/pontaj and GET /exports/borderou
+      domain: [PayrollExportRow, Absence, Employee, WorkSchedule]
+      acceptance: [AC-04, AC-11, AC-12]
+    input_schema:
+      $schema: https://json-schema.org/draft/2020-12/schema
+      type: object
+      additionalProperties: false
+      required: [period, export]
+      properties:
+        period:
+          type: string
+          pattern: '^[0-9]{4}-(0[1-9]|1[0-2])$'
+        export:
+          type: string
+          enum: [pontaj, borderou]
+        org_unit_id:
+          type: string
+          format: uuid
+        include_zero_rows:
+          type: boolean
+          default: false
+        format:
+          type: string
+          enum: [csv]
+          default: csv
+    output_schema:
+      $schema: https://json-schema.org/draft/2020-12/schema
+      type: object
+      additionalProperties: false
+      required: [export_id, export, period, row_count, sha256, content_type, download_path, download_token, expires_at, generated_at]
+      properties:
+        export_id:
+          type: string
+          format: uuid
+        export:
+          type: string
+          enum: [pontaj, borderou]
+        period:
+          type: string
+          pattern: '^[0-9]{4}-(0[1-9]|1[0-2])$'
+        row_count:
+          type: integer
+          minimum: 0
+        sha256:
+          type: string
+          pattern: '^[a-f0-9]{64}$'
+        content_type:
+          type: string
+          const: text/csv
+        download_path:
+          type: string
+          example: /api/v1/exports/borderou?period=2026-12
+        download_token:
+          type: string
+          minLength: 20
+          maxLength: 512
+        expires_at:
+          type: string
+          format: date-time
+        generated_at:
+          type: string
+          format: date-time
+    idempotency:
+      required: false
+      mode: read_only
+    audit:
+      event: agent.export_payroll
+      mode: read_access_export
+      pii: finance_only
+      fields: [export_id, period, kind, row_count, sha256]
+    trust_rules:
+      - Only the accountant scope may export; HR and director cannot use this tool.
+      - Medical certificate metadata, notes, and dossier data are excluded.
+      - The one-time token is single-use, expires in 300 seconds, and is bound to the principal and query.
+      - The client cannot widen the period or org unit beyond its scope.
+      - Export generation is deterministic for the same period and data version.
+    side_effects: []
+    error_codes: [validation_failed, forbidden, invalid_period, rate_limited]
+    rate_limit: {limit: 10, window_seconds: 3600}
+
+rbac_for_tools:
+  propose_leave:
+    scopes: [employee]
+    principal: self
+  decide_request:
+    scopes: [manager, director]
+    principal: current_approver_or_delegate
+  report_sick:
+    scopes: [employee]
+    principal: self
+  schedule_interview:
+    scopes: [hr]
+    principal: hr
+  submit_scorecard:
+    scopes: [interviewer]
+    principal: assigned_interviewer
+  make_offer:
+    scopes: [hr]
+    principal: hr
+  accept_offer:
+    scopes: [candidate_token]
+    principal: offer_token
+  initiate_resignation:
+    scopes: [employee]
+    principal: self
+  complete_task:
+    scopes: [task_owner]
+    principal: assigned_task_owner
+  check_availability:
+    scopes: [employee, manager, hr, director]
+    principal: self_team_or_company
+  get_balance:
+    scopes: [employee, manager, hr, director]
+    principal: self_team_or_company
+  list_requests:
+    scopes: [employee, manager, hr, director]
+    principal: self_team_or_company
+  suggest_alternatives:
+    scopes: [employee, manager, hr]
+    principal: self_team_or_hr
+  get_offboarding_status:
+    scopes: [employee, hr, director, task_owner]
+    principal: self_hr_or_task
+  export_payroll:
+    scopes: [accountant]
+    principal: accountant
+
+sod_for_tools:
+  self_approval:
+    applies_to: [decide_request]
+    rule: Requester and approver must be different users. A delegate cannot approve the delegator's own request.
+    error: 403 sod_self_approval
+  director_to_owner:
+    applies_to: [decide_request]
+    rule: A request created by a director is decided by the owner.
+    error: 403 sod_owner_required
+  hr_to_director:
+    applies_to: [decide_request]
+    rule: A request created by HR is decided by the director, never by HR.
+    error: 403 sod_route_mismatch
+  manager_self:
+    applies_to: [decide_request]
+    rule: A manager's own request skips self and goes to manager.manager, then director, then owner.
+  absent_approver:
+    applies_to: [decide_request]
+    rule: Active delegation first; otherwise fallback manager.manager -> director -> owner. If none is active, the request stays pending.
+  delegation:
+    applies_to: [decide_request, complete_task, schedule_interview, make_offer, report_sick, propose_leave]
+    rule: Delegation must be active, in scope, not self, and not expired. Delegation never waives SoD or ABAC.
+  owner_self:
+    applies_to: [decide_request]
+    rule: Owner self-service is out of Phase 0 scope; an owner-originated operational request has no approver above owner and must be handled by an explicit ADR.
+
+acceptance_mapping:
+  AC-09:
+    tools: [decide_request, complete_task, list_requests, get_balance, schedule_interview]
+    assertions:
+      - scopes are enforced
+      - managers see only their subtree
+      - accountants cannot read medical details
+      - self-approval is denied
+      - director->owner and HR->director routing holds
+      - disabled HR cannot act, delegation still works
+  AC-12:
+    tools: [propose_leave, decide_request, report_sick, schedule_interview, submit_scorecard, make_offer, accept_offer, initiate_resignation, complete_task]
+    assertions:
+      - dry_run returns preview + policy trace + single-use confirm token
+      - confirm requires Idempotency-Key and is replayed without duplicate effect
+      - every call is audited as agent on_behalf_of user
+      - token expiry and revocation are enforced
+      - server re-validates facts and ignores agent claims
+  AC-06:
+    tools: [decide_request, schedule_interview, make_offer, complete_task, list_requests]
+    assertions:
+      - director acting under active HR delegation can complete HR-originated work
+      - audit records actor=director, on_behalf_of=hr, delegation_id
+      - disabled HR token cannot be used
+  AC-07:
+    tools: [all]
+    assertions:
+      - no tool calls an LLM
+      - all tools work with OFFLINE=1
+      - no outbound HTTP is attempted

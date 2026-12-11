@@ -1,0 +1,17 @@
+.env
+.env.*
+!.env.example
+var/
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+htmlcov/
+coverage.xml
+.coverage
+node_modules/
+docs/chat-export/
+docs/_work/
+.DS_Store

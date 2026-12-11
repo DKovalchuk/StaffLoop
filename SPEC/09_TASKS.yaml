@@ -1,0 +1,282 @@
+spec_version: "1.1.0"
+status: phase_1_backlog
+notes: >
+  Ordered backlog for Phase 1. One task = one branch/PR. Every task must satisfy the
+  Definition of Done in docs/engineering/RULES.md and the coverage gates in SPEC/18_TEST_PLAN.md.
+  Estimates are agent-hours, not wall-clock.
+
+tasks:
+  - id: T01
+    title: scaffold_repo_ci_governance
+    owner: coder
+    depends_on: []
+    estimate_h: 4
+    critical_path: true
+    spec_refs: [00_INDEX.md, 08_NFR.yaml, docs/engineering/CI_CD.md, docs/engineering/RULES.md]
+    dod:
+      - "uv project with Python 3.12, FastAPI app factory, DDD package layout"
+      - "compose dev and compose.prod skeleton with healthchecks, non-root/read-only app"
+      - "Makefile targets: setup, dev, test, verify, lint, format, typecheck, migrate, seed, demo-reset, prod-up, prod-smoke"
+      - "GitHub Actions ci.yml, e2e.yml, release.yml, nightly.yml pinned by SHA"
+      - "ruff, mypy, pytest, pytest-bdd, coverage, diff-cover, pre-commit, commitizen configured"
+      - "branch protection applied; required checks documented"
+      - "CI green on the initial scaffold; image builds; make verify runs"
+    ac: []
+
+  - id: T02
+    title: domain_migrations_seed_clock
+    owner: coder
+    depends_on: [T01]
+    estimate_h: 4
+    critical_path: true
+    spec_refs: [02_DOMAIN.yaml, 11_DATA_MODEL.sql, 06_SEED.yaml, 14_AVAILABILITY.md]
+    dod:
+      - "domain dataclasses/value objects/aggregates for core contexts"
+      - "SQLAlchemy persistence models + explicit mappers for core aggregates"
+      - "Alembic initial migration covers all canonical tables incl. audit/outbox/idempotency/demo_state"
+      - "seed loads 12+ personas, HR maternity absence, delegation, owner, schedules, coverage, requests, hiring seed"
+      - "virtual clock + demo_state wired; no datetime.now/date.today in app code"
+      - "audit hash chain and event writes implemented"
+    ac: [AC-10, AC-16]
+
+  - id: T03
+    title: auth_rbac_abac_delegation_sod
+    owner: coder
+    depends_on: [T02]
+    estimate_h: 2.5
+    critical_path: false
+    spec_refs: [13_RBAC_MATRIX.md, 04_API.yaml, 06_SEED.yaml]
+    dod:
+      - "signed session cookie + CSRF for mutations"
+      - "demo role switcher in demo mode; no passwords required"
+      - "roles employee/manager/director/hr/accountant/owner enforced server-side"
+      - "ABAC subtree scoping for managers; accountant restricted to exports"
+      - "SoD: no self-approval; director->owner; HR->director"
+      - "delegation rules and fallback manager.manager->director->owner"
+      - "unit/integration tests for every denial path"
+    ac: [AC-06, AC-09]
+
+  - id: T04
+    title: availability_balances_holidays
+    owner: coder
+    depends_on: [T02]
+    estimate_h: 3.5
+    critical_path: true
+    spec_refs: [14_AVAILABILITY.md, 03_POLICIES.yaml, config/calendars/md-2026.yaml]
+    dod:
+      - "schedule patterns weekly/rotation/hourly, FTE, timezone"
+      - "holiday calendar incl. computed Orthodox Easter, local hram, transfers"
+      - "accrual/leave balances with reservation/consumption/release"
+      - "coverage computation, blackout, leave conflicts"
+      - "golden vectors from SPEC/14_AVAILABILITY.md pass"
+    ac: [AC-02, AC-03, AC-13, AC-16]
+
+  - id: T05
+    title: policy_engine_trace_alternatives
+    owner: coder
+    depends_on: [T04]
+    estimate_h: 3.5
+    critical_path: true
+    spec_refs: [15_POLICY_ENGINE.md, 03_POLICIES.yaml]
+    dod:
+      - "typed AST evaluator (all/any/not + comparisons), no eval"
+      - "versioned/effective-dated policies; facts snapshot + DecisionTrace"
+      - "outcomes auto/manager/director/reject/needs_doc; veto window"
+      - "alternative window generation and deterministic top-3 ranking"
+      - "2028 reform fixture switches to 22 working days without code change"
+    ac: [AC-02, AC-03, AC-10, AC-15, AC-16]
+
+  - id: T06
+    title: requests_approvals_outbox_idempotency
+    owner: coder
+    depends_on: [T05]
+    estimate_h: 3.5
+    critical_path: true
+    spec_refs: [02_DOMAIN.yaml, 04_API.yaml, 12_AGENT_TOOLS.yaml, 19_DELIVERY_SECURITY.md]
+    dod:
+      - "request/approval state machines with guards and audit events"
+      - "idempotency keys for mutations; replay and 409 on payload mismatch"
+      - "transactional outbox + dispatcher + DLQ; idempotent handlers"
+      - "notifications via outbox (in-app + stubbed email)"
+      - "sick flow without approval; coverage alert; payroll row"
+    ac: [AC-02, AC-03, AC-04, AC-09, AC-14]
+
+  - id: T07
+    title: ui_shell_cabinet_manager_calendar
+    owner: coder
+    depends_on: [T06]
+    estimate_h: 3.5
+    critical_path: false
+    spec_refs: [05_UI.md, 07_I18N.yaml]
+    dod:
+      - "base layout, nav, language switcher, role switcher, demo panel"
+      - "employee cabinet, requests, calendar, NL box, sick report, resignation"
+      - "manager inbox with reasons and alternatives; team calendar heatmap"
+      - "trace viewer and automation/human ledger"
+      - "HTMX partials; accessible forms; empty/error/offline states"
+    ac: [AC-02, AC-03, AC-06, AC-08]
+
+  - id: T08
+    title: hiring_track
+    owner: coder
+    depends_on: [T04]
+    estimate_h: 3.5
+    critical_path: false
+    spec_refs: [04_API.yaml, 05_UI.md, 16_DOCUMENTS.md]
+    dod:
+      - "requisition, candidate, CV profile with citations (LLM or manual fallback)"
+      - "3 interview slots via availability engine"
+      - "two blind scorecards and summary with dissent"
+      - "offer generation and accept token -> Employee + contract + schedule + probation + accrual + onboarding checklist"
+    ac: [AC-01]
+
+  - id: T09
+    title: offboarding_revocation_hr_anchor
+    owner: coder
+    depends_on: [T06]
+    estimate_h: 3.5
+    critical_path: true
+    spec_refs: [03_POLICIES.yaml, 06_SEED.yaml, 10_ACCEPTANCE.md]
+    dod:
+      - "triggers resignation/mutual/fixed-term/probation fail"
+      - "notice, last working day, unused-leave compensation"
+      - "offboarding checklist with owners/deadlines"
+      - "revocation at date X; tokens revoked; pending requests cancelled/reassigned"
+      - "HR-disabled anchor passes: all flows complete via delegation"
+    ac: [AC-05, AC-06]
+
+  - id: T10
+    title: documents_dossier_exports
+    owner: coder
+    depends_on: [T08, T09]
+    estimate_h: 3
+    critical_path: false
+    spec_refs: [16_DOCUMENTS.md, 07_I18N.yaml]
+    dod:
+      - "4 DOCX families x 3 locales generated with template version + SHA-256"
+      - "immutable document storage; dossier ZIP with metadata/documents/audit manifest"
+      - "pontaj and borderou CSV with stable columns and pay codes"
+      - "document contract tests for fields and locales"
+    ac: [AC-01, AC-04, AC-05, AC-11]
+
+  - id: T11
+    title: ai_layer_tools_offline_resilience
+    owner: coder
+    depends_on: [T06]
+    estimate_h: 4
+    critical_path: false
+    spec_refs: [12_AGENT_TOOLS.yaml, 15_POLICY_ENGINE.md, 08_NFR.yaml]
+    dod:
+      - "provider-agnostic OpenAI-compatible adapter; structured outputs"
+      - "NL intake and explanations with offline form fallback"
+      - "15 agent tools, two-phase mutations, scoped tokens, idempotency, audit"
+      - "circuit breaker + retries + timeouts + bulkhead for LLM"
+      - "golden set evals; no live LLM calls in CI"
+    ac: [AC-07, AC-12]
+
+  - id: T12
+    title: i18n_complete_glossary_lint
+    owner: coder
+    depends_on: [T07]
+    estimate_h: 2.5
+    critical_path: false
+    spec_refs: [07_I18N.yaml, config/i18n/glossary.yaml]
+    dod:
+      - "all UI strings resolve in ru/ro/en; fallback en"
+      - "plural tests 1/2/5/19/20/101 pass"
+      - "glossary lint and missing-key CI test"
+      - "DOCX labels localized; legal terms exact"
+    ac: [AC-08]
+
+  - id: T13
+    title: observability_prod_harness
+    owner: coder
+    depends_on: [T06]
+    estimate_h: 3
+    critical_path: false
+    spec_refs: [08_NFR.yaml, 19_DELIVERY_SECURITY.md, docs/engineering/PROD_HARNESS.md]
+    dod:
+      - "structlog JSON logs with request/trace IDs; no PII"
+      - "/metrics, /healthz, /readyz, /version"
+      - "audit chain verification test"
+      - "compose.prod with migrate job, healthchecks, non-root/read-only, limits"
+      - "backup/restore scripts, smoke test, runbook"
+    ac: [AC-07]
+
+  - id: T14
+    title: e2e_security_release_readme
+    owner: coder
+    depends_on: [T10, T11, T12, T13]
+    estimate_h: 3.5
+    critical_path: true
+    spec_refs: [18_TEST_PLAN.md, 19_DELIVERY_SECURITY.md, 10_ACCEPTANCE.md]
+    dod:
+      - "Playwright e2e for hire, leave auto/conflict, offboarding, HR-disabled anchor"
+      - "security scans green; SBOM generated; no secrets"
+      - "release workflow builds private GHCR image pinned by digest"
+      - "README/README.ru/AGENT_RUN/SECURITY final"
+      - "make verify green from a clean checkout"
+    ac: [AC-01, AC-02, AC-03, AC-04, AC-05, AC-06, AC-07, AC-08, AC-09, AC-10, AC-11, AC-12, AC-13, AC-14, AC-15, AC-16]
+
+  - id: T15
+    title: video_record_montage
+    owner: creator
+    depends_on: [T14]
+    estimate_h: 3
+    critical_path: true
+    spec_refs: [17_DEMO_SCRIPT.md]
+    dod:
+      - "<=120 s official video with 3 subtitle tracks and 1 voiceover"
+      - "real UI only; automation/human counters visible"
+      - "raw scenes archived; director's cut Tier-1"
+      - "video uploaded/attached; repo and AGENT_RUN linked"
+    ac: []
+
+critical_path: [T01, T02, T04, T05, T06, T09, T14, T15]
+total_estimate_h: 50.5
+critical_path_estimate_h: 28.5
+
+cut_list:
+  - ro_voiceover_and_directors_cut
+  - dossier_zip
+  - mcp_telegram_policy_simulation_pdf
+  - otel_grafana_staging
+  - mutation_testing_nightly
+  - llm_cv_parsing_keep_manual_form
+
+never_cut:
+  - lifecycle_core
+  - hr_disabled_anchor
+  - offline_demo
+  - decision_trace
+  - coverage_gate
+  - spec_lint
+  - idempotency
+  - audit
+  - health
+  - private_repo_access
+
+quality_gates:
+  coverage:
+    domain_branch_pct: 90
+    overall_branch_pct: 80
+    changed_lines_pct: 85
+    all_acceptance: true
+  ci_required:
+    - lint
+    - typecheck
+    - unit
+    - integration
+    - acceptance
+    - coverage
+    - spec_lint
+    - i18n_lint
+    - security
+    - e2e
+  branch_protection:
+    direct_main_pushes: false
+    squash_merge: true
+    linear_history: true
+    force_push: false
+    required_checks: true
+    approvals: 0_until_second_maintainer

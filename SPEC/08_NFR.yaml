@@ -1,0 +1,261 @@
+spec_version: "1.1.0"
+status: phase_0_specification
+
+run_profiles:
+  demo:
+    llm: disabled
+    seed: true
+    virtual_clock: true
+    keys_required: false
+    outbound_calls: blocked
+    default: true
+  ai:
+    llm: enabled
+    seed: true
+    virtual_clock: true
+    keys: local_.env_only
+    egress: configured_provider_only
+  prod_harness:
+    llm: disabled_by_default
+    seed: explicit_make_demo_seed
+    virtual_clock: configurable
+    outbound_calls: blocked_unless_configured
+    purpose: production_like_local_compose
+
+offline_guard:
+  env: OFFLINE=1
+  behavior: block_all_outbound_at_http_client_layer
+  allowed_hosts: []
+  test: "AC-07; pytest -m offline; no network calls in unit/integration/acceptance tests"
+  ui: banner_ai_degraded
+  fallback:
+    nl_intake: structured_form
+    cv_parse: manual_profile_form
+    summaries: template_or_human
+    policy_evaluation: unaffected_deterministic_core
+
+security:
+  secrets:
+    storage: local_.env_only
+    repo: .env.example_only
+    logging: never_print_secrets
+    ci: no_llm_keys_no_production_secrets
+  pii:
+    demo_data: synthetic
+    logs: no_names_emails_medical_details
+    llm_prompts: redacted_by_default
+    medical: category_only_in_company_calendar
+  auth:
+    session: signed_cookie
+    csrf: required_for_mutations
+    demo_role_switcher: true
+    agent_tokens: scoped_fine_grained
+  authorization:
+    model: rbac_plus_abac
+    sod: no_self_approval
+    delegation: explicit_rule_with_fallback_chain
+    audit: actor_agent_on_behalf_of_user
+  containers:
+    non_root: true
+    read_only_rootfs: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    no_new_privileges: true
+    docker_sock: false
+    host_mounts: false
+    ports: [8000]
+  headers:
+    content_security_policy: true
+    x_content_type_options: nosniff
+    frame_options: DENY
+    referrer_policy: no-referrer
+  rate_limiting:
+    demo: light_in_memory
+    prod_harness: configurable
+
+reliability:
+  idempotency:
+    scope: all_mutations_api_and_agent_tools
+    key: Idempotency-Key_header
+    storage: idempotency_keys_table
+    ttl_hours: 24
+    replay: same_response
+    payload_mismatch: 409
+  retries:
+    retry_on: [timeout, 429, 500, 502, 503, 504, serialization_failure, deadlock]
+    do_not_retry: [validation_error, 400, 401, 403, 404, non_idempotent_call]
+    max_attempts: 3
+    backoff: exponential
+    jitter: full
+    respect_retry_after: true
+  circuit_breaker:
+    targets: [llm_provider, external_http]
+    failure_threshold: 5
+    cooldown_seconds: 30
+    half_open_max_calls: 1
+    fallback: offline_mode
+    metrics: circuit_state
+    not_for: database
+  timeouts:
+    http_connect_seconds: 3
+    http_read_seconds: 15
+    llm_seconds: 60
+    db_statement_seconds: 5
+    request_seconds: 60
+  bulkheads:
+    llm_concurrency: 4
+    db_pool: 10
+    outbox_batch: 50
+  outbox:
+    transactional: true
+    dispatcher: postgres_skip_locked
+    max_attempts: 5
+    dead_letter: dead_letter_events
+    handlers: idempotent
+  scheduler:
+    implementation: apscheduler_in_process
+    lock: postgres_advisory_lock
+    idempotent_jobs: true
+    virtual_clock_tick_runs_due_jobs: true
+  concurrency:
+    optimistic_locking: version_column
+    conflict_response: 409
+  graceful_degradation:
+    llm: forms_and_banner
+    documents: queue_and_retry
+    notifications: outbox
+    database: 503_with_retry_after
+  fault_injection_tests:
+    - llm_timeout
+    - llm_500
+    - circuit_open
+    - duplicate_event
+    - outbox_redelivery
+    - retry_exhaustion
+    - stale_write_conflict
+
+observability:
+  logs:
+    format: json
+    library: structlog
+    fields: [timestamp, level, version, request_id, trace_id, actor_id, action, outcome, duration_ms, error_code]
+    pii: forbidden
+    llm_prompts: LOG_LLM=0_by_default
+  audit:
+    storage: audit_logs_table
+    chain: sha256_prev_hash
+    immutable: true
+    contents: [actor, action, entity, before_json, after_json, trace_id, ts]
+  metrics:
+    endpoint: /metrics
+    format: prometheus
+    series:
+      - http_requests_total
+      - http_request_duration_seconds
+      - decisions_total_by_outcome
+      - llm_calls_total_by_status
+      - retries_total
+      - circuit_state
+      - outbox_events_pending
+      - jobs_runs_total
+  health:
+    liveness: /healthz
+    readiness: /readyz
+    version: /version
+  tracing:
+    otel_enabled_default: false
+    tier: tier_1
+    instrumentation: [fastapi, sqlalchemy, httpx]
+  telemetry:
+    external: none
+    opt_in_only: true
+
+performance:
+  target_dataset:
+    employees: 60
+    requests_per_month: 25
+    concurrent_demo_users: 5
+  budgets:
+    p95_page_render_ms: 300
+    p95_api_ms: 300
+    seed_reset_seconds: 10
+    cold_start_seconds: 20
+  notes: "Budgets are for the local demo, not production SLAs."
+
+availability:
+  demo_mode: single_process
+  prod_harness: restart_unless_stopped
+  backup: pg_dump_with_checksum
+  restore: tested_script
+  data_retention: demo_only
+
+accessibility:
+  target: wcag_2_1_aa_core_flows
+  checks:
+    - keyboard_navigation_for_demo_flows
+    - labels_on_form_controls
+    - focus_visible
+    - color_not_sole_signal
+    - lang_attribute_per_locale
+
+supply_chain:
+  python: uv_lock_with_hashes
+  node: package_lock_only_for_tailwind_build
+  base_images: pinned_by_digest
+  actions: pinned_by_sha
+  sbom: cyclonedx
+  scans: [gitleaks, bandit, semgrep, trivy_fs, trivy_image, pip_audit]
+  provenance: github_attestations
+  signing: cosign_keyless_tier_1
+  dependency_policy: avoid_gpl_agpl_check_fonts_icons
+
+delivery:
+  repo: private_github
+  registry: ghcr_private
+  images:
+    tags: ["vX.Y.Z", "sha-<short>"]
+    compose: digest_pinned
+  artifacts:
+    - README.md
+    - README.ru.md
+    - AGENT_RUN.md
+    - SECURITY.md
+    - CONTRIBUTING.md
+    - LICENSE_STATUS.md
+    - docs/
+    - SPEC/
+    - config/
+    - compose.prod.yaml
+    - docker-compose.yml
+    - Makefile
+    - SBOM
+    - checksums
+  reviewer_access:
+    human: read_only_collaborator
+    agent: fine_grained_pat
+    token_scopes: [contents_read, packages_read, metadata_read]
+    token_expiry_days: 7
+    revoke_after_review: true
+    fallback: github_release_bundle
+  no_public_demo: true
+  no_external_telemetry: true
+
+license:
+  status: deferred
+  reason: ownership_not_yet_known
+  public_claims: forbidden
+  file: docs/legal/IP.md
+  note: "Do not add a public license until the client confirms ownership and publication rights."
+
+video:
+  official_max_seconds: 120
+  tier_0:
+    languages_subtitles: [ru, ro, en]
+    voiceovers: 1
+    real_ui_only: true
+    director_cut: tier_1
+  integrity:
+    - no_fake_screens
+    - no_fabricated_results
+    - speed_ramp_and_cuts_allowed
+    - show_automation_human_counters

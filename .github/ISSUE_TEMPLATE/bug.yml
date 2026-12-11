@@ -1,0 +1,84 @@
+name: Bug report
+description: Report a reproducible defect in StaffLoop.
+title: "[bug] "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Do not include secrets, tokens, `.env` contents, personal data, CV text, or medical
+        details. Use synthetic reproduction data. Security issues are reported through the
+        process in `SECURITY.md`, not in a public issue.
+  - type: input
+    id: task
+    attributes:
+      label: Task or acceptance criterion
+      description: Which task or AC does this defect affect?
+      placeholder: "T06 / AC-02"
+    validations:
+      required: true
+  - type: textarea
+    id: summary
+    attributes:
+      label: Summary
+      description: One or two sentences describing the defect.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: Exact steps, role, locale, and virtual clock instant.
+      placeholder: |
+        1. Seed the demo.
+        2. Log in as employee.
+        3. Submit annual leave for 2026-03-16 through 2026-03-18.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behaviour
+      description: What does the specification or acceptance scenario require?
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual behaviour
+      description: What happened instead? Include status, trace, and request ID when available.
+    validations:
+      required: true
+  - type: dropdown
+    id: severity
+    attributes:
+      label: Severity
+      options:
+        - Blocker
+        - Major
+        - Minor
+    validations:
+      required: true
+  - type: textarea
+    id: environment
+    attributes:
+      label: Environment
+      description: Version, image digest, commit, offline mode, browser, and run profile.
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Relevant logs or trace
+      description: Redact secrets and personal data before pasting.
+    validations:
+      required: false
+  - type: checkboxes
+    id: confirmations
+    attributes:
+      label: Confirmations
+      options:
+        - label: I removed secrets and personal data from this report.
+          required: true
+        - label: I can reproduce this on the current `main` or on the released image.
+          required: true

@@ -1,0 +1,210 @@
+spec_version: "1.1.0"
+status: phase_0_specification
+date: "2026-12-11"
+normative_language: en
+
+product:
+  codename: StaffLoop
+  client_context: documentexpert.md
+  client_domain: romanian_citizenship_and_dossier_services
+  client_legal_entity: INDAMECLUX SRL, Chisinau
+  client_domain_note: >
+    The client is a citizenship/dossier-services company, not a document-workflow or e-sign
+    vendor. The design borrows dossier-first thinking, completeness checklists, statuses,
+    deadlines, and appointments. No claim is made about the client's internal APIs or e-sign
+    needs.
+  thesis: >
+    Automate HR paperwork so the company survives an HR absence without hiring a replacement.
+    Decisions about people stay human; the machine does the rest.
+  problem: >
+    The HR specialist is leaving on maternity leave. Hiring, leave management, and offboarding
+    currently depend on her memory of rules, balances, documents, and informal agreements.
+    The product must make those processes explicit, auditable, and runnable without her.
+  principles:
+    - "Machine calculates, validates, drafts, reminds; humans decide and sign."
+    - "LLM only at the edges; deterministic core for rules, balances, dates, money."
+    - "Every automated decision has a replayable DecisionTrace."
+    - "Documents are first-class and immutable after generation."
+    - "No auto-reject of candidates; no auto-termination of employees."
+    - "Offline-first demo: all Tier-0 flows work without LLM keys."
+    - "Legal parameters are configuration with sources, not hardcoded truth."
+    - "One employee lifecycle, one event bus, one availability engine, one audit trail."
+
+personas:
+  - key: employee
+    description: Sees own balance, requests, calendar, documents; submits leave/sick/resignation.
+  - key: manager
+    description: Team inbox, decisions, team calendar, scorecards; cannot approve own requests.
+  - key: director
+    description: Exceptions, batch signing, policies, company calendar, hire/fire approvals.
+  - key: hr
+    description: Requisitions, candidates, interviews, offers, offboarding, dossiers, documents.
+  - key: accountant
+    description: Pontaj and borderou exports, payroll rows; no medical details.
+  - key: owner
+    description: Approves director/HR requests, verifies audit, policy override; no daily ops.
+
+goals:
+  - "Complete the hire → absences → offboarding lifecycle end-to-end on seeded data."
+  - "Demonstrate the automation/human boundary in the UI and in a ≤120 s video."
+  - "Survive the HR-disabled anchor through delegation and policy."
+  - "Run locally with Docker, without LLM keys, with graceful AI degradation."
+  - "Ship with tests, coverage gates, CI, reliability controls, observability, and a prod-like harness."
+  - "Keep legal and i18n quality high enough for a Moldovan HR audience (RU/RO/EN)."
+
+non_goals:
+  - payroll_calculation
+  - sourcing_and_job_boards
+  - real_sso
+  - real_cnas_cnam_integration
+  - performance_reviews
+  - multi_tenancy
+  - mobile_app
+  - auto_candidate_rejection
+  - auto_termination
+  - public_hosted_demo
+  - public_open_source_release_until_ownership_known
+
+scope:
+  tier_0:
+    - lifecycle_core
+    - rbac_abac_delegation_sod
+    - availability_engine_balances_holidays
+    - policy_engine_v1_with_trace
+    - alternative_windows_suggestion
+    - hiring_track_to_employee_creation
+    - absence_track_auto_and_routed
+    - offboarding_track_with_revocation
+    - hr_disabled_acceptance_test
+    - docx_x3_locales_x4_types
+    - employee_dossier_zip
+    - pontaj_borderou_csv
+    - nl_intake_and_explanations
+    - agent_tool_api_two_phase
+    - offline_fallback
+    - i18n_ru_ro_en_with_glossary_lint
+    - engineering_governance_ddd_spec_flow
+    - ci_cd_quality_gates
+    - reliability_idempotency_retry_circuit_breaker
+    - observability_tier0
+    - prod_harness_local
+    - private_repo_and_reviewer_access
+    - readme_ru_en_agent_run_security
+    - private_ghcr_images_pinned_by_digest
+    - video_2min
+  tier_1:
+    - pdf_weasyprint
+    - mcp_manifest
+    - telegram_bot
+    - policy_simulation_dashboard
+    - evals_report
+    - ro_voiceover_and_directors_cut
+    - esign_adapter_real
+    - extended_schedules
+    - exit_interview_analytics
+    - otel_grafana_dashboards
+    - staging_environment
+    - mutation_testing
+  wont_do:
+    - sourcing_job_boards
+    - payroll_calculation
+    - real_sso
+    - real_cnas_cnam_integration
+    - performance_reviews
+    - multi_tenant
+    - mobile_app
+    - auto_reject_candidates
+    - auto_terminate_employees
+    - public_hosted_demo
+    - public_license_until_ownership_known
+
+kpi:
+  automation_coverage_pct:
+    definition: "Share of Tier-0 requests decided without a human approval step."
+    target: ">= 50% on seeded demo data"
+  human_touches_per_flow:
+    definition: "Count of human UI actions per end-to-end flow."
+    target: "hire <= 6; leave <= 2 for auto, <= 3 for conflict; offboarding <= 4"
+  estimated_hr_hours_saved_per_month:
+    definition: >
+      Documented model, not a measurement. Assumption: ~60 employees, ~25 absence requests
+      per month, ~6 minutes of manual work each, plus hiring/offboarding paperwork.
+    target: "Report the model and assumptions in README and demo ledger"
+  quality:
+    definition: "Coverage, acceptance, spec lint, CI and security gates."
+    target: "domain >= 90% branch, overall >= 80%, changed lines >= 85%, all AC covered"
+
+constraints:
+  delivery_window: "2-3 days to the demo, with a go/no-go checkpoint after the engine slice"
+  video_max_seconds: 120
+  locales: [ru, ro, en]
+  fallback_locale: en
+  timezone: Europe/Chisinau
+  deployment: local_docker_compose_only
+  public_demo: false
+  llm_keys: own_keys_local_env
+  offline_demo: required
+  data: synthetic_only
+  repo: private_github
+  license: deferred_until_ownership_known
+  reviewer_access: read_only_collaborator_plus_fine_grained_pat
+
+success_criteria:
+  - "AC-01 … AC-16 pass in the acceptance suite."
+  - "AC-06 HR-disabled anchor passes: all Tier-0 flows complete with the HR account disabled."
+  - "AC-07 offline demo passes: no LLM keys, no outbound calls, AI degrades gracefully."
+  - "Coverage gate passes in CI; no direct pushes to main; all required checks green."
+  - "A reviewer can clone the private repo with the provided token, run compose, seed, and a smoke checklist."
+  - "A ≤120 s video shows real UI only: hire, leave (auto and conflict), offboarding, HR-disabled anchor."
+  - "README (EN) and README.ru.md explain setup, architecture, automation boundary, legal caveats, and license status."
+
+demo_anchor:
+  scenario: hr_on_maternity_with_disabled_account
+  seed:
+    hr_user_active: false
+    hr_absence_days: 126
+    delegation_from: hr
+    delegation_to: director
+  assertion: >
+    Every Tier-0 flow completes without the HR account; approvals and documents route through
+    delegation and policy, and the audit trail shows the delegated actor.
+
+legal:
+  verified_on: "2026-12-11"
+  code_version: "2026-10-28"
+  note: "Configuration defaults, not legal advice. See docs/legal/*."
+  pending_reform:
+    annual_leave_working_days: 22
+    effective_from: "2028-01-01"
+    status: government_approved_draft_not_in_force_in_2026
+
+engineering:
+  architecture: ddd_lite_modular_monolith
+  spec_flow: spec_first_gherkin_pytest_bdd
+  coverage_gate:
+    domain_branch_pct: 90
+    overall_branch_pct: 80
+    changed_lines_pct: 85
+    all_acceptance: true
+  ci: github_actions
+  observability: tier0_json_logs_metrics_health
+  prod_harness: local_compose
+  license_status: deferred
+
+open_questions:
+  - id: Q-01
+    question: "Exact deadline and submission format (video only, or video + repo + docs)?"
+  - id: Q-02
+    question: "Who owns the code; may it be published later under a non-commercial license?"
+  - id: Q-03
+    question: "Confirm synthetic data (the phrase 'Folosește date' is truncated)."
+  - id: Q-04
+    question: "Stack and LLM API constraints; is local run without keys acceptable?"
+  - id: Q-05
+    question: "Native RO review and their HR document templates (CIM/ordin/adeverință)?"
+  - id: Q-06
+    question: "Video language/voiceover; are RU/RO/EN subtitles sufficient?"
+  - id: Q-07
+    question: "Is a public demo URL required, or Docker + video is enough?"
+  - id: Q-08
+    question: "E-sign/API interest (Tier-1) and employee count for the KPI model?"

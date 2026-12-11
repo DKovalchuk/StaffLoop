@@ -1,0 +1,5301 @@
+# StaffLoop synthetic demo seed
+# Owner: W2 (Phase 0). Normative input: SPEC/02_DOMAIN.yaml and SPEC/11_DATA_MODEL.sql.
+# All data is synthetic; no real personal data, CV text or medical details.
+# Load order and deferred updates are in meta. Policy rules are generated from
+# config/policies/leave_approval_v1.yaml so there is a single source of truth.
+meta:
+  id: SPEC/06_SEED
+  version: 1.1.0
+  status: phase_0_specification
+  phase: 0
+  owner: W2
+  language: en
+  last_updated: '2026-12-11'
+  synthetic: true
+  disclaimer: All organisations, persons, contacts, identifiers, documents and amounts are fictional and synthetic.
+    Emails use the reserved .invalid domain. Do not insert real personal data, CV text, medical details or document
+    content.
+  source_of_truth:
+  - SPEC/02_DOMAIN.yaml
+  - SPEC/03_POLICIES.yaml
+  - SPEC/00_INDEX.md
+  normative_peers:
+  - SPEC/02_DOMAIN.yaml
+  - SPEC/03_POLICIES.yaml
+  - SPEC/11_DATA_MODEL.sql
+  - SPEC/14_AVAILABILITY.md
+  - config/policies/leave_approval_v1.yaml
+  - config/calendars/md-2026.yaml
+  demo_clock: '2026-06-15T09:00:00+03:00'
+  timezone: Europe/Chisinau
+  id_strategy: 'Deterministic UUID literals shaped like UUIDv4 values: the first two hex digits identify the table,
+    the last twelve digits are the row number. Example: employee 5 is 06000000-0000-4000-8000-000000000005.'
+  id_ranges:
+    organizations: 01000000-...
+    org_units: 02000000-...
+    positions: 03000000-...
+    people: 04000000-...
+    users: 05000000-...
+    employees: 06000000-...
+    employment_contracts: 07000000-...
+    work_schedules: 08000000-...
+    holiday_calendars: 09000000-...
+    absence_types: 0a000000-...
+    accrual_rules: 0b000000-...
+    leave_balances: 0c000000-...
+    coverage_requirements: 0d000000-...
+    blackout_periods: 0e000000-...
+    approval_policies: 0f000000-...
+    policy_rules: 10000000-...
+    delegation_rules: 11000000-...
+    notice_rules: 12000000-...
+    compensation_rules: 13000000-...
+    requests: 14000000-...
+    approvals: 15000000-...
+    absences: 16000000-...
+    decision_traces: 17000000-...
+    requisitions: 18000000-...
+    candidates: 19000000-...
+    interviews: 1a000000-...
+    scorecards: 1b000000-...
+    offboarding_cases: 1d000000-...
+    lifecycle_tasks: 1e000000-...
+    documents: 1f000000-...
+    document_templates: 20000000-...
+    notifications: 21000000-...
+    events: 22000000-...
+    audit_logs: 23000000-...
+    idempotency_keys: 27000000-...
+    outbox_events: 28000000-...
+    dead_letter_events: 29000000-...
+    demo_state: 26000000-...-0001
+  acceptance_anchor:
+    ac: AC-06
+    hr_user_id: 05000000-0000-4000-8000-000000000002
+    hr_employee_id: 06000000-0000-4000-8000-000000000002
+    hr_user_active: false
+    hr_absence_id: 16000000-0000-4000-8000-000000000004
+    hr_absence_days: 126
+    delegation_rule_id: 11000000-0000-4000-8000-000000000001
+    delegate_user_id: 05000000-0000-4000-8000-000000000001
+    delegate_role: director
+    expected: AC-02, AC-03, AC-04, AC-05 and AC-06 complete while the HR account is disabled.
+  load_order:
+  - organizations
+  - org_units
+  - work_schedules
+  - positions
+  - people
+  - users
+  - employees
+  - employment_contracts
+  - holiday_calendars
+  - absence_types
+  - accrual_rules
+  - leave_balances
+  - coverage_requirements
+  - blackout_periods
+  - approval_policies
+  - policy_rules
+  - delegation_rules
+  - notice_rules
+  - compensation_rules
+  - requests
+  - approvals
+  - document_templates
+  - documents
+  - absences
+  - decision_traces
+  - requisitions
+  - candidates
+  - interviews
+  - scorecards
+  - offboarding_cases
+  - lifecycle_tasks
+  - notifications
+  - events
+  - audit_logs
+  - idempotency_keys
+  - outbox_events
+  - dead_letter_events
+  - demo_state
+  deferred_updates:
+  - table: employees
+    match:
+      id: 06000000-0000-4000-8000-000000000001
+    set:
+      current_contract_id: 07000000-0000-4000-8000-000000000001
+  - table: employees
+    match:
+      id: 06000000-0000-4000-8000-000000000002
+    set:
+      current_contract_id: 07000000-0000-4000-8000-000000000002
+  - table: employees
+    match:
+      id: 06000000-0000-4000-8000-000000000003
+    set:
+      current_contract_id: 07000000-0000-4000-8000-000000000003
+  - table: employees
+    match:
+      id: 06000000-0000-4000-8000-000000000004
+    set:
+      current_contract_id: 07000000-0000-4000-8000-000000000004
+  - table: employees
+    match:
+      id: 06000000-0000-4000-8000-000000000005
+    set:
+      current_contract_id: 07000000-0000-4000-8000-000000000005
+  - table: employees
+    match:
+      id: 06000000-0000-4000-8000-000000000006
+    set:
+      current_contract_id: 07000000-0000-4000-8000-000000000006
+  - table: employees
+    match:
+      id: 06000000-0000-4000-8000-000000000007
+    set:
+      current_contract_id: 07000000-0000-4000-8000-000000000007
+  - table: employees
+    match:
+      id: 06000000-0000-4000-8000-000000000008
+    set:
+      current_contract_id: 07000000-0000-4000-8000-000000000008
+  - table: employees
+    match:
+      id: 06000000-0000-4000-8000-000000000009
+    set:
+      current_contract_id: 07000000-0000-4000-8000-000000000009
+  - table: employees
+    match:
+      id: 06000000-0000-4000-8000-000000000010
+    set:
+      current_contract_id: 07000000-0000-4000-8000-000000000010
+  - table: employees
+    match:
+      id: 06000000-0000-4000-8000-000000000011
+    set:
+      current_contract_id: 07000000-0000-4000-8000-000000000011
+  - table: employees
+    match:
+      id: 06000000-0000-4000-8000-000000000012
+    set:
+      current_contract_id: 07000000-0000-4000-8000-000000000012
+  - table: employees
+    match:
+      id: 06000000-0000-4000-8000-000000000013
+    set:
+      current_contract_id: 07000000-0000-4000-8000-000000000013
+  - table: org_units
+    match:
+      id: 02000000-0000-4000-8000-000000000001
+    set:
+      manager_employee_id: 06000000-0000-4000-8000-000000000001
+  - table: org_units
+    match:
+      id: 02000000-0000-4000-8000-000000000002
+    set:
+      manager_employee_id: 06000000-0000-4000-8000-000000000002
+  - table: org_units
+    match:
+      id: 02000000-0000-4000-8000-000000000003
+    set:
+      manager_employee_id: 06000000-0000-4000-8000-000000000004
+  - table: org_units
+    match:
+      id: 02000000-0000-4000-8000-000000000004
+    set:
+      manager_employee_id: 06000000-0000-4000-8000-000000000011
+  assumptions:
+  - Annual leave is charged in calendar days; art. 111 non-working days inside a range are excluded (see REQ-2026-0009,
+    charged 2 of 3 days).
+  - The 0.5 FTE office administrator keeps 28 calendar days; annual_prorate_by_fte is false per SPEC/03_POLICIES.yaml.
+  - 'Alternatives follow SPEC/14_AVAILABILITY.md: same_weekday_start, strict_blackout, slack_then_distance, equal
+    charge, future only.'
+  - Policy rows are generated from config/policies/leave_approval_v1.yaml; regenerate the seed if that file changes.
+  - 'The holiday calendar is partial: local hram and art. 111(5) rest-day transfers are owned by W1 and intentionally
+    not seeded.'
+  - used_days in leave balances includes earlier leave that is not individually seeded; the balance is an opening
+    snapshot.
+  - Generated DOCX artifacts and uploaded CV or certificate evidence are runtime artifacts; the seed stores metadata
+    and logical storage keys only.
+  - REQ-2026-0001 was approved by the manager as an explicit coverage exception for 2026-07-22; the exception is
+    recorded in the trace and comment.
+  - The 2028 policy version fixture is owned by SPEC/03_POLICIES.yaml; this seed carries the matching AR-ANNUAL-2028
+    data row only.
+  - Organization idno is the canonical 13 digit synthetic identifier and fiscal_code is a generated alias for the
+    DOCX field map. Candidate persons 15 to 17 carry the address used by the offer letter, so Candidate does not
+    duplicate an address column.
+  not_seeded:
+  - 'agent_tokens: no token, hash or secret is stored in the repository; tokens are minted at runtime by T11.'
+  - 'payroll_export_rows: pay codes are owned by SPEC/16_DOCUMENTS.md (W5); rows are produced by the AC-04 and AC-05
+    flows.'
+  - 'offers: the AC-01 demo flow creates the offer from candidate CAND-2026-001.'
+  - 'notifications for email delivery: the dead outbox row and DLQ row demonstrate the failure path without sending
+    mail.'
+  counts:
+    organizations: 1
+    org_units: 4
+    work_schedules: 3
+    positions: 13
+    people: 17
+    users: 14
+    employees: 13
+    employment_contracts: 13
+    holiday_calendars: 1
+    absence_types: 7
+    accrual_rules: 3
+    leave_balances: 15
+    coverage_requirements: 4
+    blackout_periods: 2
+    approval_policies: 1
+    policy_rules: 25
+    delegation_rules: 1
+    notice_rules: 5
+    compensation_rules: 2
+    requests: 11
+    approvals: 4
+    document_templates: 12
+    documents: 2
+    absences: 5
+    decision_traces: 10
+    requisitions: 1
+    candidates: 3
+    interviews: 1
+    scorecards: 2
+    offboarding_cases: 1
+    lifecycle_tasks: 6
+    notifications: 4
+    events: 10
+    audit_logs: 6
+    idempotency_keys: 1
+    outbox_events: 4
+    dead_letter_events: 1
+    demo_state: 1
+  total_rows: 229
+seed:
+  organizations:
+  - id: 01000000-0000-4000-8000-000000000001
+    code: STAFFLOOP-DEMO
+    name: DocumentExpert Demo
+    legal_name: INDAMECLUX SRL (synthetic demo tenant)
+    country_code: MD
+    timezone: Europe/Chisinau
+    default_locale: ru
+    idno: '1002600012345'
+    address: Chisinau, bd. Exemplu 1 (synthetic)
+    bank_name: Banca de Exemplu S.A. (synthetic)
+    bank_iban: MD00SYN00000000000000001
+    base_currency: MDL
+    created_at: '2025-12-01T00:00:00Z'
+    updated_at: '2025-12-01T00:00:00Z'
+    version: 0
+  org_units:
+  - id: 02000000-0000-4000-8000-000000000001
+    organization_id: 01000000-0000-4000-8000-000000000001
+    parent_id: null
+    code: MGMT
+    name: Management
+    unit_type: company
+    path: /02000000-0000-4000-8000-000000000001/
+    cost_center: CC-100
+    headcount_target: 25
+    is_active: true
+    created_at: '2025-12-01T00:00:00Z'
+    updated_at: '2025-12-01T00:00:00Z'
+    version: 0
+  - id: 02000000-0000-4000-8000-000000000002
+    organization_id: 01000000-0000-4000-8000-000000000001
+    parent_id: 02000000-0000-4000-8000-000000000001
+    code: HRADM
+    name: HR & Admin
+    unit_type: department
+    path: /02000000-0000-4000-8000-000000000001/02000000-0000-4000-8000-000000000002/
+    cost_center: CC-200
+    headcount_target: 4
+    is_active: true
+    created_at: '2025-12-01T00:00:00Z'
+    updated_at: '2025-12-01T00:00:00Z'
+    version: 0
+  - id: 02000000-0000-4000-8000-000000000003
+    organization_id: 01000000-0000-4000-8000-000000000001
+    parent_id: 02000000-0000-4000-8000-000000000001
+    code: DOCS
+    name: Document Services
+    unit_type: department
+    path: /02000000-0000-4000-8000-000000000001/02000000-0000-4000-8000-000000000003/
+    cost_center: CC-300
+    headcount_target: 12
+    is_active: true
+    created_at: '2025-12-01T00:00:00Z'
+    updated_at: '2025-12-01T00:00:00Z'
+    version: 0
+  - id: 02000000-0000-4000-8000-000000000004
+    organization_id: 01000000-0000-4000-8000-000000000001
+    parent_id: 02000000-0000-4000-8000-000000000001
+    code: FIN
+    name: Finance
+    unit_type: department
+    path: /02000000-0000-4000-8000-000000000001/02000000-0000-4000-8000-000000000004/
+    cost_center: CC-400
+    headcount_target: 5
+    is_active: true
+    created_at: '2025-12-01T00:00:00Z'
+    updated_at: '2025-12-01T00:00:00Z'
+    version: 0
+  work_schedules:
+  - id: 08000000-0000-4000-8000-000000000001
+    organization_id: 01000000-0000-4000-8000-000000000001
+    code: SCH-STD-5-2
+    name: Standard 5/2 (40h)
+    kind: weekly
+    timezone: Europe/Chisinau
+    weekly_hours: 40.0
+    workdays:
+    - 1
+    - 2
+    - 3
+    - 4
+    - 5
+    daily_hours: 8.0
+    break_minutes: 60
+    fte: 1.0
+    is_active: true
+    effective_from: '2026-01-01'
+    effective_to: null
+    created_at: '2025-12-01T00:00:00Z'
+    updated_at: '2025-12-01T00:00:00Z'
+    version: 0
+  - id: 08000000-0000-4000-8000-000000000002
+    organization_id: 01000000-0000-4000-8000-000000000001
+    code: SCH-ROT-2-2
+    name: Rotation 2/2 (12h shifts)
+    kind: rotation
+    timezone: Europe/Chisinau
+    weekly_hours: 42.0
+    workdays: null
+    daily_hours: 12.0
+    break_minutes: 60
+    fte: 1.0
+    rotation_cycle_days: 4
+    rotation_on_days: 2
+    rotation_anchor_date: '2026-01-05'
+    is_active: true
+    effective_from: '2026-01-01'
+    effective_to: null
+    created_at: '2025-12-01T00:00:00Z'
+    updated_at: '2025-12-01T00:00:00Z'
+    version: 0
+  - id: 08000000-0000-4000-8000-000000000003
+    organization_id: 01000000-0000-4000-8000-000000000001
+    code: SCH-PT-0-5
+    name: Part time 0.5 FTE (20h)
+    kind: hourly
+    timezone: Europe/Chisinau
+    weekly_hours: 20.0
+    workdays:
+    - 1
+    - 2
+    - 3
+    - 4
+    - 5
+    daily_hours: 4.0
+    break_minutes: 30
+    fte: 0.5
+    is_active: true
+    effective_from: '2026-01-01'
+    effective_to: null
+    created_at: '2025-12-01T00:00:00Z'
+    updated_at: '2025-12-01T00:00:00Z'
+    version: 0
+  positions:
+  - id: 03000000-0000-4000-8000-000000000001
+    organization_id: 01000000-0000-4000-8000-000000000001
+    org_unit_id: 02000000-0000-4000-8000-000000000001
+    code: POS-001
+    title: Director
+    role_family: leadership
+    fte: 1.0
+    is_manager: true
+    default_schedule_id: 08000000-0000-4000-8000-000000000001
+    is_active: true
+    created_at: '2025-12-01T00:00:00Z'
+    updated_at: '2025-12-01T00:00:00Z'
+    version: 0
+  - id: 03000000-0000-4000-8000-000000000002
+    organization_id: 01000000-0000-4000-8000-000000000001
+    org_unit_id: 02000000-0000-4000-8000-000000000002
+    code: POS-002
+    title: HR Manager
+    role_family: hr
+    fte: 1.0
+    is_manager: true
+    default_schedule_id: 08000000-0000-4000-8000-000000000001
+    is_active: true
+    created_at: '2025-12-01T00:00:00Z'
+    updated_at: '2025-12-01T00:00:00Z'
+    version: 0
+  - id: 03000000-0000-4000-8000-000000000003
+    organization_id: 01000000-0000-4000-8000-000000000001
+    org_unit_id: 02000000-0000-4000-8000-000000000002
+    code: POS-003
+    title: Office Administrator
+    role_family: support
+    fte: 0.5
+    is_manager: false
+    default_schedule_id: 08000000-0000-4000-8000-000000000003
+    is_active: true
+    created_at: '2025-12-01T00:00:00Z'
+    updated_at: '2025-12-01T00:00:00Z'
+    version: 0
+  - id: 03000000-0000-4000-8000-000000000004
+    organization_id: 01000000-0000-4000-8000-000000000001
+    org_unit_id: 02000000-0000-4000-8000-000000000003
+    code: POS-004
+    title: Head of Document Services
+    role_family: leadership
+    fte: 1.0
+    is_manager: true
+    default_schedule_id: 08000000-0000-4000-8000-000000000001
+    is_active: true
+    created_at: '2025-12-01T00:00:00Z'
+    updated_at: '2025-12-01T00:00:00Z'
+    version: 0
+  - id: 03000000-0000-4000-8000-000000000005
+    organization_id: 01000000-0000-4000-8000-000000000001
+    org_unit_id: 02000000-0000-4000-8000-000000000003
+    code: POS-005
+    title: Senior Document Specialist
+    role_family: document_specialist
+    fte: 1.0
+    is_manager: false
+    default_schedule_id: 08000000-0000-4000-8000-000000000001
+    is_active: true
+    created_at: '2025-12-01T00:00:00Z'
+    updated_at: '2025-12-01T00:00:00Z'
+    version: 0
+  - id: 03000000-0000-4000-8000-000000000006
+    organization_id: 01000000-0000-4000-8000-000000000001
+    org_unit_id: 02000000-0000-4000-8000-000000000003
+    code: POS-006
+    title: Document Specialist A
+    role_family: document_specialist
+    fte: 1.0
+    is_manager: false
+    default_schedule_id: 08000000-0000-4000-8000-000000000001
+    is_active: true
+    created_at: '2025-12-01T00:00:00Z'
+    updated_at: '2025-12-01T00:00:00Z'
+    version: 0
+  - id: 03000000-0000-4000-8000-000000000007
+    organization_id: 01000000-0000-4000-8000-000000000001
+    org_unit_id: 02000000-0000-4000-8000-000000000003
+    code: POS-007
+    title: Document Specialist B
+    role_family: document_specialist
+    fte: 1.0
+    is_manager: false
+    default_schedule_id: 08000000-0000-4000-8000-000000000002
+    is_active: true
+    created_at: '2025-12-01T00:00:00Z'
+    updated_at: '2025-12-01T00:00:00Z'
+    version: 0
+  - id: 03000000-0000-4000-8000-000000000008
+    organization_id: 01000000-0000-4000-8000-000000000001
+    org_unit_id: 02000000-0000-4000-8000-000000000003
+    code: POS-008
+    title: Document Specialist C
+    role_family: document_specialist
+    fte: 1.0
+    is_manager: false
+    default_schedule_id: 08000000-0000-4000-8000-000000000001
+    is_active: true
+    created_at: '2025-12-01T00:00:00Z'
+    updated_at: '2025-12-01T00:00:00Z'
+    version: 0
+  - id: 03000000-0000-4000-8000-000000000009
+    organization_id: 01000000-0000-4000-8000-000000000001
+    org_unit_id: 02000000-0000-4000-8000-000000000003
+    code: POS-009
+    title: Client Coordinator A
+    role_family: client_coordinator
+    fte: 1.0
+    is_manager: false
+    default_schedule_id: 08000000-0000-4000-8000-000000000001
+    is_active: true
+    created_at: '2025-12-01T00:00:00Z'
+    updated_at: '2025-12-01T00:00:00Z'
+    version: 0
+  - id: 03000000-0000-4000-8000-000000000010
+    organization_id: 01000000-0000-4000-8000-000000000001
+    org_unit_id: 02000000-0000-4000-8000-000000000003
+    code: POS-010
+    title: Client Coordinator B
+    role_family: client_coordinator
+    fte: 1.0
+    is_manager: false
+    default_schedule_id: 08000000-0000-4000-8000-000000000001
+    is_active: true
+    created_at: '2025-12-01T00:00:00Z'
+    updated_at: '2025-12-01T00:00:00Z'
+    version: 0
+  - id: 03000000-0000-4000-8000-000000000011
+    organization_id: 01000000-0000-4000-8000-000000000001
+    org_unit_id: 02000000-0000-4000-8000-000000000004
+    code: POS-011
+    title: Head of Finance
+    role_family: leadership
+    fte: 1.0
+    is_manager: true
+    default_schedule_id: 08000000-0000-4000-8000-000000000001
+    is_active: true
+    created_at: '2025-12-01T00:00:00Z'
+    updated_at: '2025-12-01T00:00:00Z'
+    version: 0
+  - id: 03000000-0000-4000-8000-000000000012
+    organization_id: 01000000-0000-4000-8000-000000000001
+    org_unit_id: 02000000-0000-4000-8000-000000000004
+    code: POS-012
+    title: Accountant
+    role_family: finance
+    fte: 1.0
+    is_manager: false
+    default_schedule_id: 08000000-0000-4000-8000-000000000001
+    is_active: true
+    created_at: '2025-12-01T00:00:00Z'
+    updated_at: '2025-12-01T00:00:00Z'
+    version: 0
+  - id: 03000000-0000-4000-8000-000000000013
+    organization_id: 01000000-0000-4000-8000-000000000001
+    org_unit_id: 02000000-0000-4000-8000-000000000004
+    code: POS-013
+    title: Payroll Assistant
+    role_family: finance
+    fte: 1.0
+    is_manager: false
+    default_schedule_id: 08000000-0000-4000-8000-000000000001
+    is_active: true
+    created_at: '2025-12-01T00:00:00Z'
+    updated_at: '2025-12-01T00:00:00Z'
+    version: 0
+  people:
+  - id: 04000000-0000-4000-8000-000000000001
+    organization_id: 01000000-0000-4000-8000-000000000001
+    first_name: Andrei
+    last_name: Rusu
+    birth_date: '1980-07-22'
+    email: andrei.rusu@example.invalid
+    phone: '+37300000001'
+    national_id: '2000000000001'
+    address: Chisinau, str. Exemplu 1 (synthetic)
+    locale: ru
+    created_at: '2025-12-01T00:00:00Z'
+    updated_at: '2025-12-01T00:00:00Z'
+    version: 0
+  - id: 04000000-0000-4000-8000-000000000002
+    organization_id: 01000000-0000-4000-8000-000000000001
+    first_name: Maria
+    last_name: Ionescu
+    birth_date: '1988-11-02'
+    email: maria.ionescu@example.invalid
+    phone: '+37300000002'
+    national_id: '2000000000002'
+    address: Chisinau, str. Exemplu 1 (synthetic)
+    locale: ru
+    created_at: '2025-12-01T00:00:00Z'
+    updated_at: '2025-12-01T00:00:00Z'
+    version: 0
+  - id: 04000000-0000-4000-8000-000000000003
+    organization_id: 01000000-0000-4000-8000-000000000001
+    first_name: Cristina
+    last_name: Borta
+    birth_date: '1995-05-19'
+    email: cristina.borta@example.invalid
+    phone: '+37300000003'
+    national_id: '2000000000003'
+    address: Chisinau, str. Exemplu 1 (synthetic)
+    locale: ru
+    created_at: '2025-12-01T00:00:00Z'
+    updated_at: '2025-12-01T00:00:00Z'
+    version: 0
+  - id: 04000000-0000-4000-8000-000000000004
+    organization_id: 01000000-0000-4000-8000-000000000001
+    first_name: Dmitri
+    last_name: Ceban
+    birth_date: '1983-02-08'
+    email: dmitri.ceban@example.invalid
+    phone: '+37300000004'
+    national_id: '2000000000004'
+    address: Chisinau, str. Exemplu 1 (synthetic)
+    locale: ru
+    created_at: '2025-12-01T00:00:00Z'
+    updated_at: '2025-12-01T00:00:00Z'
+    version: 0
+  - id: 04000000-0000-4000-8000-000000000005
+    organization_id: 01000000-0000-4000-8000-000000000001
+    first_name: Ana
+    last_name: Munteanu
+    birth_date: '1990-09-30'
+    email: ana.munteanu@example.invalid
+    phone: '+37300000005'
+    national_id: '2000000000005'
+    address: Chisinau, str. Exemplu 1 (synthetic)
+    locale: ru
+    created_at: '2025-12-01T00:00:00Z'
+    updated_at: '2025-12-01T00:00:00Z'
+    version: 0
+  - id: 04000000-0000-4000-8000-000000000006
+    organization_id: 01000000-0000-4000-8000-000000000001
+    first_name: Ion
+    last_name: Ciobanu
+    birth_date: '1996-01-27'
+    email: ion.ciobanu@example.invalid
+    phone: '+37300000006'
+    national_id: '2000000000006'
+    address: Chisinau, str. Exemplu 1 (synthetic)
+    locale: ru
+    created_at: '2025-12-01T00:00:00Z'
+    updated_at: '2025-12-01T00:00:00Z'
+    version: 0
+  - id: 04000000-0000-4000-8000-000000000007
+    organization_id: 01000000-0000-4000-8000-000000000001
+    first_name: Tatiana
+    last_name: Lupu
+    birth_date: '1993-06-11'
+    email: tatiana.lupu@example.invalid
+    phone: '+37300000007'
+    national_id: '2000000000007'
+    address: Chisinau, str. Exemplu 1 (synthetic)
+    locale: ru
+    created_at: '2025-12-01T00:00:00Z'
+    updated_at: '2025-12-01T00:00:00Z'
+    version: 0
+  - id: 04000000-0000-4000-8000-000000000008
+    organization_id: 01000000-0000-4000-8000-000000000001
+    first_name: Sergiu
+    last_name: Rotaru
+    birth_date: '1998-04-05'
+    email: sergiu.rotaru@example.invalid
+    phone: '+37300000008'
+    national_id: '2000000000008'
+    address: Chisinau, str. Exemplu 1 (synthetic)
+    locale: ru
+    created_at: '2025-12-01T00:00:00Z'
+    updated_at: '2025-12-01T00:00:00Z'
+    version: 0
+  - id: 04000000-0000-4000-8000-000000000009
+    organization_id: 01000000-0000-4000-8000-000000000001
+    first_name: Natalia
+    last_name: Cojocaru
+    birth_date: '1994-12-12'
+    email: natalia.cojocaru@example.invalid
+    phone: '+37300000009'
+    national_id: '2000000000009'
+    address: Chisinau, str. Exemplu 1 (synthetic)
+    locale: ru
+    created_at: '2025-12-01T00:00:00Z'
+    updated_at: '2025-12-01T00:00:00Z'
+    version: 0
+  - id: 04000000-0000-4000-8000-000000000010
+    organization_id: 01000000-0000-4000-8000-000000000001
+    first_name: Pavel
+    last_name: Moraru
+    birth_date: '1991-08-24'
+    email: pavel.moraru@example.invalid
+    phone: '+37300000010'
+    national_id: '2000000000010'
+    address: Chisinau, str. Exemplu 1 (synthetic)
+    locale: ru
+    created_at: '2025-12-01T00:00:00Z'
+    updated_at: '2025-12-01T00:00:00Z'
+    version: 0
+  - id: 04000000-0000-4000-8000-000000000011
+    organization_id: 01000000-0000-4000-8000-000000000001
+    first_name: Victor
+    last_name: Spinei
+    birth_date: '1979-10-03'
+    email: victor.spinei@example.invalid
+    phone: '+37300000011'
+    national_id: '2000000000011'
+    address: Chisinau, str. Exemplu 1 (synthetic)
+    locale: ru
+    created_at: '2025-12-01T00:00:00Z'
+    updated_at: '2025-12-01T00:00:00Z'
+    version: 0
+  - id: 04000000-0000-4000-8000-000000000012
+    organization_id: 01000000-0000-4000-8000-000000000001
+    first_name: Olga
+    last_name: Bejan
+    birth_date: '1987-03-21'
+    email: olga.bejan@example.invalid
+    phone: '+37300000012'
+    national_id: '2000000000012'
+    address: Chisinau, str. Exemplu 1 (synthetic)
+    locale: ru
+    created_at: '2025-12-01T00:00:00Z'
+    updated_at: '2025-12-01T00:00:00Z'
+    version: 0
+  - id: 04000000-0000-4000-8000-000000000013
+    organization_id: 01000000-0000-4000-8000-000000000001
+    first_name: Irina
+    last_name: Cazacu
+    birth_date: '1999-07-17'
+    email: irina.cazacu@example.invalid
+    phone: '+37300000013'
+    national_id: '2000000000013'
+    address: Chisinau, str. Exemplu 1 (synthetic)
+    locale: ru
+    created_at: '2025-12-01T00:00:00Z'
+    updated_at: '2025-12-01T00:00:00Z'
+    version: 0
+  - id: 04000000-0000-4000-8000-000000000014
+    organization_id: 01000000-0000-4000-8000-000000000001
+    first_name: Elena
+    last_name: Popescu
+    birth_date: '1975-03-14'
+    email: elena.popescu@example.invalid
+    phone: '+37300000014'
+    national_id: '2000000000014'
+    address: Chisinau, str. Exemplu 1 (synthetic)
+    locale: ru
+    created_at: '2025-12-01T00:00:00Z'
+    updated_at: '2025-12-01T00:00:00Z'
+    version: 0
+  - id: 04000000-0000-4000-8000-000000000015
+    organization_id: 01000000-0000-4000-8000-000000000001
+    first_name: Alexandru
+    last_name: Ursu
+    birth_date: '1992-03-18'
+    email: alexandru.ursu@example.invalid
+    phone: '+37300000101'
+    national_id: '2000000000015'
+    address: Chisinau, str. Exemplu 2 (synthetic)
+    locale: ru
+    created_at: '2025-12-01T00:00:00Z'
+    updated_at: '2025-12-01T00:00:00Z'
+    version: 0
+  - id: 04000000-0000-4000-8000-000000000016
+    organization_id: 01000000-0000-4000-8000-000000000001
+    first_name: Diana
+    last_name: Popa
+    birth_date: '1997-09-07'
+    email: diana.popa@example.invalid
+    phone: '+37300000102'
+    national_id: '2000000000016'
+    address: Chisinau, str. Exemplu 2 (synthetic)
+    locale: ru
+    created_at: '2025-12-01T00:00:00Z'
+    updated_at: '2025-12-01T00:00:00Z'
+    version: 0
+  - id: 04000000-0000-4000-8000-000000000017
+    organization_id: 01000000-0000-4000-8000-000000000001
+    first_name: Mihai
+    last_name: Gavril
+    birth_date: '1989-12-01'
+    email: mihai.gavril@example.invalid
+    phone: '+37300000103'
+    national_id: '2000000000017'
+    address: Chisinau, str. Exemplu 2 (synthetic)
+    locale: ru
+    created_at: '2025-12-01T00:00:00Z'
+    updated_at: '2025-12-01T00:00:00Z'
+    version: 0
+  users:
+  - id: 05000000-0000-4000-8000-000000000001
+    organization_id: 01000000-0000-4000-8000-000000000001
+    person_id: 04000000-0000-4000-8000-000000000001
+    email: andrei.rusu@example.invalid
+    role: director
+    is_active: true
+    created_at: '2025-12-01T00:00:00Z'
+    updated_at: '2025-12-01T00:00:00Z'
+    version: 0
+    last_login_at: '2026-06-15T08:11:00+03:00'
+  - id: 05000000-0000-4000-8000-000000000002
+    organization_id: 01000000-0000-4000-8000-000000000001
+    person_id: 04000000-0000-4000-8000-000000000002
+    email: maria.ionescu@example.invalid
+    role: hr
+    is_active: false
+    created_at: '2025-12-01T00:00:00Z'
+    updated_at: '2025-12-01T00:00:00Z'
+    version: 0
+    deactivated_at: '2026-04-02T00:00:00+03:00'
+    deactivation_reason: maternity_leave_delegation
+    last_login_at: '2026-04-01T17:20:00+03:00'
+  - id: 05000000-0000-4000-8000-000000000003
+    organization_id: 01000000-0000-4000-8000-000000000001
+    person_id: 04000000-0000-4000-8000-000000000003
+    email: cristina.borta@example.invalid
+    role: employee
+    is_active: true
+    created_at: '2025-12-01T00:00:00Z'
+    updated_at: '2025-12-01T00:00:00Z'
+    version: 0
+    last_login_at: '2026-06-15T08:13:00+03:00'
+  - id: 05000000-0000-4000-8000-000000000004
+    organization_id: 01000000-0000-4000-8000-000000000001
+    person_id: 04000000-0000-4000-8000-000000000004
+    email: dmitri.ceban@example.invalid
+    role: manager
+    is_active: true
+    created_at: '2025-12-01T00:00:00Z'
+    updated_at: '2025-12-01T00:00:00Z'
+    version: 0
+    last_login_at: '2026-06-15T08:14:00+03:00'
+  - id: 05000000-0000-4000-8000-000000000005
+    organization_id: 01000000-0000-4000-8000-000000000001
+    person_id: 04000000-0000-4000-8000-000000000005
+    email: ana.munteanu@example.invalid
+    role: employee
+    is_active: true
+    created_at: '2025-12-01T00:00:00Z'
+    updated_at: '2025-12-01T00:00:00Z'
+    version: 0
+    last_login_at: '2026-06-15T08:15:00+03:00'
+  - id: 05000000-0000-4000-8000-000000000006
+    organization_id: 01000000-0000-4000-8000-000000000001
+    person_id: 04000000-0000-4000-8000-000000000006
+    email: ion.ciobanu@example.invalid
+    role: employee
+    is_active: true
+    created_at: '2025-12-01T00:00:00Z'
+    updated_at: '2025-12-01T00:00:00Z'
+    version: 0
+    last_login_at: '2026-06-15T08:16:00+03:00'
+  - id: 05000000-0000-4000-8000-000000000007
+    organization_id: 01000000-0000-4000-8000-000000000001
+    person_id: 04000000-0000-4000-8000-000000000007
+    email: tatiana.lupu@example.invalid
+    role: employee
+    is_active: true
+    created_at: '2025-12-01T00:00:00Z'
+    updated_at: '2025-12-01T00:00:00Z'
+    version: 0
+    last_login_at: '2026-06-15T08:17:00+03:00'
+  - id: 05000000-0000-4000-8000-000000000008
+    organization_id: 01000000-0000-4000-8000-000000000001
+    person_id: 04000000-0000-4000-8000-000000000008
+    email: sergiu.rotaru@example.invalid
+    role: employee
+    is_active: true
+    created_at: '2025-12-01T00:00:00Z'
+    updated_at: '2025-12-01T00:00:00Z'
+    version: 0
+    last_login_at: '2026-06-15T08:18:00+03:00'
+  - id: 05000000-0000-4000-8000-000000000009
+    organization_id: 01000000-0000-4000-8000-000000000001
+    person_id: 04000000-0000-4000-8000-000000000009
+    email: natalia.cojocaru@example.invalid
+    role: employee
+    is_active: true
+    created_at: '2025-12-01T00:00:00Z'
+    updated_at: '2025-12-01T00:00:00Z'
+    version: 0
+    last_login_at: '2026-06-15T08:19:00+03:00'
+  - id: 05000000-0000-4000-8000-000000000010
+    organization_id: 01000000-0000-4000-8000-000000000001
+    person_id: 04000000-0000-4000-8000-000000000010
+    email: pavel.moraru@example.invalid
+    role: employee
+    is_active: true
+    created_at: '2025-12-01T00:00:00Z'
+    updated_at: '2025-12-01T00:00:00Z'
+    version: 0
+    last_login_at: '2026-06-15T08:20:00+03:00'
+  - id: 05000000-0000-4000-8000-000000000011
+    organization_id: 01000000-0000-4000-8000-000000000001
+    person_id: 04000000-0000-4000-8000-000000000011
+    email: victor.spinei@example.invalid
+    role: manager
+    is_active: true
+    created_at: '2025-12-01T00:00:00Z'
+    updated_at: '2025-12-01T00:00:00Z'
+    version: 0
+    last_login_at: '2026-06-15T08:21:00+03:00'
+  - id: 05000000-0000-4000-8000-000000000012
+    organization_id: 01000000-0000-4000-8000-000000000001
+    person_id: 04000000-0000-4000-8000-000000000012
+    email: olga.bejan@example.invalid
+    role: accountant
+    is_active: true
+    created_at: '2025-12-01T00:00:00Z'
+    updated_at: '2025-12-01T00:00:00Z'
+    version: 0
+    last_login_at: '2026-06-15T08:22:00+03:00'
+  - id: 05000000-0000-4000-8000-000000000013
+    organization_id: 01000000-0000-4000-8000-000000000001
+    person_id: 04000000-0000-4000-8000-000000000013
+    email: irina.cazacu@example.invalid
+    role: employee
+    is_active: true
+    created_at: '2025-12-01T00:00:00Z'
+    updated_at: '2025-12-01T00:00:00Z'
+    version: 0
+    last_login_at: '2026-06-15T08:23:00+03:00'
+  - id: 05000000-0000-4000-8000-000000000014
+    organization_id: 01000000-0000-4000-8000-000000000001
+    person_id: 04000000-0000-4000-8000-000000000014
+    email: elena.popescu@example.invalid
+    role: owner
+    is_active: true
+    created_at: '2025-12-01T00:00:00Z'
+    updated_at: '2025-12-01T00:00:00Z'
+    version: 0
+    last_login_at: '2026-06-10T12:00:00+03:00'
+  employees:
+  - id: 06000000-0000-4000-8000-000000000001
+    organization_id: 01000000-0000-4000-8000-000000000001
+    person_id: 04000000-0000-4000-8000-000000000001
+    employee_no: EMP-0001
+    org_unit_id: 02000000-0000-4000-8000-000000000001
+    position_id: 03000000-0000-4000-8000-000000000001
+    manager_employee_id: null
+    status: active
+    hire_date: '2019-02-01'
+    probation_start_date: '2019-02-01'
+    probation_end_date: '2019-05-01'
+    fte: 1.0
+    schedule_id: 08000000-0000-4000-8000-000000000001
+    created_at: '2025-12-01T00:00:00Z'
+    updated_at: '2025-12-01T00:00:00Z'
+    version: 0
+  - id: 06000000-0000-4000-8000-000000000002
+    organization_id: 01000000-0000-4000-8000-000000000001
+    person_id: 04000000-0000-4000-8000-000000000002
+    employee_no: EMP-0002
+    org_unit_id: 02000000-0000-4000-8000-000000000002
+    position_id: 03000000-0000-4000-8000-000000000002
+    manager_employee_id: 06000000-0000-4000-8000-000000000001
+    status: on_leave
+    hire_date: '2020-09-01'
+    probation_start_date: '2020-09-01'
+    probation_end_date: '2020-12-01'
+    fte: 1.0
+    schedule_id: 08000000-0000-4000-8000-000000000001
+    created_at: '2025-12-01T00:00:00Z'
+    updated_at: '2025-12-01T00:00:00Z'
+    version: 0
+  - id: 06000000-0000-4000-8000-000000000003
+    organization_id: 01000000-0000-4000-8000-000000000001
+    person_id: 04000000-0000-4000-8000-000000000003
+    employee_no: EMP-0003
+    org_unit_id: 02000000-0000-4000-8000-000000000002
+    position_id: 03000000-0000-4000-8000-000000000003
+    manager_employee_id: 06000000-0000-4000-8000-000000000002
+    status: active
+    hire_date: '2024-03-11'
+    probation_start_date: '2024-03-11'
+    probation_end_date: '2024-06-11'
+    fte: 0.5
+    schedule_id: 08000000-0000-4000-8000-000000000003
+    created_at: '2025-12-01T00:00:00Z'
+    updated_at: '2025-12-01T00:00:00Z'
+    version: 0
+  - id: 06000000-0000-4000-8000-000000000004
+    organization_id: 01000000-0000-4000-8000-000000000001
+    person_id: 04000000-0000-4000-8000-000000000004
+    employee_no: EMP-0004
+    org_unit_id: 02000000-0000-4000-8000-000000000003
+    position_id: 03000000-0000-4000-8000-000000000004
+    manager_employee_id: 06000000-0000-4000-8000-000000000001
+    status: active
+    hire_date: '2018-06-15'
+    probation_start_date: '2018-06-15'
+    probation_end_date: '2018-09-15'
+    fte: 1.0
+    schedule_id: 08000000-0000-4000-8000-000000000001
+    created_at: '2025-12-01T00:00:00Z'
+    updated_at: '2025-12-01T00:00:00Z'
+    version: 0
+  - id: 06000000-0000-4000-8000-000000000005
+    organization_id: 01000000-0000-4000-8000-000000000001
+    person_id: 04000000-0000-4000-8000-000000000005
+    employee_no: EMP-0005
+    org_unit_id: 02000000-0000-4000-8000-000000000003
+    position_id: 03000000-0000-4000-8000-000000000005
+    manager_employee_id: 06000000-0000-4000-8000-000000000004
+    status: active
+    hire_date: '2020-01-20'
+    probation_start_date: '2020-01-20'
+    probation_end_date: '2020-04-20'
+    fte: 1.0
+    schedule_id: 08000000-0000-4000-8000-000000000001
+    created_at: '2025-12-01T00:00:00Z'
+    updated_at: '2025-12-01T00:00:00Z'
+    version: 0
+  - id: 06000000-0000-4000-8000-000000000006
+    organization_id: 01000000-0000-4000-8000-000000000001
+    person_id: 04000000-0000-4000-8000-000000000006
+    employee_no: EMP-0006
+    org_unit_id: 02000000-0000-4000-8000-000000000003
+    position_id: 03000000-0000-4000-8000-000000000006
+    manager_employee_id: 06000000-0000-4000-8000-000000000004
+    status: active
+    hire_date: '2022-05-03'
+    probation_start_date: '2022-05-03'
+    probation_end_date: '2022-08-03'
+    fte: 1.0
+    schedule_id: 08000000-0000-4000-8000-000000000001
+    created_at: '2025-12-01T00:00:00Z'
+    updated_at: '2025-12-01T00:00:00Z'
+    version: 0
+  - id: 06000000-0000-4000-8000-000000000007
+    organization_id: 01000000-0000-4000-8000-000000000001
+    person_id: 04000000-0000-4000-8000-000000000007
+    employee_no: EMP-0007
+    org_unit_id: 02000000-0000-4000-8000-000000000003
+    position_id: 03000000-0000-4000-8000-000000000007
+    manager_employee_id: 06000000-0000-4000-8000-000000000004
+    status: active
+    hire_date: '2023-02-13'
+    probation_start_date: '2023-02-13'
+    probation_end_date: '2023-05-13'
+    fte: 1.0
+    schedule_id: 08000000-0000-4000-8000-000000000002
+    created_at: '2025-12-01T00:00:00Z'
+    updated_at: '2025-12-01T00:00:00Z'
+    version: 0
+  - id: 06000000-0000-4000-8000-000000000008
+    organization_id: 01000000-0000-4000-8000-000000000001
+    person_id: 04000000-0000-4000-8000-000000000008
+    employee_no: EMP-0008
+    org_unit_id: 02000000-0000-4000-8000-000000000003
+    position_id: 03000000-0000-4000-8000-000000000008
+    manager_employee_id: 06000000-0000-4000-8000-000000000004
+    status: active
+    hire_date: '2024-09-02'
+    probation_start_date: '2024-09-02'
+    probation_end_date: '2024-12-02'
+    fte: 1.0
+    schedule_id: 08000000-0000-4000-8000-000000000001
+    created_at: '2025-12-01T00:00:00Z'
+    updated_at: '2025-12-01T00:00:00Z'
+    version: 0
+  - id: 06000000-0000-4000-8000-000000000009
+    organization_id: 01000000-0000-4000-8000-000000000001
+    person_id: 04000000-0000-4000-8000-000000000009
+    employee_no: EMP-0009
+    org_unit_id: 02000000-0000-4000-8000-000000000003
+    position_id: 03000000-0000-4000-8000-000000000009
+    manager_employee_id: 06000000-0000-4000-8000-000000000004
+    status: leaving
+    hire_date: '2021-11-08'
+    probation_start_date: '2021-11-08'
+    probation_end_date: '2022-02-08'
+    fte: 1.0
+    schedule_id: 08000000-0000-4000-8000-000000000001
+    created_at: '2025-12-01T00:00:00Z'
+    updated_at: '2025-12-01T00:00:00Z'
+    version: 0
+    termination_date: '2026-06-22'
+    termination_reason: resignation
+  - id: 06000000-0000-4000-8000-000000000010
+    organization_id: 01000000-0000-4000-8000-000000000001
+    person_id: 04000000-0000-4000-8000-000000000010
+    employee_no: EMP-0010
+    org_unit_id: 02000000-0000-4000-8000-000000000003
+    position_id: 03000000-0000-4000-8000-000000000010
+    manager_employee_id: 06000000-0000-4000-8000-000000000004
+    status: active
+    hire_date: '2023-08-21'
+    probation_start_date: '2023-08-21'
+    probation_end_date: '2023-11-21'
+    fte: 1.0
+    schedule_id: 08000000-0000-4000-8000-000000000001
+    created_at: '2025-12-01T00:00:00Z'
+    updated_at: '2025-12-01T00:00:00Z'
+    version: 0
+  - id: 06000000-0000-4000-8000-000000000011
+    organization_id: 01000000-0000-4000-8000-000000000001
+    person_id: 04000000-0000-4000-8000-000000000011
+    employee_no: EMP-0011
+    org_unit_id: 02000000-0000-4000-8000-000000000004
+    position_id: 03000000-0000-4000-8000-000000000011
+    manager_employee_id: 06000000-0000-4000-8000-000000000001
+    status: active
+    hire_date: '2019-10-07'
+    probation_start_date: '2019-10-07'
+    probation_end_date: '2020-01-07'
+    fte: 1.0
+    schedule_id: 08000000-0000-4000-8000-000000000001
+    created_at: '2025-12-01T00:00:00Z'
+    updated_at: '2025-12-01T00:00:00Z'
+    version: 0
+  - id: 06000000-0000-4000-8000-000000000012
+    organization_id: 01000000-0000-4000-8000-000000000001
+    person_id: 04000000-0000-4000-8000-000000000012
+    employee_no: EMP-0012
+    org_unit_id: 02000000-0000-4000-8000-000000000004
+    position_id: 03000000-0000-4000-8000-000000000012
+    manager_employee_id: 06000000-0000-4000-8000-000000000011
+    status: active
+    hire_date: '2021-04-12'
+    probation_start_date: '2021-04-12'
+    probation_end_date: '2021-07-12'
+    fte: 1.0
+    schedule_id: 08000000-0000-4000-8000-000000000001
+    created_at: '2025-12-01T00:00:00Z'
+    updated_at: '2025-12-01T00:00:00Z'
+    version: 0
+  - id: 06000000-0000-4000-8000-000000000013
+    organization_id: 01000000-0000-4000-8000-000000000001
+    person_id: 04000000-0000-4000-8000-000000000013
+    employee_no: EMP-0013
+    org_unit_id: 02000000-0000-4000-8000-000000000004
+    position_id: 03000000-0000-4000-8000-000000000013
+    manager_employee_id: 06000000-0000-4000-8000-000000000011
+    status: active
+    hire_date: '2025-01-13'
+    probation_start_date: '2025-01-13'
+    probation_end_date: '2025-04-13'
+    fte: 1.0
+    schedule_id: 08000000-0000-4000-8000-000000000001
+    created_at: '2025-12-01T00:00:00Z'
+    updated_at: '2025-12-01T00:00:00Z'
+    version: 0
+  employment_contracts:
+  - id: 07000000-0000-4000-8000-000000000001
+    organization_id: 01000000-0000-4000-8000-000000000001
+    employee_id: 06000000-0000-4000-8000-000000000001
+    contract_no: CIM-2019-001
+    contract_type: cim
+    term_type: indefinite
+    start_date: '2019-02-01'
+    end_date: null
+    probation_applies: true
+    probation_months: 3.0
+    probation_end_date: '2019-05-03'
+    weekly_hours: 40.0
+    fte: 1.0
+    gross_salary: 45000.0
+    currency: MDL
+    signed_at: '2019-01-28T10:00:00+02:00'
+    effective_from: '2019-02-01'
+    effective_to: null
+    is_current: true
+    created_at: '2025-12-01T00:00:00Z'
+    updated_at: '2025-12-01T00:00:00Z'
+    version: 0
+  - id: 07000000-0000-4000-8000-000000000002
+    organization_id: 01000000-0000-4000-8000-000000000001
+    employee_id: 06000000-0000-4000-8000-000000000002
+    contract_no: CIM-2020-004
+    contract_type: cim
+    term_type: indefinite
+    start_date: '2020-09-01'
+    end_date: null
+    probation_applies: true
+    probation_months: 3.0
+    probation_end_date: '2020-12-01'
+    weekly_hours: 40.0
+    fte: 1.0
+    gross_salary: 28000.0
+    currency: MDL
+    signed_at: '2020-08-28T10:00:00+03:00'
+    effective_from: '2020-09-01'
+    effective_to: null
+    is_current: true
+    created_at: '2025-12-01T00:00:00Z'
+    updated_at: '2025-12-01T00:00:00Z'
+    version: 0
+  - id: 07000000-0000-4000-8000-000000000003
+    organization_id: 01000000-0000-4000-8000-000000000001
+    employee_id: 06000000-0000-4000-8000-000000000003
+    contract_no: CIM-2024-002
+    contract_type: cim
+    term_type: indefinite
+    start_date: '2024-03-11'
+    end_date: null
+    probation_applies: true
+    probation_months: 3.0
+    probation_end_date: '2024-06-10'
+    weekly_hours: 20.0
+    fte: 0.5
+    gross_salary: 9000.0
+    currency: MDL
+    signed_at: '2024-03-06T10:00:00+02:00'
+    effective_from: '2024-03-11'
+    effective_to: null
+    is_current: true
+    created_at: '2025-12-01T00:00:00Z'
+    updated_at: '2025-12-01T00:00:00Z'
+    version: 0
+  - id: 07000000-0000-4000-8000-000000000004
+    organization_id: 01000000-0000-4000-8000-000000000001
+    employee_id: 06000000-0000-4000-8000-000000000004
+    contract_no: CIM-2018-003
+    contract_type: cim
+    term_type: indefinite
+    start_date: '2018-06-15'
+    end_date: null
+    probation_applies: true
+    probation_months: 3.0
+    probation_end_date: '2018-09-14'
+    weekly_hours: 40.0
+    fte: 1.0
+    gross_salary: 32000.0
+    currency: MDL
+    signed_at: '2018-06-12T10:00:00+03:00'
+    effective_from: '2018-06-15'
+    effective_to: null
+    is_current: true
+    created_at: '2025-12-01T00:00:00Z'
+    updated_at: '2025-12-01T00:00:00Z'
+    version: 0
+  - id: 07000000-0000-4000-8000-000000000005
+    organization_id: 01000000-0000-4000-8000-000000000001
+    employee_id: 06000000-0000-4000-8000-000000000005
+    contract_no: CIM-2020-001
+    contract_type: cim
+    term_type: indefinite
+    start_date: '2020-01-20'
+    end_date: null
+    probation_applies: true
+    probation_months: 3.0
+    probation_end_date: '2020-04-20'
+    weekly_hours: 40.0
+    fte: 1.0
+    gross_salary: 18000.0
+    currency: MDL
+    signed_at: '2020-01-16T10:00:00+02:00'
+    effective_from: '2020-01-20'
+    effective_to: null
+    is_current: true
+    created_at: '2025-12-01T00:00:00Z'
+    updated_at: '2025-12-01T00:00:00Z'
+    version: 0
+  - id: 07000000-0000-4000-8000-000000000006
+    organization_id: 01000000-0000-4000-8000-000000000001
+    employee_id: 06000000-0000-4000-8000-000000000006
+    contract_no: CIM-2022-005
+    contract_type: cim
+    term_type: indefinite
+    start_date: '2022-05-03'
+    end_date: null
+    probation_applies: true
+    probation_months: 3.0
+    probation_end_date: '2022-08-02'
+    weekly_hours: 40.0
+    fte: 1.0
+    gross_salary: 14000.0
+    currency: MDL
+    signed_at: '2022-04-29T10:00:00+03:00'
+    effective_from: '2022-05-03'
+    effective_to: null
+    is_current: true
+    created_at: '2025-12-01T00:00:00Z'
+    updated_at: '2025-12-01T00:00:00Z'
+    version: 0
+  - id: 07000000-0000-4000-8000-000000000007
+    organization_id: 01000000-0000-4000-8000-000000000001
+    employee_id: 06000000-0000-4000-8000-000000000007
+    contract_no: CIM-2023-001
+    contract_type: cim
+    term_type: fixed_term
+    start_date: '2023-02-13'
+    end_date: '2026-12-31'
+    probation_applies: true
+    probation_months: 3.0
+    probation_end_date: '2023-05-15'
+    weekly_hours: 42.0
+    fte: 1.0
+    gross_salary: 13500.0
+    currency: MDL
+    signed_at: '2023-02-10T10:00:00+02:00'
+    effective_from: '2023-02-13'
+    effective_to: null
+    is_current: true
+    created_at: '2025-12-01T00:00:00Z'
+    updated_at: '2025-12-01T00:00:00Z'
+    version: 0
+  - id: 07000000-0000-4000-8000-000000000008
+    organization_id: 01000000-0000-4000-8000-000000000001
+    employee_id: 06000000-0000-4000-8000-000000000008
+    contract_no: CIM-2024-006
+    contract_type: cim
+    term_type: indefinite
+    start_date: '2024-09-02'
+    end_date: null
+    probation_applies: true
+    probation_months: 3.0
+    probation_end_date: '2024-12-02'
+    weekly_hours: 40.0
+    fte: 1.0
+    gross_salary: 13000.0
+    currency: MDL
+    signed_at: '2024-08-29T10:00:00+03:00'
+    effective_from: '2024-09-02'
+    effective_to: null
+    is_current: true
+    created_at: '2025-12-01T00:00:00Z'
+    updated_at: '2025-12-01T00:00:00Z'
+    version: 0
+  - id: 07000000-0000-4000-8000-000000000009
+    organization_id: 01000000-0000-4000-8000-000000000001
+    employee_id: 06000000-0000-4000-8000-000000000009
+    contract_no: CIM-2021-009
+    contract_type: cim
+    term_type: indefinite
+    start_date: '2021-11-08'
+    end_date: null
+    probation_applies: true
+    probation_months: 3.0
+    probation_end_date: '2022-02-07'
+    weekly_hours: 40.0
+    fte: 1.0
+    gross_salary: 12000.0
+    currency: MDL
+    signed_at: '2021-11-04T10:00:00+02:00'
+    effective_from: '2021-11-08'
+    effective_to: null
+    is_current: true
+    created_at: '2025-12-01T00:00:00Z'
+    updated_at: '2025-12-01T00:00:00Z'
+    version: 0
+  - id: 07000000-0000-4000-8000-000000000010
+    organization_id: 01000000-0000-4000-8000-000000000001
+    employee_id: 06000000-0000-4000-8000-000000000010
+    contract_no: CIM-2023-010
+    contract_type: cim
+    term_type: indefinite
+    start_date: '2023-08-21'
+    end_date: null
+    probation_applies: true
+    probation_months: 3.0
+    probation_end_date: '2023-11-20'
+    weekly_hours: 40.0
+    fte: 1.0
+    gross_salary: 11500.0
+    currency: MDL
+    signed_at: '2023-08-17T10:00:00+03:00'
+    effective_from: '2023-08-21'
+    effective_to: null
+    is_current: true
+    created_at: '2025-12-01T00:00:00Z'
+    updated_at: '2025-12-01T00:00:00Z'
+    version: 0
+  - id: 07000000-0000-4000-8000-000000000011
+    organization_id: 01000000-0000-4000-8000-000000000001
+    employee_id: 06000000-0000-4000-8000-000000000011
+    contract_no: CIM-2019-007
+    contract_type: cim
+    term_type: indefinite
+    start_date: '2019-10-07'
+    end_date: null
+    probation_applies: true
+    probation_months: 3.0
+    probation_end_date: '2020-01-06'
+    weekly_hours: 40.0
+    fte: 1.0
+    gross_salary: 30000.0
+    currency: MDL
+    signed_at: '2019-10-03T10:00:00+03:00'
+    effective_from: '2019-10-07'
+    effective_to: null
+    is_current: true
+    created_at: '2025-12-01T00:00:00Z'
+    updated_at: '2025-12-01T00:00:00Z'
+    version: 0
+  - id: 07000000-0000-4000-8000-000000000012
+    organization_id: 01000000-0000-4000-8000-000000000001
+    employee_id: 06000000-0000-4000-8000-000000000012
+    contract_no: CIM-2021-004
+    contract_type: cim
+    term_type: indefinite
+    start_date: '2021-04-12'
+    end_date: null
+    probation_applies: true
+    probation_months: 3.0
+    probation_end_date: '2021-07-12'
+    weekly_hours: 40.0
+    fte: 1.0
+    gross_salary: 17000.0
+    currency: MDL
+    signed_at: '2021-04-08T10:00:00+03:00'
+    effective_from: '2021-04-12'
+    effective_to: null
+    is_current: true
+    created_at: '2025-12-01T00:00:00Z'
+    updated_at: '2025-12-01T00:00:00Z'
+    version: 0
+  - id: 07000000-0000-4000-8000-000000000013
+    organization_id: 01000000-0000-4000-8000-000000000001
+    employee_id: 06000000-0000-4000-8000-000000000013
+    contract_no: CIM-2025-001
+    contract_type: cim
+    term_type: indefinite
+    start_date: '2025-01-13'
+    end_date: null
+    probation_applies: true
+    probation_months: 3.0
+    probation_end_date: '2025-04-14'
+    weekly_hours: 40.0
+    fte: 1.0
+    gross_salary: 11000.0
+    currency: MDL
+    signed_at: '2025-01-10T10:00:00+02:00'
+    effective_from: '2025-01-13'
+    effective_to: null
+    is_current: true
+    created_at: '2025-12-01T00:00:00Z'
+    updated_at: '2025-12-01T00:00:00Z'
+    version: 0
+  holiday_calendars:
+  - id: 09000000-0000-4000-8000-000000000001
+    organization_id: 01000000-0000-4000-8000-000000000001
+    country_code: MD
+    year: 2026
+    name: Moldova 2026 (seed fixture)
+    timezone: Europe/Chisinau
+    days:
+    - date: '2026-01-01'
+      kind: fixed
+      label_key: holiday.new_year
+      name_en: New Year
+      source: Codul muncii art. 111(1)
+    - date: '2026-01-07'
+      kind: fixed
+      label_key: holiday.christmas_julian_day1
+      name_en: Christmas (Julian calendar), day 1
+      source: Codul muncii art. 111(1)
+    - date: '2026-01-08'
+      kind: fixed
+      label_key: holiday.christmas_julian_day2
+      name_en: Christmas (Julian calendar), day 2
+      source: Codul muncii art. 111(1)
+    - date: '2026-03-08'
+      kind: fixed
+      label_key: holiday.womens_day
+      name_en: International Women's Day
+      source: Codul muncii art. 111(1)
+    - date: '2026-04-12'
+      kind: computed
+      label_key: holiday.easter_day1
+      name_en: Easter, day 1 (Orthodox, computed)
+      source: Codul muncii art. 111(1)
+    - date: '2026-04-13'
+      kind: computed
+      label_key: holiday.easter_day2
+      name_en: Easter, day 2 (Orthodox, computed)
+      source: Codul muncii art. 111(1)
+    - date: '2026-04-20'
+      kind: computed
+      label_key: holiday.memorial_easter_monday
+      name_en: Monday one week after Easter (computed)
+      source: Codul muncii art. 111(1)
+    - date: '2026-05-01'
+      kind: fixed
+      label_key: holiday.labour_day
+      name_en: International Labour Day
+      source: Codul muncii art. 111(1)
+    - date: '2026-05-09'
+      kind: fixed
+      label_key: holiday.victory_and_europe_day
+      name_en: Victory Day and Europe Day
+      source: Codul muncii art. 111(1)
+    - date: '2026-06-01'
+      kind: fixed
+      label_key: holiday.children_day
+      name_en: International Children's Day
+      source: Codul muncii art. 111(1)
+    - date: '2026-08-27'
+      kind: fixed
+      label_key: holiday.independence_day
+      name_en: Independence Day
+      source: Codul muncii art. 111(1)
+    - date: '2026-08-31'
+      kind: fixed
+      label_key: holiday.language_day
+      name_en: National Language Day
+      source: Codul muncii art. 111(1)
+    - date: '2026-12-25'
+      kind: fixed
+      label_key: holiday.christmas_gregorian
+      name_en: Christmas (Gregorian calendar)
+      source: Codul muncii art. 111(1)
+    computed_easter_date: '2026-04-12'
+    transfers: []
+    calendar_version: md-2026.1
+    source_config: config/calendars/md-2026.yaml
+    is_partial: true
+    verified_on: '2026-12-11'
+    created_at: '2025-12-01T00:00:00Z'
+    updated_at: '2025-12-01T00:00:00Z'
+    version: 0
+  absence_types:
+  - id: 0a000000-0000-4000-8000-000000000001
+    organization_id: 01000000-0000-4000-8000-000000000001
+    is_active: true
+    created_at: '2025-12-01T00:00:00Z'
+    updated_at: '2025-12-01T00:00:00Z'
+    version: 0
+    code: annual
+    name_key: absence.annual
+    unit: calendar_days
+    requires_approval: true
+    requires_documents: false
+    document_gate: false
+    coverage_alert: false
+    paid: true
+    statutory: true
+    policy_only: false
+    max_days_per_year: null
+    max_days_per_request: null
+    min_split_part_days: 14
+    payment_config: null
+    variants:
+      entitlement_days: 28
+      prorate_by_fte: false
+      holidays_excluded: true
+      first_year_after_months: 6
+      grant_by_order: true
+      pending_reform_2028:
+        entitlement: 22
+        unit: working_days
+        effective_from: '2028-01-01'
+    legal_basis: Codul muncii art. 113(1), 115(1), 115(5), 115(6)
+    source_ref: SPEC/03_POLICIES.yaml#absence_types.annual
+    verify: false
+    pending_reform: true
+  - id: 0a000000-0000-4000-8000-000000000002
+    organization_id: 01000000-0000-4000-8000-000000000001
+    is_active: true
+    created_at: '2025-12-01T00:00:00Z'
+    updated_at: '2025-12-01T00:00:00Z'
+    version: 0
+    code: sick
+    name_key: absence.sick
+    unit: calendar_days
+    requires_approval: false
+    requires_documents: true
+    document_kind: medical_certificate
+    document_gate: false
+    coverage_alert: true
+    paid: true
+    statutory: true
+    policy_only: false
+    max_days_per_year: null
+    max_days_per_request: null
+    min_split_part_days: null
+    payment_config:
+      employer_first_calendar_days_per_episode: 5
+      employer_max_calendar_days_per_year: 15
+      payer_after_cap: CNAS
+      certificate_required: true
+      certificate_due_days: null
+    variants: null
+    legal_basis: Sick pay rules and CNAS FAQ; the brief identifies no Codul muncii article for the split
+    source_ref: SPEC/03_POLICIES.yaml#sick_flow
+    verify: true
+    pending_reform: false
+  - id: 0a000000-0000-4000-8000-000000000003
+    organization_id: 01000000-0000-4000-8000-000000000001
+    is_active: true
+    created_at: '2025-12-01T00:00:00Z'
+    updated_at: '2025-12-01T00:00:00Z'
+    version: 0
+    code: unpaid
+    name_key: absence.unpaid
+    unit: calendar_days
+    requires_approval: true
+    requires_documents: false
+    document_gate: false
+    coverage_alert: false
+    paid: false
+    statutory: true
+    policy_only: false
+    max_days_per_year: 120
+    max_days_per_request: null
+    min_split_part_days: null
+    payment_config: null
+    variants:
+      consent_required: true
+      parental_guarantee_days_per_year: 14
+    legal_basis: Codul muncii art. 120
+    source_ref: SPEC/03_POLICIES.yaml#absence_types.unpaid
+    verify: false
+    pending_reform: false
+  - id: 0a000000-0000-4000-8000-000000000004
+    organization_id: 01000000-0000-4000-8000-000000000001
+    is_active: true
+    created_at: '2025-12-01T00:00:00Z'
+    updated_at: '2025-12-01T00:00:00Z'
+    version: 0
+    code: maternity
+    name_key: absence.maternity
+    unit: calendar_days
+    requires_approval: true
+    requires_documents: true
+    document_kind: medical_certificate
+    document_gate: true
+    coverage_alert: true
+    paid: true
+    statutory: true
+    policy_only: false
+    max_days_per_year: 182
+    max_days_per_request: null
+    min_split_part_days: null
+    payment_config: null
+    variants:
+      default_days: 126
+      prenatal_days: 70
+      postnatal_days: 56
+      complicated_or_twins_days: 140
+      multiple_or_three_plus_fetuses_days: 182
+      return_notice_working_days: 15
+    legal_basis: Codul muncii art. 124, art. 126
+    source_ref: SPEC/03_POLICIES.yaml#absence_types.maternity
+    verify: false
+    pending_reform: false
+  - id: 0a000000-0000-4000-8000-000000000005
+    organization_id: 01000000-0000-4000-8000-000000000001
+    is_active: true
+    created_at: '2025-12-01T00:00:00Z'
+    updated_at: '2025-12-01T00:00:00Z'
+    version: 0
+    code: parental_paid
+    name_key: absence.parental_paid
+    unit: calendar_days
+    requires_approval: true
+    requires_documents: true
+    document_kind: birth_certificate
+    document_gate: true
+    coverage_alert: true
+    paid: true
+    statutory: true
+    policy_only: false
+    max_days_per_year: null
+    max_days_per_request: null
+    min_split_part_days: null
+    payment_config: null
+    variants:
+      max_child_age_months: 36
+      return_notice_working_days: 15
+    legal_basis: Codul muncii art. 124, art. 126
+    source_ref: SPEC/03_POLICIES.yaml#absence_types.parental_paid
+    verify: false
+    pending_reform: false
+  - id: 0a000000-0000-4000-8000-000000000006
+    organization_id: 01000000-0000-4000-8000-000000000001
+    is_active: true
+    created_at: '2025-12-01T00:00:00Z'
+    updated_at: '2025-12-01T00:00:00Z'
+    version: 0
+    code: parental_unpaid
+    name_key: absence.parental_unpaid
+    unit: calendar_days
+    requires_approval: true
+    requires_documents: true
+    document_kind: birth_certificate
+    document_gate: true
+    coverage_alert: true
+    paid: false
+    statutory: true
+    policy_only: false
+    max_days_per_year: null
+    max_days_per_request: null
+    min_split_part_days: null
+    payment_config: null
+    variants:
+      min_child_age_months: 36
+      max_child_age_months: 48
+    legal_basis: Codul muncii art. 124, art. 126
+    source_ref: SPEC/03_POLICIES.yaml#absence_types.parental_unpaid
+    verify: false
+    pending_reform: false
+  - id: 0a000000-0000-4000-8000-000000000007
+    organization_id: 01000000-0000-4000-8000-000000000001
+    is_active: true
+    created_at: '2025-12-01T00:00:00Z'
+    updated_at: '2025-12-01T00:00:00Z'
+    version: 0
+    code: time_off
+    name_key: absence.time_off
+    unit: hours
+    requires_approval: true
+    requires_documents: false
+    document_gate: false
+    coverage_alert: false
+    paid: true
+    statutory: false
+    policy_only: true
+    max_days_per_year: null
+    max_days_per_request: null
+    min_split_part_days: null
+    payment_config: null
+    variants:
+      quota_hours_per_year: 16
+      auto_approve_max_hours: 8
+    legal_basis: null
+    source_ref: SPEC/03_POLICIES.yaml#absence_types.time_off
+    verify: false
+    pending_reform: false
+  accrual_rules:
+  - id: 0b000000-0000-4000-8000-000000000001
+    organization_id: 01000000-0000-4000-8000-000000000001
+    absence_type_id: 0a000000-0000-4000-8000-000000000001
+    code: AR-ANNUAL-2026
+    method: annual_grant
+    days_per_year: 28.0
+    waiting_period_months: 6
+    prorate_by_fte: false
+    effective_from: '2026-01-01'
+    effective_to: null
+    legal_basis: Codul muncii art. 113(1), 115(1)
+    source_ref: SPEC/03_POLICIES.yaml#legal_defaults.annual_leave
+    verify: false
+    pending_reform: true
+    is_active: true
+    created_at: '2025-12-01T00:00:00Z'
+    updated_at: '2025-12-01T00:00:00Z'
+    version: 0
+  - id: 0b000000-0000-4000-8000-000000000002
+    organization_id: 01000000-0000-4000-8000-000000000001
+    absence_type_id: 0a000000-0000-4000-8000-000000000001
+    code: AR-ANNUAL-2028
+    method: annual_grant
+    days_per_year: 22.0
+    waiting_period_months: 6
+    prorate_by_fte: false
+    effective_from: '2028-01-01'
+    effective_to: null
+    legal_basis: Government-approved draft reform, not in force in 2026
+    source_ref: SPEC/03_POLICIES.yaml#approval_policy_v1.policy_versions
+    verify: true
+    pending_reform: true
+    is_active: false
+    created_at: '2025-12-01T00:00:00Z'
+    updated_at: '2025-12-01T00:00:00Z'
+    version: 0
+  - id: 0b000000-0000-4000-8000-000000000003
+    organization_id: 01000000-0000-4000-8000-000000000001
+    absence_type_id: 0a000000-0000-4000-8000-000000000003
+    code: AR-UNPAID-CAP
+    method: entitlement_cap
+    days_per_year: 120.0
+    waiting_period_months: 0
+    prorate_by_fte: false
+    effective_from: '2026-01-01'
+    effective_to: null
+    legal_basis: Codul muncii art. 120
+    source_ref: SPEC/03_POLICIES.yaml#absence_types.unpaid
+    verify: false
+    pending_reform: false
+    is_active: true
+    created_at: '2025-12-01T00:00:00Z'
+    updated_at: '2025-12-01T00:00:00Z'
+    version: 0
+  leave_balances:
+  - id: 0c000000-0000-4000-8000-000000000001
+    organization_id: 01000000-0000-4000-8000-000000000001
+    employee_id: 06000000-0000-4000-8000-000000000006
+    absence_type_id: 0a000000-0000-4000-8000-000000000001
+    period_year: 2026
+    unit: calendar_days
+    entitlement_days: 28.0
+    carried_over_days: 0.0
+    used_days: 5.0
+    pending_days: 0.0
+    adjustment_days: 0.0
+    expires_at: null
+    created_at: '2025-12-01T00:00:00Z'
+    updated_at: '2025-12-01T00:00:00Z'
+    version: 0
+  - id: 0c000000-0000-4000-8000-000000000002
+    organization_id: 01000000-0000-4000-8000-000000000001
+    employee_id: 06000000-0000-4000-8000-000000000002
+    absence_type_id: 0a000000-0000-4000-8000-000000000001
+    period_year: 2026
+    unit: calendar_days
+    entitlement_days: 28.0
+    carried_over_days: 0.0
+    used_days: 3.0
+    pending_days: 0.0
+    adjustment_days: 0.0
+    expires_at: null
+    created_at: '2025-12-01T00:00:00Z'
+    updated_at: '2025-12-01T00:00:00Z'
+    version: 0
+  - id: 0c000000-0000-4000-8000-000000000003
+    organization_id: 01000000-0000-4000-8000-000000000001
+    employee_id: 06000000-0000-4000-8000-000000000003
+    absence_type_id: 0a000000-0000-4000-8000-000000000001
+    period_year: 2026
+    unit: calendar_days
+    entitlement_days: 28.0
+    carried_over_days: 0.0
+    used_days: 2.0
+    pending_days: 12.0
+    adjustment_days: 0.0
+    expires_at: null
+    created_at: '2025-12-01T00:00:00Z'
+    updated_at: '2025-12-01T00:00:00Z'
+    version: 0
+  - id: 0c000000-0000-4000-8000-000000000004
+    organization_id: 01000000-0000-4000-8000-000000000001
+    employee_id: 06000000-0000-4000-8000-000000000004
+    absence_type_id: 0a000000-0000-4000-8000-000000000001
+    period_year: 2026
+    unit: calendar_days
+    entitlement_days: 28.0
+    carried_over_days: 0.0
+    used_days: 5.0
+    pending_days: 0.0
+    adjustment_days: 0.0
+    expires_at: null
+    created_at: '2025-12-01T00:00:00Z'
+    updated_at: '2025-12-01T00:00:00Z'
+    version: 0
+  - id: 0c000000-0000-4000-8000-000000000005
+    organization_id: 01000000-0000-4000-8000-000000000001
+    employee_id: 06000000-0000-4000-8000-000000000005
+    absence_type_id: 0a000000-0000-4000-8000-000000000001
+    period_year: 2026
+    unit: calendar_days
+    entitlement_days: 28.0
+    carried_over_days: 0.0
+    used_days: 8.0
+    pending_days: 9.0
+    adjustment_days: 0.0
+    expires_at: null
+    created_at: '2025-12-01T00:00:00Z'
+    updated_at: '2025-12-01T00:00:00Z'
+    version: 0
+  - id: 0c000000-0000-4000-8000-000000000006
+    organization_id: 01000000-0000-4000-8000-000000000001
+    employee_id: 06000000-0000-4000-8000-000000000001
+    absence_type_id: 0a000000-0000-4000-8000-000000000001
+    period_year: 2026
+    unit: calendar_days
+    entitlement_days: 28.0
+    carried_over_days: 0.0
+    used_days: 6.0
+    pending_days: 0.0
+    adjustment_days: 0.0
+    expires_at: null
+    created_at: '2025-12-01T00:00:00Z'
+    updated_at: '2025-12-01T00:00:00Z'
+    version: 0
+  - id: 0c000000-0000-4000-8000-000000000007
+    organization_id: 01000000-0000-4000-8000-000000000001
+    employee_id: 06000000-0000-4000-8000-000000000007
+    absence_type_id: 0a000000-0000-4000-8000-000000000001
+    period_year: 2026
+    unit: calendar_days
+    entitlement_days: 28.0
+    carried_over_days: 0.0
+    used_days: 4.0
+    pending_days: 0.0
+    adjustment_days: 0.0
+    expires_at: null
+    created_at: '2025-12-01T00:00:00Z'
+    updated_at: '2025-12-01T00:00:00Z'
+    version: 0
+  - id: 0c000000-0000-4000-8000-000000000008
+    organization_id: 01000000-0000-4000-8000-000000000001
+    employee_id: 06000000-0000-4000-8000-000000000008
+    absence_type_id: 0a000000-0000-4000-8000-000000000001
+    period_year: 2026
+    unit: calendar_days
+    entitlement_days: 28.0
+    carried_over_days: 0.0
+    used_days: 2.0
+    pending_days: 0.0
+    adjustment_days: 0.0
+    expires_at: null
+    created_at: '2025-12-01T00:00:00Z'
+    updated_at: '2025-12-01T00:00:00Z'
+    version: 0
+  - id: 0c000000-0000-4000-8000-000000000009
+    organization_id: 01000000-0000-4000-8000-000000000001
+    employee_id: 06000000-0000-4000-8000-000000000009
+    absence_type_id: 0a000000-0000-4000-8000-000000000001
+    period_year: 2026
+    unit: calendar_days
+    entitlement_days: 28.0
+    carried_over_days: 0.0
+    used_days: 3.0
+    pending_days: 0.0
+    adjustment_days: 0.0
+    expires_at: null
+    created_at: '2025-12-01T00:00:00Z'
+    updated_at: '2025-12-01T00:00:00Z'
+    version: 0
+  - id: 0c000000-0000-4000-8000-000000000010
+    organization_id: 01000000-0000-4000-8000-000000000001
+    employee_id: 06000000-0000-4000-8000-000000000010
+    absence_type_id: 0a000000-0000-4000-8000-000000000001
+    period_year: 2026
+    unit: calendar_days
+    entitlement_days: 28.0
+    carried_over_days: 0.0
+    used_days: 2.0
+    pending_days: 0.0
+    adjustment_days: 0.0
+    expires_at: null
+    created_at: '2025-12-01T00:00:00Z'
+    updated_at: '2025-12-01T00:00:00Z'
+    version: 0
+  - id: 0c000000-0000-4000-8000-000000000011
+    organization_id: 01000000-0000-4000-8000-000000000001
+    employee_id: 06000000-0000-4000-8000-000000000011
+    absence_type_id: 0a000000-0000-4000-8000-000000000001
+    period_year: 2026
+    unit: calendar_days
+    entitlement_days: 28.0
+    carried_over_days: 0.0
+    used_days: 7.0
+    pending_days: 0.0
+    adjustment_days: 0.0
+    expires_at: null
+    created_at: '2025-12-01T00:00:00Z'
+    updated_at: '2025-12-01T00:00:00Z'
+    version: 0
+  - id: 0c000000-0000-4000-8000-000000000012
+    organization_id: 01000000-0000-4000-8000-000000000001
+    employee_id: 06000000-0000-4000-8000-000000000012
+    absence_type_id: 0a000000-0000-4000-8000-000000000001
+    period_year: 2026
+    unit: calendar_days
+    entitlement_days: 28.0
+    carried_over_days: 0.0
+    used_days: 9.0
+    pending_days: 0.0
+    adjustment_days: 0.0
+    expires_at: null
+    created_at: '2025-12-01T00:00:00Z'
+    updated_at: '2025-12-01T00:00:00Z'
+    version: 0
+  - id: 0c000000-0000-4000-8000-000000000013
+    organization_id: 01000000-0000-4000-8000-000000000001
+    employee_id: 06000000-0000-4000-8000-000000000013
+    absence_type_id: 0a000000-0000-4000-8000-000000000001
+    period_year: 2026
+    unit: calendar_days
+    entitlement_days: 28.0
+    carried_over_days: 0.0
+    used_days: 1.0
+    pending_days: 0.0
+    adjustment_days: 0.0
+    expires_at: null
+    created_at: '2025-12-01T00:00:00Z'
+    updated_at: '2025-12-01T00:00:00Z'
+    version: 0
+  - id: 0c000000-0000-4000-8000-000000000014
+    organization_id: 01000000-0000-4000-8000-000000000001
+    employee_id: 06000000-0000-4000-8000-000000000002
+    absence_type_id: 0a000000-0000-4000-8000-000000000004
+    period_year: 2026
+    unit: calendar_days
+    entitlement_days: 126.0
+    carried_over_days: 0.0
+    used_days: 126.0
+    pending_days: 0.0
+    adjustment_days: 0.0
+    expires_at: null
+    created_at: '2025-12-01T00:00:00Z'
+    updated_at: '2025-12-01T00:00:00Z'
+    version: 0
+  - id: 0c000000-0000-4000-8000-000000000015
+    organization_id: 01000000-0000-4000-8000-000000000001
+    employee_id: 06000000-0000-4000-8000-000000000005
+    absence_type_id: 0a000000-0000-4000-8000-000000000003
+    period_year: 2026
+    unit: calendar_days
+    entitlement_days: 120.0
+    carried_over_days: 0.0
+    used_days: 0.0
+    pending_days: 0.0
+    adjustment_days: 0.0
+    expires_at: null
+    created_at: '2025-12-01T00:00:00Z'
+    updated_at: '2025-12-01T00:00:00Z'
+    version: 0
+  coverage_requirements:
+  - id: 0d000000-0000-4000-8000-000000000001
+    organization_id: 01000000-0000-4000-8000-000000000001
+    org_unit_id: 02000000-0000-4000-8000-000000000003
+    code: COV-DOCS-SPEC
+    name: Two document specialists per working day
+    scope: role
+    applies_to_role: document_specialist
+    minimum_staff: 2
+    minimum_fte: 0.0
+    max_concurrent_absence: null
+    severity: hard
+    is_active: true
+    effective_from: '2026-01-01'
+    effective_to: null
+    created_at: '2025-12-01T00:00:00Z'
+    updated_at: '2025-12-01T00:00:00Z'
+    version: 0
+  - id: 0d000000-0000-4000-8000-000000000002
+    organization_id: 01000000-0000-4000-8000-000000000001
+    org_unit_id: 02000000-0000-4000-8000-000000000003
+    code: COV-DOCS-COORD
+    name: One client coordinator per working day
+    scope: role
+    applies_to_role: client_coordinator
+    minimum_staff: 1
+    minimum_fte: 0.0
+    max_concurrent_absence: null
+    severity: hard
+    is_active: true
+    effective_from: '2026-01-01'
+    effective_to: null
+    created_at: '2025-12-01T00:00:00Z'
+    updated_at: '2025-12-01T00:00:00Z'
+    version: 0
+  - id: 0d000000-0000-4000-8000-000000000003
+    organization_id: 01000000-0000-4000-8000-000000000001
+    org_unit_id: 02000000-0000-4000-8000-000000000004
+    code: COV-FIN
+    name: One finance employee per working day
+    scope: role
+    applies_to_role: finance
+    minimum_staff: 1
+    minimum_fte: 0.0
+    max_concurrent_absence: null
+    severity: hard
+    is_active: true
+    effective_from: '2026-01-01'
+    effective_to: null
+    created_at: '2025-12-01T00:00:00Z'
+    updated_at: '2025-12-01T00:00:00Z'
+    version: 0
+  - id: 0d000000-0000-4000-8000-000000000004
+    organization_id: 01000000-0000-4000-8000-000000000001
+    org_unit_id: 02000000-0000-4000-8000-000000000002
+    code: COV-HRADM
+    name: One HR and admin employee per working day
+    scope: org_unit
+    applies_to_role: null
+    minimum_staff: 1
+    minimum_fte: 0.0
+    max_concurrent_absence: null
+    severity: soft
+    is_active: true
+    effective_from: '2026-01-01'
+    effective_to: null
+    created_at: '2025-12-01T00:00:00Z'
+    updated_at: '2025-12-01T00:00:00Z'
+    version: 0
+  blackout_periods:
+  - id: 0e000000-0000-4000-8000-000000000001
+    organization_id: 01000000-0000-4000-8000-000000000001
+    org_unit_id: null
+    code: BO-2026-YEAREND
+    name: Year-end dossier peak
+    starts_on: '2026-12-21'
+    ends_on: '2027-01-10'
+    reason: Peak dossier submission window; annual leave needs manager approval
+    affects_absence_types:
+    - annual
+    - time_off
+    blocks_auto_approval: true
+    allows_exceptions: true
+    created_by_user_id: 05000000-0000-4000-8000-000000000001
+    created_at: '2025-12-01T00:00:00Z'
+    updated_at: '2025-12-01T00:00:00Z'
+    version: 0
+  - id: 0e000000-0000-4000-8000-000000000002
+    organization_id: 01000000-0000-4000-8000-000000000001
+    org_unit_id: 02000000-0000-4000-8000-000000000003
+    code: BO-2026-AUDITPEAK
+    name: Document Services audit peak
+    starts_on: '2026-09-14'
+    ends_on: '2026-09-25'
+    reason: Dossier audit peak; annual leave needs manager approval
+    affects_absence_types:
+    - annual
+    blocks_auto_approval: true
+    allows_exceptions: true
+    created_by_user_id: 05000000-0000-4000-8000-000000000004
+    created_at: '2025-12-01T00:00:00Z'
+    updated_at: '2025-12-01T00:00:00Z'
+    version: 0
+  approval_policies:
+  - id: 0f000000-0000-4000-8000-000000000001
+    organization_id: 01000000-0000-4000-8000-000000000001
+    code: leave_approval
+    name: Leave approval policy v1
+    domain: leave
+    version_no: 1
+    effective_from: '2026-01-01'
+    effective_to: null
+    published_at: '2026-01-05T10:00:00+02:00'
+    superseded_at: null
+    legal_basis: 'Codul muncii art. 115(6): leave is granted by employer order'
+    source_ref: config/policies/leave_approval_v1.yaml
+    verify: false
+    pending_reform: false
+    description: Deterministic routing for annual, unpaid, maternity, parental and time-off requests; sick leave
+      is recorded without approval.
+    created_at: '2025-12-01T00:00:00Z'
+    updated_at: '2025-12-01T00:00:00Z'
+    version: 0
+  policy_rules:
+  - id: 10000000-0000-4000-8000-000000000001
+    approval_policy_id: 0f000000-0000-4000-8000-000000000001
+    code: sick_documents
+    priority: 90
+    condition:
+      all:
+      - fact: request.absence_type
+        op: eq
+        value: sick
+      - fact: document.required
+        op: eq
+        value: true
+      - fact: document.present
+        op: eq
+        value: false
+    outcome: needs_documents
+    reason_code: DOCUMENTS_REQUIRED
+    explanation_key: policy.reason.documents_required
+    stop_processing: true
+    is_fallback: false
+    created_at: '2025-12-01T00:00:00Z'
+    updated_at: '2025-12-01T00:00:00Z'
+    version: 0
+  - id: 10000000-0000-4000-8000-000000000002
+    approval_policy_id: 0f000000-0000-4000-8000-000000000001
+    code: sick_record
+    priority: 100
+    condition:
+      fact: request.absence_type
+      op: eq
+      value: sick
+    outcome: record_only
+    reason_code: SICK_NO_APPROVAL
+    explanation_key: policy.reason.sick_no_approval
+    stop_processing: true
+    is_fallback: false
+    created_at: '2025-12-01T00:00:00Z'
+    updated_at: '2025-12-01T00:00:00Z'
+    version: 0
+  - id: 10000000-0000-4000-8000-000000000003
+    approval_policy_id: 0f000000-0000-4000-8000-000000000001
+    code: annual_first_year
+    priority: 200
+    condition:
+      all:
+      - fact: request.absence_type
+        op: eq
+        value: annual
+      - fact: annual.first_year_eligible
+        op: eq
+        value: false
+    outcome: reject
+    reason_code: FIRST_YEAR_NOT_ELIGIBLE
+    explanation_key: policy.reason.first_year_not_eligible
+    stop_processing: true
+    is_fallback: false
+    created_at: '2025-12-01T00:00:00Z'
+    updated_at: '2025-12-01T00:00:00Z'
+    version: 0
+  - id: 10000000-0000-4000-8000-000000000004
+    approval_policy_id: 0f000000-0000-4000-8000-000000000001
+    code: annual_split_part
+    priority: 210
+    condition:
+      all:
+      - fact: request.absence_type
+        op: eq
+        value: annual
+      - fact: annual.split_plan_valid
+        op: eq
+        value: false
+    outcome: reject
+    reason_code: SPLIT_PART_MIN_14
+    explanation_key: policy.reason.split_part_min_14
+    stop_processing: true
+    is_fallback: false
+    created_at: '2025-12-01T00:00:00Z'
+    updated_at: '2025-12-01T00:00:00Z'
+    version: 0
+  - id: 10000000-0000-4000-8000-000000000005
+    approval_policy_id: 0f000000-0000-4000-8000-000000000001
+    code: unpaid_over_limit
+    priority: 300
+    condition:
+      all:
+      - fact: request.absence_type
+        op: eq
+        value: unpaid
+      - fact: request.calendar_days
+        op: is_not_null
+      - fact: request.calendar_days
+        op: gt
+        value: 120
+    outcome: reject
+    reason_code: UNPAID_LIMIT_EXCEEDED
+    explanation_key: policy.reason.unpaid_limit_exceeded
+    stop_processing: true
+    is_fallback: false
+    created_at: '2025-12-01T00:00:00Z'
+    updated_at: '2025-12-01T00:00:00Z'
+    version: 0
+  - id: 10000000-0000-4000-8000-000000000006
+    approval_policy_id: 0f000000-0000-4000-8000-000000000001
+    code: maternity_documents
+    priority: 400
+    condition:
+      all:
+      - fact: request.absence_type
+        op: eq
+        value: maternity
+      - fact: document.required
+        op: eq
+        value: true
+      - fact: document.present
+        op: eq
+        value: false
+    outcome: needs_documents
+    reason_code: DOCUMENTS_REQUIRED
+    explanation_key: policy.reason.documents_required
+    stop_processing: true
+    is_fallback: false
+    created_at: '2025-12-01T00:00:00Z'
+    updated_at: '2025-12-01T00:00:00Z'
+    version: 0
+  - id: 10000000-0000-4000-8000-000000000007
+    approval_policy_id: 0f000000-0000-4000-8000-000000000001
+    code: parental_documents
+    priority: 410
+    condition:
+      all:
+      - fact: request.absence_type
+        op: in
+        value:
+        - parental_paid
+        - parental_unpaid
+      - fact: document.required
+        op: eq
+        value: true
+      - fact: document.present
+        op: eq
+        value: false
+    outcome: needs_documents
+    reason_code: DOCUMENTS_REQUIRED
+    explanation_key: policy.reason.documents_required
+    stop_processing: true
+    is_fallback: false
+    created_at: '2025-12-01T00:00:00Z'
+    updated_at: '2025-12-01T00:00:00Z'
+    version: 0
+  - id: 10000000-0000-4000-8000-000000000008
+    approval_policy_id: 0f000000-0000-4000-8000-000000000001
+    code: maternity_entitlement
+    priority: 420
+    condition:
+      all:
+      - fact: request.absence_type
+        op: eq
+        value: maternity
+      - fact: maternity.within_entitlement
+        op: eq
+        value: false
+    outcome: reject
+    reason_code: MATERNITY_EXCEEDS_ENTITLEMENT
+    explanation_key: policy.reason.maternity_exceeds_entitlement
+    stop_processing: true
+    is_fallback: false
+    created_at: '2025-12-01T00:00:00Z'
+    updated_at: '2025-12-01T00:00:00Z'
+    version: 0
+  - id: 10000000-0000-4000-8000-000000000009
+    approval_policy_id: 0f000000-0000-4000-8000-000000000001
+    code: maternity_route
+    priority: 430
+    condition:
+      fact: request.absence_type
+      op: eq
+      value: maternity
+    outcome: require_director
+    reason_code: MATERNITY_ORDER
+    explanation_key: policy.reason.maternity_order
+    stop_processing: true
+    is_fallback: false
+    created_at: '2025-12-01T00:00:00Z'
+    updated_at: '2025-12-01T00:00:00Z'
+    version: 0
+  - id: 10000000-0000-4000-8000-000000000010
+    approval_policy_id: 0f000000-0000-4000-8000-000000000001
+    code: parental_age_limit
+    priority: 440
+    condition:
+      all:
+      - fact: request.absence_type
+        op: in
+        value:
+        - parental_paid
+        - parental_unpaid
+      - fact: parental.within_age_limit
+        op: eq
+        value: false
+    outcome: reject
+    reason_code: PARENTAL_AGE_LIMIT
+    explanation_key: policy.reason.parental_age_limit
+    stop_processing: true
+    is_fallback: false
+    created_at: '2025-12-01T00:00:00Z'
+    updated_at: '2025-12-01T00:00:00Z'
+    version: 0
+  - id: 10000000-0000-4000-8000-000000000011
+    approval_policy_id: 0f000000-0000-4000-8000-000000000001
+    code: parental_route
+    priority: 450
+    condition:
+      fact: request.absence_type
+      op: in
+      value:
+      - parental_paid
+      - parental_unpaid
+    outcome: require_director
+    reason_code: PARENTAL_ORDER
+    explanation_key: policy.reason.parental_order
+    stop_processing: true
+    is_fallback: false
+    created_at: '2025-12-01T00:00:00Z'
+    updated_at: '2025-12-01T00:00:00Z'
+    version: 0
+  - id: 10000000-0000-4000-8000-000000000012
+    approval_policy_id: 0f000000-0000-4000-8000-000000000001
+    code: unpaid_parental_guarantee
+    priority: 500
+    condition:
+      all:
+      - fact: request.absence_type
+        op: eq
+        value: unpaid
+      - fact: unpaid.parental_guarantee_applies
+        op: eq
+        value: true
+    outcome: require_manager
+    reason_code: UNPAID_PARENTAL_GUARANTEE
+    explanation_key: policy.reason.unpaid_parental_guarantee
+    stop_processing: true
+    is_fallback: false
+    created_at: '2025-12-01T00:00:00Z'
+    updated_at: '2025-12-01T00:00:00Z'
+    version: 0
+  - id: 10000000-0000-4000-8000-000000000013
+    approval_policy_id: 0f000000-0000-4000-8000-000000000001
+    code: unpaid_director
+    priority: 510
+    condition:
+      all:
+      - fact: request.absence_type
+        op: eq
+        value: unpaid
+      - fact: request.calendar_days
+        op: is_not_null
+      - fact: request.calendar_days
+        op: gt
+        value: 14
+    outcome: require_director
+    reason_code: UNPAID_LONG
+    explanation_key: policy.reason.unpaid_long
+    stop_processing: true
+    is_fallback: false
+    created_at: '2025-12-01T00:00:00Z'
+    updated_at: '2025-12-01T00:00:00Z'
+    version: 0
+  - id: 10000000-0000-4000-8000-000000000014
+    approval_policy_id: 0f000000-0000-4000-8000-000000000001
+    code: unpaid_manager
+    priority: 520
+    condition:
+      fact: request.absence_type
+      op: eq
+      value: unpaid
+    outcome: require_manager
+    reason_code: UNPAID_CONSENT
+    explanation_key: policy.reason.unpaid_consent
+    stop_processing: true
+    is_fallback: false
+    created_at: '2025-12-01T00:00:00Z'
+    updated_at: '2025-12-01T00:00:00Z'
+    version: 0
+  - id: 10000000-0000-4000-8000-000000000015
+    approval_policy_id: 0f000000-0000-4000-8000-000000000001
+    code: balance
+    priority: 680
+    condition:
+      all:
+      - fact: request.absence_type
+        op: in
+        value:
+        - annual
+        - time_off
+      - fact: balance.covers_request
+        op: eq
+        value: false
+    outcome: reject
+    reason_code: BALANCE_INSUFFICIENT
+    explanation_key: policy.reason.balance_insufficient
+    stop_processing: true
+    is_fallback: false
+    created_at: '2025-12-01T00:00:00Z'
+    updated_at: '2025-12-01T00:00:00Z'
+    version: 0
+  - id: 10000000-0000-4000-8000-000000000016
+    approval_policy_id: 0f000000-0000-4000-8000-000000000001
+    code: conflict_blackout
+    priority: 700
+    condition:
+      all:
+      - fact: request.absence_type
+        op: in
+        value:
+        - annual
+        - time_off
+      - fact: blackout.active
+        op: eq
+        value: true
+    outcome: require_manager
+    reason_code: BLACKOUT_CONFLICT
+    explanation_key: policy.reason.blackout_conflict
+    stop_processing: true
+    is_fallback: false
+    created_at: '2025-12-01T00:00:00Z'
+    updated_at: '2025-12-01T00:00:00Z'
+    version: 0
+  - id: 10000000-0000-4000-8000-000000000017
+    approval_policy_id: 0f000000-0000-4000-8000-000000000001
+    code: conflict_coverage
+    priority: 710
+    condition:
+      all:
+      - fact: request.absence_type
+        op: in
+        value:
+        - annual
+        - time_off
+      - fact: coverage.ok
+        op: eq
+        value: false
+    outcome: require_manager
+    reason_code: COVERAGE_CONFLICT
+    explanation_key: policy.reason.coverage_conflict
+    stop_processing: true
+    is_fallback: false
+    created_at: '2025-12-01T00:00:00Z'
+    updated_at: '2025-12-01T00:00:00Z'
+    version: 0
+  - id: 10000000-0000-4000-8000-000000000018
+    approval_policy_id: 0f000000-0000-4000-8000-000000000001
+    code: conflict_notice
+    priority: 720
+    condition:
+      all:
+      - fact: request.absence_type
+        op: in
+        value:
+        - annual
+        - time_off
+      - fact: notice.satisfied
+        op: eq
+        value: false
+    outcome: require_manager
+    reason_code: NOTICE_SHORTFALL
+    explanation_key: policy.reason.notice_shortfall
+    stop_processing: true
+    is_fallback: false
+    created_at: '2025-12-01T00:00:00Z'
+    updated_at: '2025-12-01T00:00:00Z'
+    version: 0
+  - id: 10000000-0000-4000-8000-000000000019
+    approval_policy_id: 0f000000-0000-4000-8000-000000000001
+    code: conflict_schedule
+    priority: 730
+    condition:
+      all:
+      - fact: request.absence_type
+        op: in
+        value:
+        - annual
+        - time_off
+      - fact: schedule.compatible
+        op: eq
+        value: false
+    outcome: require_manager
+    reason_code: SCHEDULE_CONFLICT
+    explanation_key: policy.reason.schedule_conflict
+    stop_processing: true
+    is_fallback: false
+    created_at: '2025-12-01T00:00:00Z'
+    updated_at: '2025-12-01T00:00:00Z'
+    version: 0
+  - id: 10000000-0000-4000-8000-000000000020
+    approval_policy_id: 0f000000-0000-4000-8000-000000000001
+    code: retroactive
+    priority: 740
+    condition:
+      all:
+      - fact: request.absence_type
+        op: in
+        value:
+        - annual
+        - time_off
+      - fact: request.is_retroactive
+        op: eq
+        value: true
+    outcome: require_manager
+    reason_code: RETROACTIVE_REQUEST
+    explanation_key: policy.reason.retroactive_request
+    stop_processing: true
+    is_fallback: false
+    created_at: '2025-12-01T00:00:00Z'
+    updated_at: '2025-12-01T00:00:00Z'
+    version: 0
+  - id: 10000000-0000-4000-8000-000000000021
+    approval_policy_id: 0f000000-0000-4000-8000-000000000001
+    code: annual_auto
+    priority: 900
+    condition:
+      all:
+      - fact: request.absence_type
+        op: eq
+        value: annual
+      - fact: request.charged_amount
+        op: lte
+        value: 3
+      - fact: annual.first_year_eligible
+        op: eq
+        value: true
+      - fact: annual.split_plan_valid
+        op: eq
+        value: true
+      - fact: balance.covers_request
+        op: eq
+        value: true
+      - fact: coverage.ok
+        op: eq
+        value: true
+      - fact: blackout.active
+        op: eq
+        value: false
+      - fact: notice.satisfied
+        op: eq
+        value: true
+      - fact: schedule.compatible
+        op: eq
+        value: true
+      - fact: request.is_retroactive
+        op: eq
+        value: false
+    outcome: auto_approve
+    reason_code: AUTO_APPROVED_ANNUAL
+    explanation_key: policy.reason.auto_approved_annual
+    stop_processing: true
+    is_fallback: false
+    created_at: '2025-12-01T00:00:00Z'
+    updated_at: '2025-12-01T00:00:00Z'
+    version: 0
+  - id: 10000000-0000-4000-8000-000000000022
+    approval_policy_id: 0f000000-0000-4000-8000-000000000001
+    code: annual_manager
+    priority: 910
+    condition:
+      fact: request.absence_type
+      op: eq
+      value: annual
+    outcome: require_manager
+    reason_code: ANNUAL_REQUIRES_MANAGER
+    explanation_key: policy.reason.annual_requires_manager
+    stop_processing: true
+    is_fallback: false
+    created_at: '2025-12-01T00:00:00Z'
+    updated_at: '2025-12-01T00:00:00Z'
+    version: 0
+  - id: 10000000-0000-4000-8000-000000000023
+    approval_policy_id: 0f000000-0000-4000-8000-000000000001
+    code: time_off_auto
+    priority: 920
+    condition:
+      all:
+      - fact: request.absence_type
+        op: eq
+        value: time_off
+      - fact: request.hours
+        op: is_not_null
+      - fact: request.hours
+        op: lte
+        value: 8
+      - fact: balance.covers_request
+        op: eq
+        value: true
+      - fact: coverage.ok
+        op: eq
+        value: true
+      - fact: blackout.active
+        op: eq
+        value: false
+      - fact: notice.satisfied
+        op: eq
+        value: true
+      - fact: schedule.compatible
+        op: eq
+        value: true
+      - fact: request.is_retroactive
+        op: eq
+        value: false
+    outcome: auto_approve
+    reason_code: AUTO_APPROVED_TIME_OFF
+    explanation_key: policy.reason.auto_approved_time_off
+    stop_processing: true
+    is_fallback: false
+    created_at: '2025-12-01T00:00:00Z'
+    updated_at: '2025-12-01T00:00:00Z'
+    version: 0
+  - id: 10000000-0000-4000-8000-000000000024
+    approval_policy_id: 0f000000-0000-4000-8000-000000000001
+    code: time_off_manager
+    priority: 930
+    condition:
+      fact: request.absence_type
+      op: eq
+      value: time_off
+    outcome: require_manager
+    reason_code: TIME_OFF_REQUIRES_MANAGER
+    explanation_key: policy.reason.time_off_requires_manager
+    stop_processing: true
+    is_fallback: false
+    created_at: '2025-12-01T00:00:00Z'
+    updated_at: '2025-12-01T00:00:00Z'
+    version: 0
+  - id: 10000000-0000-4000-8000-000000000025
+    approval_policy_id: 0f000000-0000-4000-8000-000000000001
+    code: fallback
+    priority: 999
+    condition:
+      fact: request.absence_type
+      op: in
+      value:
+      - annual
+      - sick
+      - unpaid
+      - maternity
+      - parental_paid
+      - parental_unpaid
+      - time_off
+    outcome: require_manager
+    reason_code: FALLBACK_MANAGER
+    explanation_key: policy.reason.fallback_manager
+    stop_processing: true
+    is_fallback: true
+    created_at: '2025-12-01T00:00:00Z'
+    updated_at: '2025-12-01T00:00:00Z'
+    version: 0
+  delegation_rules:
+  - id: 11000000-0000-4000-8000-000000000001
+    organization_id: 01000000-0000-4000-8000-000000000001
+    delegator_user_id: 05000000-0000-4000-8000-000000000002
+    delegate_user_id: 05000000-0000-4000-8000-000000000001
+    scope: all
+    reason_code: maternity_leave
+    reason: HR account disabled during maternity leave (126 calendar days); rights delegated to the director for
+      the AC-06 anchor.
+    starts_at: '2026-04-02T00:00:00+03:00'
+    ends_at: '2026-08-06T00:00:00+03:00'
+    is_active: true
+    revoked_at: null
+    created_by_user_id: 05000000-0000-4000-8000-000000000014
+    created_at: '2026-04-01T18:00:00+03:00'
+    updated_at: '2026-04-01T18:00:00+03:00'
+    version: 0
+  notice_rules:
+  - id: 12000000-0000-4000-8000-000000000001
+    organization_id: 01000000-0000-4000-8000-000000000001
+    code: NR-RESIGNATION-EMPLOYEE
+    effect: resignation
+    position_kind: employee
+    notice_days: 14
+    notice_unit: calendar_days
+    withdrawal_days: 7
+    legal_basis: Codul muncii art. 85
+    source_ref: SPEC/03_POLICIES.yaml#legal_defaults.notice
+    verify: false
+    effective_from: '2026-01-01'
+    effective_to: null
+    is_active: true
+    created_at: '2025-12-01T00:00:00Z'
+    updated_at: '2025-12-01T00:00:00Z'
+    version: 0
+  - id: 12000000-0000-4000-8000-000000000002
+    organization_id: 01000000-0000-4000-8000-000000000001
+    code: NR-RESIGNATION-HEAD
+    effect: resignation
+    position_kind: head_of_unit
+    notice_days: 1
+    notice_unit: calendar_month
+    withdrawal_days: 7
+    legal_basis: Codul muncii art. 85
+    source_ref: SPEC/03_POLICIES.yaml#legal_defaults.notice
+    verify: false
+    effective_from: '2026-01-01'
+    effective_to: null
+    is_active: true
+    created_at: '2025-12-01T00:00:00Z'
+    updated_at: '2025-12-01T00:00:00Z'
+    version: 0
+  - id: 12000000-0000-4000-8000-000000000003
+    organization_id: 01000000-0000-4000-8000-000000000001
+    code: NR-RESIGNATION-DEPUTY
+    effect: resignation
+    position_kind: deputy
+    notice_days: 1
+    notice_unit: calendar_month
+    withdrawal_days: 7
+    legal_basis: Codul muncii art. 85
+    source_ref: SPEC/03_POLICIES.yaml#legal_defaults.notice
+    verify: false
+    effective_from: '2026-01-01'
+    effective_to: null
+    is_active: true
+    created_at: '2025-12-01T00:00:00Z'
+    updated_at: '2025-12-01T00:00:00Z'
+    version: 0
+  - id: 12000000-0000-4000-8000-000000000004
+    organization_id: 01000000-0000-4000-8000-000000000001
+    code: NR-RESIGNATION-CHIEF-ACCOUNTANT
+    effect: resignation
+    position_kind: chief_accountant
+    notice_days: 1
+    notice_unit: calendar_month
+    withdrawal_days: 7
+    legal_basis: Codul muncii art. 85
+    source_ref: SPEC/03_POLICIES.yaml#legal_defaults.notice
+    verify: false
+    effective_from: '2026-01-01'
+    effective_to: null
+    is_active: true
+    created_at: '2025-12-01T00:00:00Z'
+    updated_at: '2025-12-01T00:00:00Z'
+    version: 0
+  - id: 12000000-0000-4000-8000-000000000005
+    organization_id: 01000000-0000-4000-8000-000000000001
+    code: NR-PROBATION-FAIL
+    effect: probation_fail
+    position_kind: employee
+    notice_days: 0
+    notice_unit: calendar_days
+    withdrawal_days: null
+    legal_basis: Codul muncii art. 63(2)
+    source_ref: SPEC/03_POLICIES.yaml#legal_defaults.notice
+    verify: false
+    effective_from: '2026-01-01'
+    effective_to: null
+    is_active: true
+    created_at: '2025-12-01T00:00:00Z'
+    updated_at: '2025-12-01T00:00:00Z'
+    version: 0
+  compensation_rules:
+  - id: 13000000-0000-4000-8000-000000000001
+    organization_id: 01000000-0000-4000-8000-000000000001
+    code: CR-UNUSED-LEAVE
+    method: unused_leave
+    absence_type_id: 0a000000-0000-4000-8000-000000000001
+    rate_basis: none
+    multiplier: 0.0
+    includes_allowances: false
+    legal_basis: Codul muncii art. 119(1), 119(2)
+    source_ref: SPEC/03_POLICIES.yaml#legal_defaults.compensation
+    verify: false
+    effective_from: '2026-01-01'
+    effective_to: null
+    is_active: true
+    created_at: '2025-12-01T00:00:00Z'
+    updated_at: '2025-12-01T00:00:00Z'
+    version: 0
+  - id: 13000000-0000-4000-8000-000000000002
+    organization_id: 01000000-0000-4000-8000-000000000001
+    code: CR-PROBATION-NO-SEVERANCE
+    method: severance
+    absence_type_id: null
+    rate_basis: none
+    multiplier: 0.0
+    includes_allowances: false
+    legal_basis: Codul muncii art. 63(2)
+    source_ref: SPEC/03_POLICIES.yaml#legal_defaults.probation
+    verify: false
+    effective_from: '2026-01-01'
+    effective_to: null
+    is_active: true
+    created_at: '2025-12-01T00:00:00Z'
+    updated_at: '2025-12-01T00:00:00Z'
+    version: 0
+  requests:
+  - id: 14000000-0000-4000-8000-000000000001
+    organization_id: 01000000-0000-4000-8000-000000000001
+    request_no: REQ-2026-0001
+    request_type: absence
+    absence_type_id: 0a000000-0000-4000-8000-000000000001
+    subject_employee_id: 06000000-0000-4000-8000-000000000006
+    requested_by_user_id: 05000000-0000-4000-8000-000000000006
+    created_by_user_id: 05000000-0000-4000-8000-000000000006
+    org_unit_id: 02000000-0000-4000-8000-000000000003
+    starts_on: '2026-07-20'
+    ends_on: '2026-07-24'
+    unit: calendar_days
+    days_count: 5.0
+    status: materialized
+    policy_id: 0f000000-0000-4000-8000-000000000001
+    policy_version: 1
+    reason: Family trip
+    created_at: '2026-06-02T10:00:00+03:00'
+    updated_at: '2026-06-03T11:31:00+03:00'
+    version: 0
+    submitted_at: '2026-06-02T10:00:00+03:00'
+    decided_at: '2026-06-03T11:30:00+03:00'
+    materialized_at: '2026-06-03T11:31:00+03:00'
+    decision_note: Approved by the manager as a coverage exception for 2026-07-22; the client coordinators cover
+      the desk that day.
+  - id: 14000000-0000-4000-8000-000000000002
+    organization_id: 01000000-0000-4000-8000-000000000001
+    request_no: REQ-2026-0002
+    request_type: absence
+    absence_type_id: 0a000000-0000-4000-8000-000000000001
+    subject_employee_id: 06000000-0000-4000-8000-000000000005
+    requested_by_user_id: 05000000-0000-4000-8000-000000000005
+    created_by_user_id: 05000000-0000-4000-8000-000000000005
+    org_unit_id: 02000000-0000-4000-8000-000000000003
+    starts_on: '2026-07-20'
+    ends_on: '2026-07-28'
+    unit: calendar_days
+    days_count: 9.0
+    status: pending_manager
+    policy_id: 0f000000-0000-4000-8000-000000000001
+    policy_version: 1
+    reason: Summer vacation with family
+    created_at: '2026-06-12T09:30:00+03:00'
+    updated_at: '2026-06-12T09:30:00+03:00'
+    version: 0
+    current_approver_user_id: 05000000-0000-4000-8000-000000000004
+    submitted_at: '2026-06-12T09:30:00+03:00'
+  - id: 14000000-0000-4000-8000-000000000003
+    organization_id: 01000000-0000-4000-8000-000000000001
+    request_no: REQ-2026-0003
+    request_type: absence
+    absence_type_id: 0a000000-0000-4000-8000-000000000001
+    subject_employee_id: 06000000-0000-4000-8000-000000000009
+    requested_by_user_id: 05000000-0000-4000-8000-000000000009
+    created_by_user_id: 05000000-0000-4000-8000-000000000009
+    org_unit_id: 02000000-0000-4000-8000-000000000003
+    starts_on: '2026-07-06'
+    ends_on: '2026-07-08'
+    unit: calendar_days
+    days_count: 3.0
+    status: materialized
+    policy_id: 0f000000-0000-4000-8000-000000000001
+    policy_version: 1
+    reason: Wedding of a close friend
+    created_at: '2026-06-03T09:00:00+03:00'
+    updated_at: '2026-06-03T09:01:00+03:00'
+    version: 0
+    submitted_at: '2026-06-03T09:00:00+03:00'
+    decided_at: '2026-06-03T09:00:00+03:00'
+    materialized_at: '2026-06-03T09:01:00+03:00'
+  - id: 14000000-0000-4000-8000-000000000004
+    organization_id: 01000000-0000-4000-8000-000000000001
+    request_no: REQ-2026-0004
+    request_type: absence
+    absence_type_id: 0a000000-0000-4000-8000-000000000002
+    subject_employee_id: 06000000-0000-4000-8000-000000000008
+    requested_by_user_id: 05000000-0000-4000-8000-000000000008
+    created_by_user_id: 05000000-0000-4000-8000-000000000008
+    org_unit_id: 02000000-0000-4000-8000-000000000003
+    starts_on: '2026-06-12'
+    ends_on: '2026-06-16'
+    unit: calendar_days
+    days_count: 5.0
+    status: recorded
+    policy_id: 0f000000-0000-4000-8000-000000000001
+    policy_version: 1
+    reason: Sick leave; medical certificate received by HR.
+    created_at: '2026-06-12T08:10:00+03:00'
+    updated_at: '2026-06-12T08:12:00+03:00'
+    version: 0
+    submitted_at: '2026-06-12T08:10:00+03:00'
+    decided_at: '2026-06-12T08:12:00+03:00'
+    materialized_at: '2026-06-12T08:12:00+03:00'
+    decision_note: Recorded without approval; employer and CNAS split stored on the absence.
+  - id: 14000000-0000-4000-8000-000000000005
+    organization_id: 01000000-0000-4000-8000-000000000001
+    request_no: REQ-2026-0005
+    request_type: absence
+    absence_type_id: 0a000000-0000-4000-8000-000000000001
+    subject_employee_id: 06000000-0000-4000-8000-000000000003
+    requested_by_user_id: 05000000-0000-4000-8000-000000000003
+    created_by_user_id: 05000000-0000-4000-8000-000000000003
+    org_unit_id: 02000000-0000-4000-8000-000000000002
+    starts_on: '2026-08-03'
+    ends_on: '2026-08-14'
+    unit: calendar_days
+    days_count: 12.0
+    status: pending_director
+    policy_id: 0f000000-0000-4000-8000-000000000001
+    policy_version: 1
+    reason: Annual leave
+    created_at: '2026-06-10T14:20:00+03:00'
+    updated_at: '2026-06-10T14:20:00+03:00'
+    version: 0
+    current_approver_user_id: 05000000-0000-4000-8000-000000000001
+    submitted_at: '2026-06-10T14:20:00+03:00'
+    decision_note: 'Routed to the director: the HR manager is inactive and her leave rights are delegated.'
+  - id: 14000000-0000-4000-8000-000000000006
+    organization_id: 01000000-0000-4000-8000-000000000001
+    request_no: REQ-2026-0006
+    request_type: absence
+    absence_type_id: 0a000000-0000-4000-8000-000000000004
+    subject_employee_id: 06000000-0000-4000-8000-000000000002
+    requested_by_user_id: 05000000-0000-4000-8000-000000000002
+    created_by_user_id: 05000000-0000-4000-8000-000000000002
+    org_unit_id: 02000000-0000-4000-8000-000000000002
+    starts_on: '2026-04-02'
+    ends_on: '2026-08-05'
+    unit: calendar_days
+    days_count: 126.0
+    status: materialized
+    policy_id: 0f000000-0000-4000-8000-000000000001
+    policy_version: 1
+    reason: Maternity leave per medical certificate (126 calendar days).
+    created_at: '2026-03-10T09:00:00+03:00'
+    updated_at: '2026-03-11T10:05:00+03:00'
+    version: 0
+    submitted_at: '2026-03-10T09:00:00+03:00'
+    decided_at: '2026-03-11T10:00:00+03:00'
+    materialized_at: '2026-03-11T10:05:00+03:00'
+    decision_note: Approved by director order ORD-2026-041.
+  - id: 14000000-0000-4000-8000-000000000007
+    organization_id: 01000000-0000-4000-8000-000000000001
+    request_no: REQ-2026-0007
+    request_type: absence
+    absence_type_id: 0a000000-0000-4000-8000-000000000005
+    subject_employee_id: 06000000-0000-4000-8000-000000000010
+    requested_by_user_id: 05000000-0000-4000-8000-000000000010
+    created_by_user_id: 05000000-0000-4000-8000-000000000010
+    org_unit_id: 02000000-0000-4000-8000-000000000003
+    starts_on: '2026-09-01'
+    ends_on: '2026-12-31'
+    unit: calendar_days
+    days_count: 122.0
+    status: needs_doc
+    policy_id: 0f000000-0000-4000-8000-000000000001
+    policy_version: 1
+    reason: Parental leave until the child reaches three; birth certificate pending.
+    created_at: '2026-06-14T11:00:00+03:00'
+    updated_at: '2026-06-14T11:00:00+03:00'
+    version: 0
+    submitted_at: '2026-06-14T11:00:00+03:00'
+  - id: 14000000-0000-4000-8000-000000000008
+    organization_id: 01000000-0000-4000-8000-000000000001
+    request_no: REQ-2026-0008
+    request_type: absence
+    absence_type_id: 0a000000-0000-4000-8000-000000000001
+    subject_employee_id: 06000000-0000-4000-8000-000000000009
+    requested_by_user_id: 05000000-0000-4000-8000-000000000009
+    created_by_user_id: 05000000-0000-4000-8000-000000000009
+    org_unit_id: 02000000-0000-4000-8000-000000000003
+    starts_on: '2026-08-17'
+    ends_on: '2026-08-19'
+    unit: calendar_days
+    days_count: 3.0
+    status: cancelled
+    policy_id: 0f000000-0000-4000-8000-000000000001
+    policy_version: 1
+    reason: Annual leave
+    created_at: '2026-06-01T10:00:00+03:00'
+    updated_at: '2026-06-09T16:00:00+03:00'
+    version: 0
+    submitted_at: '2026-06-01T10:00:00+03:00'
+    decided_at: '2026-06-01T10:00:00+03:00'
+    cancelled_at: '2026-06-09T16:00:00+03:00'
+    decision_note: Cancelled automatically by offboarding OFF-2026-001 on 2026-06-09; no absence was created.
+  - id: 14000000-0000-4000-8000-000000000009
+    organization_id: 01000000-0000-4000-8000-000000000001
+    request_no: REQ-2026-0009
+    request_type: absence
+    absence_type_id: 0a000000-0000-4000-8000-000000000001
+    subject_employee_id: 06000000-0000-4000-8000-000000000010
+    requested_by_user_id: 05000000-0000-4000-8000-000000000010
+    created_by_user_id: 05000000-0000-4000-8000-000000000010
+    org_unit_id: 02000000-0000-4000-8000-000000000003
+    starts_on: '2026-06-01'
+    ends_on: '2026-06-03'
+    unit: calendar_days
+    days_count: 2.0
+    status: vetoed
+    policy_id: 0f000000-0000-4000-8000-000000000001
+    policy_version: 1
+    reason: Long weekend
+    created_at: '2026-05-28T14:00:00+03:00'
+    updated_at: '2026-05-28T17:20:00+03:00'
+    version: 0
+    submitted_at: '2026-05-28T14:00:00+03:00'
+    decided_at: '2026-05-28T14:00:00+03:00'
+    vetoed_at: '2026-05-28T17:20:00+03:00'
+    veto_until: '2026-05-29T14:00:00+03:00'
+    decision_note: 'Vetoed by the director inside the 24 hour window: coverage risk around the 1 June public holiday.'
+  - id: 14000000-0000-4000-8000-000000000010
+    organization_id: 01000000-0000-4000-8000-000000000001
+    request_no: REQ-2026-0010
+    request_type: absence
+    absence_type_id: 0a000000-0000-4000-8000-000000000001
+    subject_employee_id: 06000000-0000-4000-8000-000000000008
+    requested_by_user_id: 05000000-0000-4000-8000-000000000008
+    created_by_user_id: 05000000-0000-4000-8000-000000000008
+    org_unit_id: 02000000-0000-4000-8000-000000000003
+    starts_on: '2026-07-21'
+    ends_on: '2026-07-22'
+    unit: calendar_days
+    days_count: 2.0
+    status: materialized
+    policy_id: 0f000000-0000-4000-8000-000000000001
+    policy_version: 1
+    reason: Personal errand
+    created_at: '2026-05-15T09:00:00+03:00'
+    updated_at: '2026-05-15T09:01:00+03:00'
+    version: 0
+    submitted_at: '2026-05-15T09:00:00+03:00'
+    decided_at: '2026-05-15T09:00:00+03:00'
+    materialized_at: '2026-05-15T09:01:00+03:00'
+  - id: 14000000-0000-4000-8000-000000000011
+    organization_id: 01000000-0000-4000-8000-000000000001
+    request_no: REQ-2026-0011
+    request_type: absence
+    absence_type_id: 0a000000-0000-4000-8000-000000000001
+    subject_employee_id: 06000000-0000-4000-8000-000000000010
+    requested_by_user_id: 05000000-0000-4000-8000-000000000010
+    created_by_user_id: 05000000-0000-4000-8000-000000000010
+    org_unit_id: 02000000-0000-4000-8000-000000000003
+    starts_on: '2026-10-05'
+    ends_on: '2026-10-07'
+    unit: calendar_days
+    days_count: 3.0
+    status: draft
+    policy_id: 0f000000-0000-4000-8000-000000000001
+    policy_version: 1
+    reason: Planning autumn leave
+    created_at: '2026-06-14T15:00:00+03:00'
+    updated_at: '2026-06-14T15:00:00+03:00'
+    version: 0
+  approvals:
+  - id: 15000000-0000-4000-8000-000000000001
+    request_id: 14000000-0000-4000-8000-000000000001
+    step_no: 1
+    approver_user_id: 05000000-0000-4000-8000-000000000004
+    is_fallback: false
+    status: approved
+    created_at: '2026-06-01T00:00:00Z'
+    updated_at: '2026-06-01T00:00:00Z'
+    version: 0
+    decided_at: '2026-06-03T11:30:00+03:00'
+    comment: Approved as a coverage exception; client coordinators cover 2026-07-22.
+  - id: 15000000-0000-4000-8000-000000000002
+    request_id: 14000000-0000-4000-8000-000000000002
+    step_no: 1
+    approver_user_id: 05000000-0000-4000-8000-000000000004
+    is_fallback: false
+    status: pending
+    created_at: '2026-06-01T00:00:00Z'
+    updated_at: '2026-06-01T00:00:00Z'
+    version: 0
+  - id: 15000000-0000-4000-8000-000000000003
+    request_id: 14000000-0000-4000-8000-000000000005
+    step_no: 1
+    approver_user_id: 05000000-0000-4000-8000-000000000001
+    is_fallback: false
+    status: pending
+    created_at: '2026-06-01T00:00:00Z'
+    updated_at: '2026-06-01T00:00:00Z'
+    version: 0
+    delegated_from_user_id: 05000000-0000-4000-8000-000000000002
+    comment: Acting under the HR to director delegation DEL-2026-001.
+  - id: 15000000-0000-4000-8000-000000000004
+    request_id: 14000000-0000-4000-8000-000000000006
+    step_no: 1
+    approver_user_id: 05000000-0000-4000-8000-000000000001
+    is_fallback: false
+    status: approved
+    created_at: '2026-06-01T00:00:00Z'
+    updated_at: '2026-06-01T00:00:00Z'
+    version: 0
+    decided_at: '2026-03-11T10:00:00+03:00'
+    comment: Approved by employer order ORD-2026-041.
+  document_templates:
+  - id: 20000000-0000-4000-8000-000000000001
+    organization_id: 01000000-0000-4000-8000-000000000001
+    family: offer
+    locale: ru
+    template_version: 1
+    storage_key: templates/documents/offer/ru/v1.docx
+    file_name: offer_ru_v1.docx
+    sha256: 8d8e60005419051cfc5235ccbb7c614c2595a3d7f68b12325b55c3412d5105fe
+    fields:
+      required:
+      - candidate_name
+      - position_title
+      - org_unit_name
+      - salary_amount
+      - currency
+      - start_date
+      - expiry_date
+    is_active: true
+    published_at: '2026-01-10T10:00:00+02:00'
+    retired_at: null
+    created_at: '2025-12-01T00:00:00Z'
+    updated_at: '2025-12-01T00:00:00Z'
+    version: 0
+  - id: 20000000-0000-4000-8000-000000000002
+    organization_id: 01000000-0000-4000-8000-000000000001
+    family: offer
+    locale: ro
+    template_version: 1
+    storage_key: templates/documents/offer/ro/v1.docx
+    file_name: offer_ro_v1.docx
+    sha256: ede355356b416b9e97232a870c5ae8a9a07836920e16348591fa0a3a9bbaf489
+    fields:
+      required:
+      - candidate_name
+      - position_title
+      - org_unit_name
+      - salary_amount
+      - currency
+      - start_date
+      - expiry_date
+    is_active: true
+    published_at: '2026-01-10T10:00:00+02:00'
+    retired_at: null
+    created_at: '2025-12-01T00:00:00Z'
+    updated_at: '2025-12-01T00:00:00Z'
+    version: 0
+  - id: 20000000-0000-4000-8000-000000000003
+    organization_id: 01000000-0000-4000-8000-000000000001
+    family: offer
+    locale: en
+    template_version: 1
+    storage_key: templates/documents/offer/en/v1.docx
+    file_name: offer_en_v1.docx
+    sha256: acd51432e5ea11e2acf1ea68fb4386aebda7805746fcd06b0ca44a6ab4b83129
+    fields:
+      required:
+      - candidate_name
+      - position_title
+      - org_unit_name
+      - salary_amount
+      - currency
+      - start_date
+      - expiry_date
+    is_active: true
+    published_at: '2026-01-10T10:00:00+02:00'
+    retired_at: null
+    created_at: '2025-12-01T00:00:00Z'
+    updated_at: '2025-12-01T00:00:00Z'
+    version: 0
+  - id: 20000000-0000-4000-8000-000000000004
+    organization_id: 01000000-0000-4000-8000-000000000001
+    family: cim
+    locale: ru
+    template_version: 1
+    storage_key: templates/documents/cim/ru/v1.docx
+    file_name: cim_ru_v1.docx
+    sha256: 36580dae55477025d4fbb05f0fc6bd66cb45c6067ce4446f712c1d08e60714b3
+    fields:
+      required:
+      - employee_name
+      - position_title
+      - gross_salary
+      - currency
+      - start_date
+      - probation_end_date
+      - schedule_name
+    is_active: true
+    published_at: '2026-01-10T10:00:00+02:00'
+    retired_at: null
+    created_at: '2025-12-01T00:00:00Z'
+    updated_at: '2025-12-01T00:00:00Z'
+    version: 0
+  - id: 20000000-0000-4000-8000-000000000005
+    organization_id: 01000000-0000-4000-8000-000000000001
+    family: cim
+    locale: ro
+    template_version: 1
+    storage_key: templates/documents/cim/ro/v1.docx
+    file_name: cim_ro_v1.docx
+    sha256: f656082da6b9e8b82869530280d4dfeffa61e120c0540c239f4523d31a639990
+    fields:
+      required:
+      - employee_name
+      - position_title
+      - gross_salary
+      - currency
+      - start_date
+      - probation_end_date
+      - schedule_name
+    is_active: true
+    published_at: '2026-01-10T10:00:00+02:00'
+    retired_at: null
+    created_at: '2025-12-01T00:00:00Z'
+    updated_at: '2025-12-01T00:00:00Z'
+    version: 0
+  - id: 20000000-0000-4000-8000-000000000006
+    organization_id: 01000000-0000-4000-8000-000000000001
+    family: cim
+    locale: en
+    template_version: 1
+    storage_key: templates/documents/cim/en/v1.docx
+    file_name: cim_en_v1.docx
+    sha256: 8c7d2bafc70c1ce344544ec3d4a13f78be1c870b2a0fd739438ddedb6bed1089
+    fields:
+      required:
+      - employee_name
+      - position_title
+      - gross_salary
+      - currency
+      - start_date
+      - probation_end_date
+      - schedule_name
+    is_active: true
+    published_at: '2026-01-10T10:00:00+02:00'
+    retired_at: null
+    created_at: '2025-12-01T00:00:00Z'
+    updated_at: '2025-12-01T00:00:00Z'
+    version: 0
+  - id: 20000000-0000-4000-8000-000000000007
+    organization_id: 01000000-0000-4000-8000-000000000001
+    family: ordin
+    locale: ru
+    template_version: 1
+    storage_key: templates/documents/ordin/ru/v1.docx
+    file_name: ordin_ru_v1.docx
+    sha256: 0c4de05c9b1d5b1788f30d6d6cfd8bb6a2538fdb459b06e10682d7388cb33850
+    fields:
+      required:
+      - employee_name
+      - order_type
+      - effective_from
+      - effective_to
+      - legal_basis
+      - issued_on
+    is_active: true
+    published_at: '2026-01-10T10:00:00+02:00'
+    retired_at: null
+    created_at: '2025-12-01T00:00:00Z'
+    updated_at: '2025-12-01T00:00:00Z'
+    version: 0
+  - id: 20000000-0000-4000-8000-000000000008
+    organization_id: 01000000-0000-4000-8000-000000000001
+    family: ordin
+    locale: ro
+    template_version: 1
+    storage_key: templates/documents/ordin/ro/v1.docx
+    file_name: ordin_ro_v1.docx
+    sha256: 3b0e1ab5c510a6b1fdee9913f306a2f9d4b44ae4293b6d1b11433b087ed22e44
+    fields:
+      required:
+      - employee_name
+      - order_type
+      - effective_from
+      - effective_to
+      - legal_basis
+      - issued_on
+    is_active: true
+    published_at: '2026-01-10T10:00:00+02:00'
+    retired_at: null
+    created_at: '2025-12-01T00:00:00Z'
+    updated_at: '2025-12-01T00:00:00Z'
+    version: 0
+  - id: 20000000-0000-4000-8000-000000000009
+    organization_id: 01000000-0000-4000-8000-000000000001
+    family: ordin
+    locale: en
+    template_version: 1
+    storage_key: templates/documents/ordin/en/v1.docx
+    file_name: ordin_en_v1.docx
+    sha256: 4d2fc307e4f2c83d7a2aaadd5033faec8250e40c1a2f425324d87e69598a7dd3
+    fields:
+      required:
+      - employee_name
+      - order_type
+      - effective_from
+      - effective_to
+      - legal_basis
+      - issued_on
+    is_active: true
+    published_at: '2026-01-10T10:00:00+02:00'
+    retired_at: null
+    created_at: '2025-12-01T00:00:00Z'
+    updated_at: '2025-12-01T00:00:00Z'
+    version: 0
+  - id: 20000000-0000-4000-8000-000000000010
+    organization_id: 01000000-0000-4000-8000-000000000001
+    family: adeverinta
+    locale: ru
+    template_version: 1
+    storage_key: templates/documents/adeverinta/ru/v1.docx
+    file_name: adeverinta_ru_v1.docx
+    sha256: cb37e4eb03c081c524dc8559752b53609909c4fe2e4d74594c7b19520cd9fe15
+    fields:
+      required:
+      - employee_name
+      - position_title
+      - hire_date
+      - purpose
+    is_active: true
+    published_at: '2026-01-10T10:00:00+02:00'
+    retired_at: null
+    created_at: '2025-12-01T00:00:00Z'
+    updated_at: '2025-12-01T00:00:00Z'
+    version: 0
+  - id: 20000000-0000-4000-8000-000000000011
+    organization_id: 01000000-0000-4000-8000-000000000001
+    family: adeverinta
+    locale: ro
+    template_version: 1
+    storage_key: templates/documents/adeverinta/ro/v1.docx
+    file_name: adeverinta_ro_v1.docx
+    sha256: b26b2eff64ad5768c29909f432052ef01e9d547f1cc802eff5a9003f2e995155
+    fields:
+      required:
+      - employee_name
+      - position_title
+      - hire_date
+      - purpose
+    is_active: true
+    published_at: '2026-01-10T10:00:00+02:00'
+    retired_at: null
+    created_at: '2025-12-01T00:00:00Z'
+    updated_at: '2025-12-01T00:00:00Z'
+    version: 0
+  - id: 20000000-0000-4000-8000-000000000012
+    organization_id: 01000000-0000-4000-8000-000000000001
+    family: adeverinta
+    locale: en
+    template_version: 1
+    storage_key: templates/documents/adeverinta/en/v1.docx
+    file_name: adeverinta_en_v1.docx
+    sha256: d36f99819479061b0eaa6428aca1ecc6f9fc84514c718947138b0bb8c5030c5a
+    fields:
+      required:
+      - employee_name
+      - position_title
+      - hire_date
+      - purpose
+    is_active: true
+    published_at: '2026-01-10T10:00:00+02:00'
+    retired_at: null
+    created_at: '2025-12-01T00:00:00Z'
+    updated_at: '2025-12-01T00:00:00Z'
+    version: 0
+  documents:
+  - id: 1f000000-0000-4000-8000-000000000001
+    organization_id: 01000000-0000-4000-8000-000000000001
+    family: ordin
+    locale: ro
+    template_id: 20000000-0000-4000-8000-000000000008
+    template_version: 1
+    template_sha256: 3b0e1ab5c510a6b1fdee9913f306a2f9d4b44ae4293b6d1b11433b087ed22e44
+    status: generated
+    doc_number: ORD-2026-041
+    issued_on: '2026-03-31'
+    employee_id: 06000000-0000-4000-8000-000000000002
+    request_id: 14000000-0000-4000-8000-000000000006
+    file_name: ORD-2026-041-ro.docx
+    storage_key: var/documents/2026/ORD-2026-041-ro.docx
+    mime_type: application/vnd.openxmlformats-officedocument.wordprocessingml.document
+    size_bytes: 48213
+    sha256: 0273610eccb320884bbb950fe8b141a8065b5d4267103d46657e30efdd8b22b8
+    generated_at: '2026-03-31T12:00:00+03:00'
+    created_at: '2026-03-31T12:00:00+03:00'
+    updated_at: '2026-03-31T12:00:00+03:00'
+    version: 0
+    order_type: maternity
+  - id: 1f000000-0000-4000-8000-000000000002
+    organization_id: 01000000-0000-4000-8000-000000000001
+    family: cim
+    locale: ro
+    template_id: 20000000-0000-4000-8000-000000000005
+    template_version: 1
+    template_sha256: f656082da6b9e8b82869530280d4dfeffa61e120c0540c239f4523d31a639990
+    status: generated
+    doc_number: CIM-2025-013
+    issued_on: '2025-01-10'
+    employee_id: 06000000-0000-4000-8000-000000000013
+    file_name: CIM-2025-013-ro.docx
+    storage_key: var/documents/2025/CIM-2025-013-ro.docx
+    mime_type: application/vnd.openxmlformats-officedocument.wordprocessingml.document
+    size_bytes: 61240
+    sha256: 39df4d010b7ee7f6056030edd9fc0ad4251e5246994e806c67c0a293a5765920
+    generated_at: '2025-01-10T10:00:00+02:00'
+    created_at: '2025-01-10T10:00:00+02:00'
+    updated_at: '2025-01-10T10:00:00+02:00'
+    version: 0
+  absences:
+  - id: 16000000-0000-4000-8000-000000000001
+    organization_id: 01000000-0000-4000-8000-000000000001
+    employee_id: 06000000-0000-4000-8000-000000000006
+    absence_type_id: 0a000000-0000-4000-8000-000000000001
+    request_id: 14000000-0000-4000-8000-000000000001
+    status: planned
+    starts_on: '2026-07-20'
+    ends_on: '2026-07-24'
+    unit: calendar_days
+    days_count: 5.0
+    working_days_count: 5.0
+    hours_count: 0.0
+    coverage_snapshot:
+      required_staff: 2
+      present_staff: 1
+      conflict_dates:
+      - '2026-07-22'
+      severity: hard
+      exception: manager_approved
+    coverage_alert: false
+    created_at: '2026-07-20T00:00:00+03:00'
+    updated_at: '2026-07-20T00:00:00+03:00'
+    version: 0
+  - id: 16000000-0000-4000-8000-000000000002
+    organization_id: 01000000-0000-4000-8000-000000000001
+    employee_id: 06000000-0000-4000-8000-000000000009
+    absence_type_id: 0a000000-0000-4000-8000-000000000001
+    request_id: 14000000-0000-4000-8000-000000000003
+    status: planned
+    starts_on: '2026-07-06'
+    ends_on: '2026-07-08'
+    unit: calendar_days
+    days_count: 3.0
+    working_days_count: 3.0
+    hours_count: 0.0
+    coverage_snapshot:
+      required_staff: 2
+      present_staff: 2
+      conflict_dates: []
+      severity: hard
+    coverage_alert: false
+    created_at: '2026-07-06T00:00:00+03:00'
+    updated_at: '2026-07-06T00:00:00+03:00'
+    version: 0
+  - id: 16000000-0000-4000-8000-000000000003
+    organization_id: 01000000-0000-4000-8000-000000000001
+    employee_id: 06000000-0000-4000-8000-000000000008
+    absence_type_id: 0a000000-0000-4000-8000-000000000002
+    request_id: 14000000-0000-4000-8000-000000000004
+    status: active
+    starts_on: '2026-06-12'
+    ends_on: '2026-06-16'
+    unit: calendar_days
+    days_count: 5.0
+    working_days_count: 3.0
+    hours_count: 0.0
+    coverage_snapshot:
+      required_staff: 2
+      min_present_staff: 2
+      conflict_dates: []
+      severity: hard
+    coverage_alert: false
+    created_at: '2026-06-12T00:00:00+03:00'
+    updated_at: '2026-06-12T00:00:00+03:00'
+    version: 0
+    pay_split:
+      episode_days: 5
+      employer_days: 5
+      cnas_days: 0
+      employer_days_used_before: 0
+      employer_cap_days_per_year: 15
+      payer_after_cap: CNAS
+      rule: sick_pay_split
+    recorded_by_user_id: 05000000-0000-4000-8000-000000000008
+    recorded_at: '2026-06-12T08:12:00+03:00'
+  - id: 16000000-0000-4000-8000-000000000004
+    organization_id: 01000000-0000-4000-8000-000000000001
+    employee_id: 06000000-0000-4000-8000-000000000002
+    absence_type_id: 0a000000-0000-4000-8000-000000000004
+    request_id: 14000000-0000-4000-8000-000000000006
+    status: active
+    starts_on: '2026-04-02'
+    ends_on: '2026-08-05'
+    unit: calendar_days
+    days_count: 126.0
+    working_days_count: 86.0
+    hours_count: 0.0
+    coverage_snapshot:
+      required_staff: 1
+      min_present_staff: 1
+      conflict_dates: []
+      severity: soft
+    coverage_alert: false
+    created_at: '2026-04-02T00:00:00+03:00'
+    updated_at: '2026-04-02T00:00:00+03:00'
+    version: 0
+    document_id: 1f000000-0000-4000-8000-000000000001
+    recorded_by_user_id: 05000000-0000-4000-8000-000000000002
+    recorded_at: '2026-03-11T10:05:00+03:00'
+  - id: 16000000-0000-4000-8000-000000000005
+    organization_id: 01000000-0000-4000-8000-000000000001
+    employee_id: 06000000-0000-4000-8000-000000000008
+    absence_type_id: 0a000000-0000-4000-8000-000000000001
+    request_id: 14000000-0000-4000-8000-000000000010
+    status: planned
+    starts_on: '2026-07-21'
+    ends_on: '2026-07-22'
+    unit: calendar_days
+    days_count: 2.0
+    working_days_count: 2.0
+    hours_count: 0.0
+    coverage_snapshot:
+      required_staff: 2
+      present_staff: 2
+      conflict_dates: []
+      severity: hard
+    coverage_alert: false
+    created_at: '2026-07-21T00:00:00+03:00'
+    updated_at: '2026-07-21T00:00:00+03:00'
+    version: 0
+  decision_traces:
+  - id: 17000000-0000-4000-8000-000000000001
+    organization_id: 01000000-0000-4000-8000-000000000001
+    request_id: 14000000-0000-4000-8000-000000000001
+    policy_id: 0f000000-0000-4000-8000-000000000001
+    policy_version: 1
+    policy_effective_from: '2026-01-01'
+    evaluator_version: policy-engine/1.0.0
+    evaluated_at: '2026-06-02T10:00:00+03:00'
+    actor_user_id: 05000000-0000-4000-8000-000000000006
+    correlation_id: 99000000-0000-4000-8000-000000000001
+    facts_snapshot:
+      policy.id: leave_approval
+      policy.version: 1
+      evaluator_version: policy-engine/1.0.0
+      request.absence_type: annual
+      request.charged_amount: 5
+      request.charged_unit: calendar_days
+      request.calendar_days: 5
+      request.is_retroactive: false
+      balance.covers_request: true
+      balance.remaining_amount: 28
+      coverage.ok: false
+      coverage.required_staff: 2
+      coverage.present_staff: 1
+      blackout.active: false
+      notice.satisfied: true
+      schedule.compatible: true
+      annual.first_year_eligible: true
+      annual.split_plan_valid: true
+      document.required: false
+      document.present: true
+      document.pending: false
+      coverage.shortfall: 1
+      coverage.conflict_dates:
+      - '2026-07-22'
+    facts_hash: 54206a35c19c44ce1397d36d59b90e0b285ad8a585b1c82f03c46097206cd086
+    rules_evaluated:
+    - rule_id: sick_documents
+      priority: 90
+      matched: false
+    - rule_id: sick_record
+      priority: 100
+      matched: false
+    - rule_id: annual_first_year
+      priority: 200
+      matched: false
+    - rule_id: annual_split_part
+      priority: 210
+      matched: false
+    - rule_id: unpaid_over_limit
+      priority: 300
+      matched: false
+    - rule_id: maternity_documents
+      priority: 400
+      matched: false
+    - rule_id: parental_documents
+      priority: 410
+      matched: false
+    - rule_id: maternity_entitlement
+      priority: 420
+      matched: false
+    - rule_id: maternity_route
+      priority: 430
+      matched: false
+    - rule_id: parental_age_limit
+      priority: 440
+      matched: false
+    - rule_id: parental_route
+      priority: 450
+      matched: false
+    - rule_id: unpaid_parental_guarantee
+      priority: 500
+      matched: false
+    - rule_id: unpaid_director
+      priority: 510
+      matched: false
+    - rule_id: unpaid_manager
+      priority: 520
+      matched: false
+    - rule_id: balance
+      priority: 680
+      matched: false
+    - rule_id: conflict_blackout
+      priority: 700
+      matched: false
+    - rule_id: conflict_coverage
+      priority: 710
+      matched: true
+    matched_rule_id: conflict_coverage
+    outcome: require_manager
+    request_status_after: pending_manager
+    reason_code: COVERAGE_CONFLICT
+    duration_ms: 11
+    created_at: '2026-06-02T10:00:00+03:00'
+    required_role: manager
+    approver_selector: manager_of_requester
+    alternatives:
+      policy: same_weekday_start,strict_blackout,slack_then_distance
+      complete: true
+      items:
+      - rank: 1
+        start: '2026-07-27'
+        end: '2026-07-31'
+        charged_amount: 5
+        charged_unit: calendar_days
+        coverage_slack: 0
+        distance_days: 7
+        min_present_staff: 2
+      - rank: 2
+        start: '2026-08-03'
+        end: '2026-08-07'
+        charged_amount: 5
+        charged_unit: calendar_days
+        coverage_slack: 0
+        distance_days: 14
+        min_present_staff: 2
+      - rank: 3
+        start: '2026-08-10'
+        end: '2026-08-14'
+        charged_amount: 5
+        charged_unit: calendar_days
+        coverage_slack: 0
+        distance_days: 21
+        min_present_staff: 2
+  - id: 17000000-0000-4000-8000-000000000002
+    organization_id: 01000000-0000-4000-8000-000000000001
+    request_id: 14000000-0000-4000-8000-000000000002
+    policy_id: 0f000000-0000-4000-8000-000000000001
+    policy_version: 1
+    policy_effective_from: '2026-01-01'
+    evaluator_version: policy-engine/1.0.0
+    evaluated_at: '2026-06-12T09:30:00+03:00'
+    actor_user_id: 05000000-0000-4000-8000-000000000005
+    correlation_id: 99000000-0000-4000-8000-000000000002
+    facts_snapshot:
+      policy.id: leave_approval
+      policy.version: 1
+      evaluator_version: policy-engine/1.0.0
+      request.absence_type: annual
+      request.charged_amount: 9
+      request.charged_unit: calendar_days
+      request.calendar_days: 9
+      request.is_retroactive: false
+      balance.covers_request: true
+      balance.remaining_amount: 20
+      coverage.ok: false
+      coverage.required_staff: 2
+      coverage.present_staff: 0
+      blackout.active: false
+      notice.satisfied: true
+      schedule.compatible: true
+      annual.first_year_eligible: true
+      annual.split_plan_valid: true
+      document.required: false
+      document.present: true
+      document.pending: false
+      coverage.shortfall: 2
+      coverage.conflict_dates:
+      - '2026-07-21'
+      - '2026-07-22'
+      - '2026-07-23'
+    facts_hash: cbf042403d7a88bddf54de85e8ed4f97c1384063fa018d6aabfdb1fd09d67b2c
+    rules_evaluated:
+    - rule_id: sick_documents
+      priority: 90
+      matched: false
+    - rule_id: sick_record
+      priority: 100
+      matched: false
+    - rule_id: annual_first_year
+      priority: 200
+      matched: false
+    - rule_id: annual_split_part
+      priority: 210
+      matched: false
+    - rule_id: unpaid_over_limit
+      priority: 300
+      matched: false
+    - rule_id: maternity_documents
+      priority: 400
+      matched: false
+    - rule_id: parental_documents
+      priority: 410
+      matched: false
+    - rule_id: maternity_entitlement
+      priority: 420
+      matched: false
+    - rule_id: maternity_route
+      priority: 430
+      matched: false
+    - rule_id: parental_age_limit
+      priority: 440
+      matched: false
+    - rule_id: parental_route
+      priority: 450
+      matched: false
+    - rule_id: unpaid_parental_guarantee
+      priority: 500
+      matched: false
+    - rule_id: unpaid_director
+      priority: 510
+      matched: false
+    - rule_id: unpaid_manager
+      priority: 520
+      matched: false
+    - rule_id: balance
+      priority: 680
+      matched: false
+    - rule_id: conflict_blackout
+      priority: 700
+      matched: false
+    - rule_id: conflict_coverage
+      priority: 710
+      matched: true
+    matched_rule_id: conflict_coverage
+    outcome: require_manager
+    request_status_after: pending_manager
+    reason_code: COVERAGE_CONFLICT
+    duration_ms: 14
+    created_at: '2026-06-12T09:30:00+03:00'
+    required_role: manager
+    approver_selector: manager_of_requester
+    alternatives:
+      policy: same_weekday_start,strict_blackout,slack_then_distance
+      complete: true
+      items:
+      - rank: 1
+        start: '2026-08-03'
+        end: '2026-08-11'
+        charged_amount: 9
+        charged_unit: calendar_days
+        coverage_slack: 0
+        distance_days: 14
+        min_present_staff: 2
+      - rank: 2
+        start: '2026-08-10'
+        end: '2026-08-18'
+        charged_amount: 9
+        charged_unit: calendar_days
+        coverage_slack: 0
+        distance_days: 21
+        min_present_staff: 2
+      - rank: 3
+        start: '2026-08-17'
+        end: '2026-08-25'
+        charged_amount: 9
+        charged_unit: calendar_days
+        coverage_slack: 0
+        distance_days: 28
+        min_present_staff: 2
+  - id: 17000000-0000-4000-8000-000000000003
+    organization_id: 01000000-0000-4000-8000-000000000001
+    request_id: 14000000-0000-4000-8000-000000000003
+    policy_id: 0f000000-0000-4000-8000-000000000001
+    policy_version: 1
+    policy_effective_from: '2026-01-01'
+    evaluator_version: policy-engine/1.0.0
+    evaluated_at: '2026-06-03T09:00:00+03:00'
+    actor_user_id: 05000000-0000-4000-8000-000000000009
+    correlation_id: 99000000-0000-4000-8000-000000000003
+    facts_snapshot:
+      policy.id: leave_approval
+      policy.version: 1
+      evaluator_version: policy-engine/1.0.0
+      request.absence_type: annual
+      request.charged_amount: 3
+      request.charged_unit: calendar_days
+      request.calendar_days: 3
+      request.is_retroactive: false
+      balance.covers_request: true
+      balance.remaining_amount: 28
+      coverage.ok: true
+      coverage.required_staff: 2
+      coverage.present_staff: 2
+      blackout.active: false
+      notice.satisfied: true
+      schedule.compatible: true
+      annual.first_year_eligible: true
+      annual.split_plan_valid: true
+      document.required: false
+      document.present: true
+      document.pending: false
+    facts_hash: 4a0ecc4b04d8287edf4e16fd8807823218a07a2ec4df350787ed361bce74eccd
+    rules_evaluated:
+    - rule_id: sick_documents
+      priority: 90
+      matched: false
+    - rule_id: sick_record
+      priority: 100
+      matched: false
+    - rule_id: annual_first_year
+      priority: 200
+      matched: false
+    - rule_id: annual_split_part
+      priority: 210
+      matched: false
+    - rule_id: unpaid_over_limit
+      priority: 300
+      matched: false
+    - rule_id: maternity_documents
+      priority: 400
+      matched: false
+    - rule_id: parental_documents
+      priority: 410
+      matched: false
+    - rule_id: maternity_entitlement
+      priority: 420
+      matched: false
+    - rule_id: maternity_route
+      priority: 430
+      matched: false
+    - rule_id: parental_age_limit
+      priority: 440
+      matched: false
+    - rule_id: parental_route
+      priority: 450
+      matched: false
+    - rule_id: unpaid_parental_guarantee
+      priority: 500
+      matched: false
+    - rule_id: unpaid_director
+      priority: 510
+      matched: false
+    - rule_id: unpaid_manager
+      priority: 520
+      matched: false
+    - rule_id: balance
+      priority: 680
+      matched: false
+    - rule_id: conflict_blackout
+      priority: 700
+      matched: false
+    - rule_id: conflict_coverage
+      priority: 710
+      matched: false
+    - rule_id: conflict_notice
+      priority: 720
+      matched: false
+    - rule_id: conflict_schedule
+      priority: 730
+      matched: false
+    - rule_id: retroactive
+      priority: 740
+      matched: false
+    - rule_id: annual_auto
+      priority: 900
+      matched: true
+    matched_rule_id: annual_auto
+    outcome: auto_approve
+    request_status_after: auto_approved
+    reason_code: AUTO_APPROVED_ANNUAL
+    duration_ms: 4
+    created_at: '2026-06-03T09:00:00+03:00'
+  - id: 17000000-0000-4000-8000-000000000004
+    organization_id: 01000000-0000-4000-8000-000000000001
+    request_id: 14000000-0000-4000-8000-000000000004
+    policy_id: 0f000000-0000-4000-8000-000000000001
+    policy_version: 1
+    policy_effective_from: '2026-01-01'
+    evaluator_version: policy-engine/1.0.0
+    evaluated_at: '2026-06-12T08:10:00+03:00'
+    actor_user_id: 05000000-0000-4000-8000-000000000008
+    correlation_id: 99000000-0000-4000-8000-000000000004
+    facts_snapshot:
+      policy.id: leave_approval
+      policy.version: 1
+      evaluator_version: policy-engine/1.0.0
+      request.absence_type: sick
+      request.charged_amount: 5
+      request.charged_unit: calendar_days
+      request.calendar_days: 5
+      request.is_retroactive: false
+      balance.covers_request: true
+      balance.remaining_amount: 20
+      coverage.ok: true
+      coverage.required_staff: 2
+      coverage.present_staff: 2
+      blackout.active: false
+      notice.satisfied: true
+      schedule.compatible: true
+      annual.first_year_eligible: true
+      annual.split_plan_valid: true
+      document.required: true
+      document.present: true
+      document.pending: false
+      sick.episode_days: 5
+      sick.employer_days_used: 0
+      sick.cap_days: 15
+      sick.episode_employer_days: 5
+      sick.cnas_days: 0
+    facts_hash: ae95718feedf57a84e3c226fe1e4ced2a0808a4b15fd7563a7eec1d4e932d65d
+    rules_evaluated:
+    - rule_id: sick_documents
+      priority: 90
+      matched: false
+    - rule_id: sick_record
+      priority: 100
+      matched: true
+    matched_rule_id: sick_record
+    outcome: record_only
+    request_status_after: recorded
+    reason_code: SICK_NO_APPROVAL
+    duration_ms: 3
+    created_at: '2026-06-12T08:10:00+03:00'
+  - id: 17000000-0000-4000-8000-000000000005
+    organization_id: 01000000-0000-4000-8000-000000000001
+    request_id: 14000000-0000-4000-8000-000000000005
+    policy_id: 0f000000-0000-4000-8000-000000000001
+    policy_version: 1
+    policy_effective_from: '2026-01-01'
+    evaluator_version: policy-engine/1.0.0
+    evaluated_at: '2026-06-10T14:20:00+03:00'
+    actor_user_id: 05000000-0000-4000-8000-000000000003
+    correlation_id: 99000000-0000-4000-8000-000000000005
+    facts_snapshot:
+      policy.id: leave_approval
+      policy.version: 1
+      evaluator_version: policy-engine/1.0.0
+      request.absence_type: annual
+      request.charged_amount: 12
+      request.charged_unit: calendar_days
+      request.calendar_days: 12
+      request.is_retroactive: false
+      balance.covers_request: true
+      balance.remaining_amount: 26
+      coverage.ok: true
+      coverage.required_staff: 1
+      coverage.present_staff: 1
+      blackout.active: false
+      notice.satisfied: true
+      schedule.compatible: true
+      annual.first_year_eligible: true
+      annual.split_plan_valid: true
+      document.required: false
+      document.present: true
+      document.pending: false
+      coverage.severity: soft
+      approval.required_role: director
+      approval.resolved_by: delegation
+      approval.is_self: false
+      delegation.active: true
+      delegation.to_employee_id: 06000000-0000-4000-8000-000000000001
+    facts_hash: 24eca2497e98c9375e8415b26245fbffc882dff1809290e81c1f2a9e3f410366
+    rules_evaluated:
+    - rule_id: sick_documents
+      priority: 90
+      matched: false
+    - rule_id: sick_record
+      priority: 100
+      matched: false
+    - rule_id: annual_first_year
+      priority: 200
+      matched: false
+    - rule_id: annual_split_part
+      priority: 210
+      matched: false
+    - rule_id: unpaid_over_limit
+      priority: 300
+      matched: false
+    - rule_id: maternity_documents
+      priority: 400
+      matched: false
+    - rule_id: parental_documents
+      priority: 410
+      matched: false
+    - rule_id: maternity_entitlement
+      priority: 420
+      matched: false
+    - rule_id: maternity_route
+      priority: 430
+      matched: false
+    - rule_id: parental_age_limit
+      priority: 440
+      matched: false
+    - rule_id: parental_route
+      priority: 450
+      matched: false
+    - rule_id: unpaid_parental_guarantee
+      priority: 500
+      matched: false
+    - rule_id: unpaid_director
+      priority: 510
+      matched: false
+    - rule_id: unpaid_manager
+      priority: 520
+      matched: false
+    - rule_id: balance
+      priority: 680
+      matched: false
+    - rule_id: conflict_blackout
+      priority: 700
+      matched: false
+    - rule_id: conflict_coverage
+      priority: 710
+      matched: false
+    - rule_id: conflict_notice
+      priority: 720
+      matched: false
+    - rule_id: conflict_schedule
+      priority: 730
+      matched: false
+    - rule_id: retroactive
+      priority: 740
+      matched: false
+    - rule_id: annual_auto
+      priority: 900
+      matched: false
+    - rule_id: annual_manager
+      priority: 910
+      matched: true
+    matched_rule_id: annual_manager
+    outcome: require_manager
+    request_status_after: pending_director
+    reason_code: ANNUAL_REQUIRES_MANAGER
+    duration_ms: 7
+    created_at: '2026-06-10T14:20:00+03:00'
+    required_role: director
+    approver_selector: delegation
+  - id: 17000000-0000-4000-8000-000000000006
+    organization_id: 01000000-0000-4000-8000-000000000001
+    request_id: 14000000-0000-4000-8000-000000000006
+    policy_id: 0f000000-0000-4000-8000-000000000001
+    policy_version: 1
+    policy_effective_from: '2026-01-01'
+    evaluator_version: policy-engine/1.0.0
+    evaluated_at: '2026-03-10T09:00:00+03:00'
+    actor_user_id: 05000000-0000-4000-8000-000000000002
+    correlation_id: 99000000-0000-4000-8000-000000000006
+    facts_snapshot:
+      policy.id: leave_approval
+      policy.version: 1
+      evaluator_version: policy-engine/1.0.0
+      request.absence_type: maternity
+      request.charged_amount: 126
+      request.charged_unit: calendar_days
+      request.calendar_days: 126
+      request.is_retroactive: false
+      maternity.variant: standard
+      maternity.entitlement_days: 126
+      maternity.within_entitlement: true
+      document.required: true
+      document.present: true
+      document.pending: false
+      coverage.ok: true
+      coverage.required_staff: 1
+      coverage.present_staff: 1
+      blackout.active: false
+      notice.satisfied: true
+    facts_hash: 9dd26805cb52bc726b2cc36f985e9caf095a546808d1da6e1fa9420c60bd706a
+    rules_evaluated:
+    - rule_id: sick_documents
+      priority: 90
+      matched: false
+    - rule_id: sick_record
+      priority: 100
+      matched: false
+    - rule_id: annual_first_year
+      priority: 200
+      matched: false
+    - rule_id: annual_split_part
+      priority: 210
+      matched: false
+    - rule_id: unpaid_over_limit
+      priority: 300
+      matched: false
+    - rule_id: maternity_documents
+      priority: 400
+      matched: false
+    - rule_id: parental_documents
+      priority: 410
+      matched: false
+    - rule_id: maternity_entitlement
+      priority: 420
+      matched: false
+    - rule_id: maternity_route
+      priority: 430
+      matched: true
+    matched_rule_id: maternity_route
+    outcome: require_director
+    request_status_after: pending_director
+    reason_code: MATERNITY_ORDER
+    duration_ms: 6
+    created_at: '2026-03-10T09:00:00+03:00'
+    required_role: director
+    approver_selector: director
+  - id: 17000000-0000-4000-8000-000000000007
+    organization_id: 01000000-0000-4000-8000-000000000001
+    request_id: 14000000-0000-4000-8000-000000000007
+    policy_id: 0f000000-0000-4000-8000-000000000001
+    policy_version: 1
+    policy_effective_from: '2026-01-01'
+    evaluator_version: policy-engine/1.0.0
+    evaluated_at: '2026-06-14T11:00:00+03:00'
+    actor_user_id: 05000000-0000-4000-8000-000000000010
+    correlation_id: 99000000-0000-4000-8000-000000000007
+    facts_snapshot:
+      policy.id: leave_approval
+      policy.version: 1
+      evaluator_version: policy-engine/1.0.0
+      request.absence_type: parental_paid
+      request.charged_amount: 122
+      request.charged_unit: calendar_days
+      request.calendar_days: 122
+      request.is_retroactive: false
+      parental.child_age_months: 18
+      parental.max_age_months: 36
+      parental.within_age_limit: true
+      document.required: true
+      document.present: false
+      document.pending: true
+      document.missing_types:
+      - birth_certificate
+      coverage.ok: true
+      coverage.required_staff: 2
+      coverage.present_staff: 2
+    facts_hash: 280ced6c06cad7fb7f748e7cce22bc1d6fe0703c4ff1558f4b7754b9a91f4426
+    rules_evaluated:
+    - rule_id: sick_documents
+      priority: 90
+      matched: false
+    - rule_id: sick_record
+      priority: 100
+      matched: false
+    - rule_id: annual_first_year
+      priority: 200
+      matched: false
+    - rule_id: annual_split_part
+      priority: 210
+      matched: false
+    - rule_id: unpaid_over_limit
+      priority: 300
+      matched: false
+    - rule_id: maternity_documents
+      priority: 400
+      matched: false
+    - rule_id: parental_documents
+      priority: 410
+      matched: true
+    matched_rule_id: parental_documents
+    outcome: needs_documents
+    request_status_after: needs_doc
+    reason_code: DOCUMENTS_REQUIRED
+    duration_ms: 5
+    created_at: '2026-06-14T11:00:00+03:00'
+  - id: 17000000-0000-4000-8000-000000000008
+    organization_id: 01000000-0000-4000-8000-000000000001
+    request_id: 14000000-0000-4000-8000-000000000008
+    policy_id: 0f000000-0000-4000-8000-000000000001
+    policy_version: 1
+    policy_effective_from: '2026-01-01'
+    evaluator_version: policy-engine/1.0.0
+    evaluated_at: '2026-06-01T10:00:00+03:00'
+    actor_user_id: 05000000-0000-4000-8000-000000000009
+    correlation_id: 99000000-0000-4000-8000-000000000008
+    facts_snapshot:
+      policy.id: leave_approval
+      policy.version: 1
+      evaluator_version: policy-engine/1.0.0
+      request.absence_type: annual
+      request.charged_amount: 3
+      request.charged_unit: calendar_days
+      request.calendar_days: 3
+      request.is_retroactive: false
+      balance.covers_request: true
+      balance.remaining_amount: 28
+      coverage.ok: true
+      coverage.required_staff: 2
+      coverage.present_staff: 2
+      blackout.active: false
+      notice.satisfied: true
+      schedule.compatible: true
+      annual.first_year_eligible: true
+      annual.split_plan_valid: true
+      document.required: false
+      document.present: true
+      document.pending: false
+    facts_hash: 4a0ecc4b04d8287edf4e16fd8807823218a07a2ec4df350787ed361bce74eccd
+    rules_evaluated:
+    - rule_id: sick_documents
+      priority: 90
+      matched: false
+    - rule_id: sick_record
+      priority: 100
+      matched: false
+    - rule_id: annual_first_year
+      priority: 200
+      matched: false
+    - rule_id: annual_split_part
+      priority: 210
+      matched: false
+    - rule_id: unpaid_over_limit
+      priority: 300
+      matched: false
+    - rule_id: maternity_documents
+      priority: 400
+      matched: false
+    - rule_id: parental_documents
+      priority: 410
+      matched: false
+    - rule_id: maternity_entitlement
+      priority: 420
+      matched: false
+    - rule_id: maternity_route
+      priority: 430
+      matched: false
+    - rule_id: parental_age_limit
+      priority: 440
+      matched: false
+    - rule_id: parental_route
+      priority: 450
+      matched: false
+    - rule_id: unpaid_parental_guarantee
+      priority: 500
+      matched: false
+    - rule_id: unpaid_director
+      priority: 510
+      matched: false
+    - rule_id: unpaid_manager
+      priority: 520
+      matched: false
+    - rule_id: balance
+      priority: 680
+      matched: false
+    - rule_id: conflict_blackout
+      priority: 700
+      matched: false
+    - rule_id: conflict_coverage
+      priority: 710
+      matched: false
+    - rule_id: conflict_notice
+      priority: 720
+      matched: false
+    - rule_id: conflict_schedule
+      priority: 730
+      matched: false
+    - rule_id: retroactive
+      priority: 740
+      matched: false
+    - rule_id: annual_auto
+      priority: 900
+      matched: true
+    matched_rule_id: annual_auto
+    outcome: auto_approve
+    request_status_after: auto_approved
+    reason_code: AUTO_APPROVED_ANNUAL
+    duration_ms: 4
+    created_at: '2026-06-01T10:00:00+03:00'
+  - id: 17000000-0000-4000-8000-000000000009
+    organization_id: 01000000-0000-4000-8000-000000000001
+    request_id: 14000000-0000-4000-8000-000000000009
+    policy_id: 0f000000-0000-4000-8000-000000000001
+    policy_version: 1
+    policy_effective_from: '2026-01-01'
+    evaluator_version: policy-engine/1.0.0
+    evaluated_at: '2026-05-28T14:00:00+03:00'
+    actor_user_id: 05000000-0000-4000-8000-000000000010
+    correlation_id: 99000000-0000-4000-8000-000000000009
+    facts_snapshot:
+      policy.id: leave_approval
+      policy.version: 1
+      evaluator_version: policy-engine/1.0.0
+      request.absence_type: annual
+      request.charged_amount: 2
+      request.charged_unit: calendar_days
+      request.calendar_days: 3
+      request.is_retroactive: false
+      balance.covers_request: true
+      balance.remaining_amount: 28
+      coverage.ok: true
+      coverage.required_staff: 2
+      coverage.present_staff: 2
+      blackout.active: false
+      notice.satisfied: true
+      schedule.compatible: true
+      annual.first_year_eligible: true
+      annual.split_plan_valid: true
+      document.required: false
+      document.present: true
+      document.pending: false
+      calendar.excluded_holidays:
+      - '2026-06-01'
+    facts_hash: b114925fb98387431d31cfdc625a00864be9f178e7e6647665269e0e1a6f8cfd
+    rules_evaluated:
+    - rule_id: sick_documents
+      priority: 90
+      matched: false
+    - rule_id: sick_record
+      priority: 100
+      matched: false
+    - rule_id: annual_first_year
+      priority: 200
+      matched: false
+    - rule_id: annual_split_part
+      priority: 210
+      matched: false
+    - rule_id: unpaid_over_limit
+      priority: 300
+      matched: false
+    - rule_id: maternity_documents
+      priority: 400
+      matched: false
+    - rule_id: parental_documents
+      priority: 410
+      matched: false
+    - rule_id: maternity_entitlement
+      priority: 420
+      matched: false
+    - rule_id: maternity_route
+      priority: 430
+      matched: false
+    - rule_id: parental_age_limit
+      priority: 440
+      matched: false
+    - rule_id: parental_route
+      priority: 450
+      matched: false
+    - rule_id: unpaid_parental_guarantee
+      priority: 500
+      matched: false
+    - rule_id: unpaid_director
+      priority: 510
+      matched: false
+    - rule_id: unpaid_manager
+      priority: 520
+      matched: false
+    - rule_id: balance
+      priority: 680
+      matched: false
+    - rule_id: conflict_blackout
+      priority: 700
+      matched: false
+    - rule_id: conflict_coverage
+      priority: 710
+      matched: false
+    - rule_id: conflict_notice
+      priority: 720
+      matched: false
+    - rule_id: conflict_schedule
+      priority: 730
+      matched: false
+    - rule_id: retroactive
+      priority: 740
+      matched: false
+    - rule_id: annual_auto
+      priority: 900
+      matched: true
+    matched_rule_id: annual_auto
+    outcome: auto_approve
+    request_status_after: auto_approved
+    reason_code: AUTO_APPROVED_ANNUAL
+    duration_ms: 4
+    created_at: '2026-05-28T14:00:00+03:00'
+  - id: 17000000-0000-4000-8000-000000000010
+    organization_id: 01000000-0000-4000-8000-000000000001
+    request_id: 14000000-0000-4000-8000-000000000010
+    policy_id: 0f000000-0000-4000-8000-000000000001
+    policy_version: 1
+    policy_effective_from: '2026-01-01'
+    evaluator_version: policy-engine/1.0.0
+    evaluated_at: '2026-05-15T09:00:00+03:00'
+    actor_user_id: 05000000-0000-4000-8000-000000000008
+    correlation_id: 99000000-0000-4000-8000-000000000010
+    facts_snapshot:
+      policy.id: leave_approval
+      policy.version: 1
+      evaluator_version: policy-engine/1.0.0
+      request.absence_type: annual
+      request.charged_amount: 2
+      request.charged_unit: calendar_days
+      request.calendar_days: 2
+      request.is_retroactive: false
+      balance.covers_request: true
+      balance.remaining_amount: 28
+      coverage.ok: true
+      coverage.required_staff: 2
+      coverage.present_staff: 2
+      blackout.active: false
+      notice.satisfied: true
+      schedule.compatible: true
+      annual.first_year_eligible: true
+      annual.split_plan_valid: true
+      document.required: false
+      document.present: true
+      document.pending: false
+    facts_hash: adca4aa626f02c54d19407b945849a05ed366933735fd3463100aea3fd32fd76
+    rules_evaluated:
+    - rule_id: sick_documents
+      priority: 90
+      matched: false
+    - rule_id: sick_record
+      priority: 100
+      matched: false
+    - rule_id: annual_first_year
+      priority: 200
+      matched: false
+    - rule_id: annual_split_part
+      priority: 210
+      matched: false
+    - rule_id: unpaid_over_limit
+      priority: 300
+      matched: false
+    - rule_id: maternity_documents
+      priority: 400
+      matched: false
+    - rule_id: parental_documents
+      priority: 410
+      matched: false
+    - rule_id: maternity_entitlement
+      priority: 420
+      matched: false
+    - rule_id: maternity_route
+      priority: 430
+      matched: false
+    - rule_id: parental_age_limit
+      priority: 440
+      matched: false
+    - rule_id: parental_route
+      priority: 450
+      matched: false
+    - rule_id: unpaid_parental_guarantee
+      priority: 500
+      matched: false
+    - rule_id: unpaid_director
+      priority: 510
+      matched: false
+    - rule_id: unpaid_manager
+      priority: 520
+      matched: false
+    - rule_id: balance
+      priority: 680
+      matched: false
+    - rule_id: conflict_blackout
+      priority: 700
+      matched: false
+    - rule_id: conflict_coverage
+      priority: 710
+      matched: false
+    - rule_id: conflict_notice
+      priority: 720
+      matched: false
+    - rule_id: conflict_schedule
+      priority: 730
+      matched: false
+    - rule_id: retroactive
+      priority: 740
+      matched: false
+    - rule_id: annual_auto
+      priority: 900
+      matched: true
+    matched_rule_id: annual_auto
+    outcome: auto_approve
+    request_status_after: auto_approved
+    reason_code: AUTO_APPROVED_ANNUAL
+    duration_ms: 3
+    created_at: '2026-05-15T09:00:00+03:00'
+  requisitions:
+  - id: 18000000-0000-4000-8000-000000000001
+    organization_id: 01000000-0000-4000-8000-000000000001
+    org_unit_id: 02000000-0000-4000-8000-000000000003
+    position_id: null
+    code: VAC-2026-001
+    title: Document Specialist (fixed-term, 6 months)
+    headcount: 1
+    term_type: fixed_term
+    fte: 1.0
+    salary_min: 13000.0
+    salary_max: 15500.0
+    currency: MDL
+    reason: replacement
+    hiring_manager_employee_id: 06000000-0000-4000-8000-000000000004
+    requested_by_user_id: 05000000-0000-4000-8000-000000000004
+    approved_by_user_id: 05000000-0000-4000-8000-000000000001
+    opened_at: '2026-05-20T10:00:00+03:00'
+    closed_at: null
+    filled_at: null
+    created_at: '2026-05-19T16:00:00+03:00'
+    updated_at: '2026-05-20T10:00:00+03:00'
+    version: 0
+  candidates:
+  - id: 19000000-0000-4000-8000-000000000001
+    organization_id: 01000000-0000-4000-8000-000000000001
+    requisition_id: 18000000-0000-4000-8000-000000000001
+    person_id: 04000000-0000-4000-8000-000000000015
+    first_name: Alexandru
+    last_name: Ursu
+    email: alexandru.ursu@example.invalid
+    phone: '+37300000101'
+    source: referral
+    status: interview
+    cv_parsed:
+      summary: Four years of dossier preparation and client coordination.
+      experience_years: 4
+      skills:
+      - dossier preparation
+      - client communication
+      - RU/RO documentation
+      citations:
+      - field: experience_years
+        source: uploads/candidates/CAND-2026-001/cv.pdf#p1
+      - field: skills
+        source: uploads/candidates/CAND-2026-001/cv.pdf#p2
+    applied_at: '2026-05-26T10:15:00+03:00'
+    created_at: '2026-05-26T10:15:00+03:00'
+    updated_at: '2026-06-05T12:00:00+03:00'
+    version: 0
+  - id: 19000000-0000-4000-8000-000000000002
+    organization_id: 01000000-0000-4000-8000-000000000001
+    requisition_id: 18000000-0000-4000-8000-000000000001
+    person_id: 04000000-0000-4000-8000-000000000016
+    first_name: Diana
+    last_name: Popa
+    email: diana.popa@example.invalid
+    phone: '+37300000102'
+    source: job_board
+    status: screening
+    applied_at: '2026-06-02T14:40:00+03:00'
+    created_at: '2026-06-02T14:40:00+03:00'
+    updated_at: '2026-06-02T14:40:00+03:00'
+    version: 0
+  - id: 19000000-0000-4000-8000-000000000003
+    organization_id: 01000000-0000-4000-8000-000000000001
+    requisition_id: 18000000-0000-4000-8000-000000000001
+    person_id: 04000000-0000-4000-8000-000000000017
+    first_name: Mihai
+    last_name: Gavril
+    email: mihai.gavril@example.invalid
+    phone: '+37300000103'
+    source: job_board
+    status: rejected
+    applied_at: '2026-05-27T09:05:00+03:00'
+    rejected_at: '2026-06-05T16:30:00+03:00'
+    rejection_reason: Insufficient dossier coordination experience for this role band.
+    created_at: '2026-05-27T09:05:00+03:00'
+    updated_at: '2026-06-05T16:30:00+03:00'
+    version: 0
+  interviews:
+  - id: 1a000000-0000-4000-8000-000000000001
+    organization_id: 01000000-0000-4000-8000-000000000001
+    candidate_id: 19000000-0000-4000-8000-000000000001
+    requisition_id: 18000000-0000-4000-8000-000000000001
+    round: 1
+    scheduled_at: '2026-06-18T10:00:00+03:00'
+    duration_minutes: 60
+    mode: video
+    interviewer_employee_ids:
+    - 06000000-0000-4000-8000-000000000004
+    - 06000000-0000-4000-8000-000000000005
+    proposed_slots:
+    - rank: 1
+      starts_at: '2026-06-18T10:00:00+03:00'
+      score: 0.95
+      reasons:
+      - both interviewers free
+      - no blackout
+      - candidate confirmed
+    - rank: 2
+      starts_at: '2026-06-17T10:00:00+03:00'
+      score: 0.8
+      reasons:
+      - panel free
+      - candidate asked for an earlier option
+    - rank: 3
+      starts_at: '2026-06-19T14:00:00+03:00'
+      score: 0.7
+      reasons:
+      - panel partially free
+      - later in the week
+    completed_at: null
+    cancelled_at: null
+    created_at: '2026-06-05T12:05:00+03:00'
+    updated_at: '2026-06-05T12:05:00+03:00'
+    version: 0
+  scorecards:
+  - id: 1b000000-0000-4000-8000-000000000001
+    organization_id: 01000000-0000-4000-8000-000000000001
+    interview_id: 1a000000-0000-4000-8000-000000000001
+    interviewer_user_id: 05000000-0000-4000-8000-000000000005
+    interviewer_employee_id: 06000000-0000-4000-8000-000000000005
+    is_blind: true
+    recommendation: hire
+    ratings:
+      dossier_accuracy: 4
+      client_communication: 4
+      tooling: 3
+      autonomy: 3
+    strengths: Fast, precise dossier checks; calm with clients.
+    concerns: Limited experience with the internal case tool.
+    summary: Strong dossier accuracy and clear client communication; tooling depth needs onboarding support.
+    content_hash: 069c9f791d361d5167c9d20e6288bbcf9ca49686e52857e7cac1ca18803f07ef
+    submitted_at: '2026-06-18T11:05:00+03:00'
+    created_at: '2026-06-18T11:05:00+03:00'
+    updated_at: '2026-06-18T11:05:00+03:00'
+    version: 0
+  - id: 1b000000-0000-4000-8000-000000000002
+    organization_id: 01000000-0000-4000-8000-000000000001
+    interview_id: 1a000000-0000-4000-8000-000000000001
+    interviewer_user_id: 05000000-0000-4000-8000-000000000004
+    interviewer_employee_id: 06000000-0000-4000-8000-000000000004
+    is_blind: true
+    created_at: '2026-06-18T11:00:00+03:00'
+    updated_at: '2026-06-18T11:00:00+03:00'
+    version: 0
+  offboarding_cases:
+  - id: 1d000000-0000-4000-8000-000000000001
+    organization_id: 01000000-0000-4000-8000-000000000001
+    employee_id: 06000000-0000-4000-8000-000000000009
+    case_no: OFF-2026-001
+    status: notice_running
+    reason: resignation
+    initiated_at: '2026-06-08T15:00:00+03:00'
+    notice_start_date: '2026-06-09'
+    last_working_day: '2026-06-22'
+    termination_date: '2026-06-22'
+    notice_days: 14
+    notice_basis: 'Codul muncii art. 85(1): 14 calendar days'
+    resignation_received_on: '2026-06-08'
+    withdrawal_deadline: '2026-06-15'
+    withdrawal_received_on: null
+    unused_leave_days: 25.0
+    compensation_amount: null
+    currency: MDL
+    settled_at: null
+    terminated_at: null
+    archived_at: null
+    initiated_by_user_id: 05000000-0000-4000-8000-000000000001
+    approved_by_user_id: null
+    created_at: '2026-06-08T15:00:00+03:00'
+    updated_at: '2026-06-08T15:00:00+03:00'
+    version: 0
+  lifecycle_tasks:
+  - id: 1e000000-0000-4000-8000-000000000001
+    organization_id: 01000000-0000-4000-8000-000000000001
+    employee_id: 06000000-0000-4000-8000-000000000009
+    offboarding_case_id: 1d000000-0000-4000-8000-000000000001
+    task_type: handover
+    title: Hand over active dossier cases
+    assigned_user_id: 05000000-0000-4000-8000-000000000004
+    status: in_progress
+    due_at: '2026-06-19T18:00:00+03:00'
+    sequence: 10
+    created_at: '2026-06-08T15:05:00+03:00'
+    updated_at: '2026-06-08T15:05:00+03:00'
+    version: 0
+    description: Handover notes and open client cases go to the senior document specialist.
+  - id: 1e000000-0000-4000-8000-000000000002
+    organization_id: 01000000-0000-4000-8000-000000000001
+    employee_id: 06000000-0000-4000-8000-000000000009
+    offboarding_case_id: 1d000000-0000-4000-8000-000000000001
+    task_type: access_revocation
+    title: Revoke email, dossier system and agent tokens
+    assigned_user_id: 05000000-0000-4000-8000-000000000001
+    status: pending
+    due_at: '2026-06-22T23:59:00+03:00'
+    sequence: 20
+    created_at: '2026-06-08T15:05:00+03:00'
+    updated_at: '2026-06-08T15:05:00+03:00'
+    version: 0
+    description: Revocation is due on the last working day at the end of the business day.
+  - id: 1e000000-0000-4000-8000-000000000003
+    organization_id: 01000000-0000-4000-8000-000000000001
+    employee_id: 06000000-0000-4000-8000-000000000009
+    offboarding_case_id: 1d000000-0000-4000-8000-000000000001
+    task_type: exit_interview
+    title: Exit interview
+    assigned_user_id: 05000000-0000-4000-8000-000000000001
+    status: pending
+    due_at: '2026-06-19T17:00:00+03:00'
+    sequence: 30
+    created_at: '2026-06-08T15:05:00+03:00'
+    updated_at: '2026-06-08T15:05:00+03:00'
+    version: 0
+  - id: 1e000000-0000-4000-8000-000000000004
+    organization_id: 01000000-0000-4000-8000-000000000001
+    employee_id: 06000000-0000-4000-8000-000000000009
+    offboarding_case_id: 1d000000-0000-4000-8000-000000000001
+    task_type: payroll
+    title: Final settlement and unused leave days
+    assigned_user_id: 05000000-0000-4000-8000-000000000012
+    status: pending
+    due_at: '2026-06-23T12:00:00+03:00'
+    sequence: 40
+    created_at: '2026-06-08T15:05:00+03:00'
+    updated_at: '2026-06-08T15:05:00+03:00'
+    version: 0
+    description: Days are computed by StaffLoop; monetary calculation is out of scope.
+  - id: 1e000000-0000-4000-8000-000000000005
+    organization_id: 01000000-0000-4000-8000-000000000001
+    employee_id: 06000000-0000-4000-8000-000000000009
+    offboarding_case_id: 1d000000-0000-4000-8000-000000000001
+    task_type: asset_return
+    title: Return badge, laptop and office keys
+    assigned_user_id: 05000000-0000-4000-8000-000000000003
+    status: pending
+    due_at: '2026-06-22T17:00:00+03:00'
+    sequence: 50
+    created_at: '2026-06-08T15:05:00+03:00'
+    updated_at: '2026-06-08T15:05:00+03:00'
+    version: 0
+  - id: 1e000000-0000-4000-8000-000000000006
+    organization_id: 01000000-0000-4000-8000-000000000001
+    employee_id: 06000000-0000-4000-8000-000000000009
+    offboarding_case_id: 1d000000-0000-4000-8000-000000000001
+    task_type: other
+    title: Cancel or reassign pending requests
+    assigned_user_id: 05000000-0000-4000-8000-000000000001
+    status: done
+    due_at: '2026-06-09T18:00:00+03:00'
+    sequence: 5
+    created_at: '2026-06-08T15:05:00+03:00'
+    updated_at: '2026-06-09T10:00:00+03:00'
+    version: 0
+    description: One approved request was cancelled; no open request remained.
+    completed_at: '2026-06-09T10:00:00+03:00'
+    completed_by_user_id: 05000000-0000-4000-8000-000000000001
+  notifications:
+  - id: 21000000-0000-4000-8000-000000000001
+    organization_id: 01000000-0000-4000-8000-000000000001
+    recipient_user_id: 05000000-0000-4000-8000-000000000004
+    channel: in_app
+    template_key: notification.leave.conflict
+    subject: 'Coverage conflict: Ana Munteanu, 2026-07-20..2026-07-28'
+    body: Two document specialists are required; the minimum during the request is 0. Three alternatives are attached.
+    locale: ru
+    payload:
+      request_id: 14000000-0000-4000-8000-000000000002
+      alternatives: 3
+    related_entity_type: request
+    related_entity_id: 14000000-0000-4000-8000-000000000002
+    queued_at: '2026-06-12T09:30:00+03:00'
+    sent_at: '2026-06-12T09:31:00+03:00'
+    failure_count: 0
+    created_at: '2026-06-12T09:30:00+03:00'
+    updated_at: '2026-06-12T09:31:00+03:00'
+    version: 0
+  - id: 21000000-0000-4000-8000-000000000002
+    organization_id: 01000000-0000-4000-8000-000000000001
+    recipient_user_id: 05000000-0000-4000-8000-000000000004
+    channel: in_app
+    template_key: notification.sick.recorded
+    subject: 'Sick leave recorded: Sergiu Rotaru'
+    body: 'Employer-paid days: 5; CNAS days: 0. No approval is required.'
+    locale: ru
+    payload:
+      absence_id: 16000000-0000-4000-8000-000000000003
+      employer_days: 5
+      cnas_days: 0
+    related_entity_type: absence
+    related_entity_id: 16000000-0000-4000-8000-000000000003
+    queued_at: '2026-06-12T08:12:00+03:00'
+    sent_at: '2026-06-12T08:13:00+03:00'
+    failure_count: 0
+    created_at: '2026-06-12T08:12:00+03:00'
+    updated_at: '2026-06-12T08:13:00+03:00'
+    version: 0
+  - id: 21000000-0000-4000-8000-000000000003
+    organization_id: 01000000-0000-4000-8000-000000000001
+    recipient_user_id: 05000000-0000-4000-8000-000000000001
+    channel: in_app
+    template_key: notification.delegation.created
+    subject: 'Delegation active: HR to director'
+    body: 'Scope: all. Ends 2026-08-06.'
+    locale: en
+    payload:
+      delegation_id: 11000000-0000-4000-8000-000000000001
+      delegator_user_id: 05000000-0000-4000-8000-000000000002
+      scope: all
+    related_entity_type: delegation_rule
+    related_entity_id: 11000000-0000-4000-8000-000000000001
+    queued_at: '2026-04-01T18:00:00+03:00'
+    sent_at: '2026-04-01T18:01:00+03:00'
+    read_at: '2026-04-02T09:00:00+03:00'
+    failure_count: 0
+    created_at: '2026-04-01T18:00:00+03:00'
+    updated_at: '2026-04-02T09:00:00+03:00'
+    version: 0
+  - id: 21000000-0000-4000-8000-000000000004
+    organization_id: 01000000-0000-4000-8000-000000000001
+    recipient_user_id: 05000000-0000-4000-8000-000000000014
+    channel: in_app
+    template_key: notification.user.disabled
+    subject: HR account disabled
+    body: The HR account is disabled during maternity leave; rights are delegated to the director.
+    locale: en
+    payload:
+      user_id: 05000000-0000-4000-8000-000000000002
+      reason: maternity_leave_delegation
+    related_entity_type: user
+    related_entity_id: 05000000-0000-4000-8000-000000000002
+    queued_at: '2026-04-02T00:00:00+03:00'
+    sent_at: '2026-04-02T00:01:00+03:00'
+    failure_count: 0
+    created_at: '2026-04-02T00:00:00+03:00'
+    updated_at: '2026-04-02T00:01:00+03:00'
+    version: 0
+  events:
+  - id: 22000000-0000-4000-8000-000000000001
+    organization_id: 01000000-0000-4000-8000-000000000001
+    event_type: employee.hired
+    aggregate_type: employee
+    aggregate_id: 06000000-0000-4000-8000-000000000013
+    payload:
+      employee_no: EMP-0013
+      org_unit_id: 02000000-0000-4000-8000-000000000004
+      position_id: 03000000-0000-4000-8000-000000000013
+      hire_date: '2025-01-13'
+    actor_type: user
+    occurred_at: '2025-01-13T10:00:00+02:00'
+    recorded_at: '2025-01-13T10:00:00+02:00'
+    correlation_id: 98000000-0000-4000-8000-000000000001
+    causation_id: null
+    actor_user_id: 05000000-0000-4000-8000-000000000002
+  - id: 22000000-0000-4000-8000-000000000002
+    organization_id: 01000000-0000-4000-8000-000000000001
+    event_type: delegation.created
+    aggregate_type: delegation_rule
+    aggregate_id: 11000000-0000-4000-8000-000000000001
+    payload:
+      delegator_user_id: 05000000-0000-4000-8000-000000000002
+      delegate_user_id: 05000000-0000-4000-8000-000000000001
+      scope: all
+      reason_code: maternity_leave
+      starts_at: '2026-04-02T00:00:00+03:00'
+      ends_at: '2026-08-06T00:00:00+03:00'
+    actor_type: user
+    occurred_at: '2026-04-01T18:00:00+03:00'
+    recorded_at: '2026-04-01T18:00:00+03:00'
+    correlation_id: 98000000-0000-4000-8000-000000000002
+    causation_id: null
+    actor_user_id: 05000000-0000-4000-8000-000000000014
+  - id: 22000000-0000-4000-8000-000000000003
+    organization_id: 01000000-0000-4000-8000-000000000001
+    event_type: user.disabled
+    aggregate_type: user
+    aggregate_id: 05000000-0000-4000-8000-000000000002
+    payload:
+      reason: maternity_leave_delegation
+      delegation_rule_id: 11000000-0000-4000-8000-000000000001
+    actor_type: user
+    occurred_at: '2026-04-02T00:00:00+03:00'
+    recorded_at: '2026-04-02T00:00:00+03:00'
+    correlation_id: 98000000-0000-4000-8000-000000000003
+    causation_id: null
+    actor_user_id: 05000000-0000-4000-8000-000000000014
+  - id: 22000000-0000-4000-8000-000000000004
+    organization_id: 01000000-0000-4000-8000-000000000001
+    event_type: request.vetoed
+    aggregate_type: request
+    aggregate_id: 14000000-0000-4000-8000-000000000009
+    payload:
+      from_status: auto_approved
+      to_status: vetoed
+      veto_until: '2026-05-29T14:00:00+03:00'
+    actor_type: user
+    occurred_at: '2026-05-28T17:20:00+03:00'
+    recorded_at: '2026-05-28T17:20:00+03:00'
+    correlation_id: 98000000-0000-4000-8000-000000000004
+    causation_id: null
+    actor_user_id: 05000000-0000-4000-8000-000000000001
+  - id: 22000000-0000-4000-8000-000000000005
+    organization_id: 01000000-0000-4000-8000-000000000001
+    event_type: offboarding.initiated
+    aggregate_type: offboarding_case
+    aggregate_id: 1d000000-0000-4000-8000-000000000001
+    payload:
+      employee_id: 06000000-0000-4000-8000-000000000009
+      reason: resignation
+      notice_start_date: '2026-06-09'
+      last_working_day: '2026-06-22'
+    actor_type: user
+    occurred_at: '2026-06-08T15:00:00+03:00'
+    recorded_at: '2026-06-08T15:00:00+03:00'
+    correlation_id: 98000000-0000-4000-8000-000000000005
+    causation_id: null
+    actor_user_id: 05000000-0000-4000-8000-000000000001
+  - id: 22000000-0000-4000-8000-000000000006
+    organization_id: 01000000-0000-4000-8000-000000000001
+    event_type: request.cancelled
+    aggregate_type: request
+    aggregate_id: 14000000-0000-4000-8000-000000000008
+    payload:
+      reason: offboarding
+      offboarding_case_id: 1d000000-0000-4000-8000-000000000001
+    actor_type: system
+    occurred_at: '2026-06-09T16:00:00+03:00'
+    recorded_at: '2026-06-09T16:00:00+03:00'
+    correlation_id: 98000000-0000-4000-8000-000000000006
+    causation_id: null
+  - id: 22000000-0000-4000-8000-000000000007
+    organization_id: 01000000-0000-4000-8000-000000000001
+    event_type: request.submitted
+    aggregate_type: request
+    aggregate_id: 14000000-0000-4000-8000-000000000004
+    payload:
+      absence_type: sick
+      days_count: 5
+      unit: calendar_days
+    actor_type: user
+    occurred_at: '2026-06-12T08:10:00+03:00'
+    recorded_at: '2026-06-12T08:10:00+03:00'
+    correlation_id: 98000000-0000-4000-8000-000000000007
+    causation_id: null
+    actor_user_id: 05000000-0000-4000-8000-000000000008
+  - id: 22000000-0000-4000-8000-000000000008
+    organization_id: 01000000-0000-4000-8000-000000000001
+    event_type: absence.activated
+    aggregate_type: absence
+    aggregate_id: 16000000-0000-4000-8000-000000000003
+    payload:
+      employee_id: 06000000-0000-4000-8000-000000000008
+      absence_type: sick
+      starts_on: '2026-06-12'
+      ends_on: '2026-06-16'
+    actor_type: user
+    occurred_at: '2026-06-12T08:12:00+03:00'
+    recorded_at: '2026-06-12T08:12:00+03:00'
+    correlation_id: 98000000-0000-4000-8000-000000000008
+    causation_id: null
+    actor_user_id: 05000000-0000-4000-8000-000000000008
+  - id: 22000000-0000-4000-8000-000000000009
+    organization_id: 01000000-0000-4000-8000-000000000001
+    event_type: request.submitted
+    aggregate_type: request
+    aggregate_id: 14000000-0000-4000-8000-000000000002
+    payload:
+      absence_type: annual
+      days_count: 9
+      unit: calendar_days
+    actor_type: user
+    occurred_at: '2026-06-12T09:30:00+03:00'
+    recorded_at: '2026-06-12T09:30:00+03:00'
+    correlation_id: 98000000-0000-4000-8000-000000000009
+    causation_id: null
+    actor_user_id: 05000000-0000-4000-8000-000000000005
+  - id: 22000000-0000-4000-8000-000000000010
+    organization_id: 01000000-0000-4000-8000-000000000001
+    event_type: request.routed
+    aggregate_type: request
+    aggregate_id: 14000000-0000-4000-8000-000000000002
+    payload:
+      status: pending_manager
+      approver_user_id: 05000000-0000-4000-8000-000000000004
+      matched_rule_id: conflict_coverage
+    actor_type: system
+    occurred_at: '2026-06-12T09:30:05+03:00'
+    recorded_at: '2026-06-12T09:30:05+03:00'
+    correlation_id: 98000000-0000-4000-8000-000000000010
+    causation_id: null
+  audit_logs:
+  - id: 23000000-0000-4000-8000-000000000001
+    organization_id: 01000000-0000-4000-8000-000000000001
+    chain_seq: 1
+    actor_user_id: 05000000-0000-4000-8000-000000000014
+    actor_type: user
+    action: delegation.created
+    entity_type: delegation_rule
+    entity_id: 11000000-0000-4000-8000-000000000001
+    hash_payload:
+      action: delegation.created
+      actor_user_id: 05000000-0000-4000-8000-000000000014
+      entity_type: delegation_rule
+      entity_id: 11000000-0000-4000-8000-000000000001
+      occurred_at: '2026-04-01T15:00:00Z'
+      organization_id: 01000000-0000-4000-8000-000000000001
+      payload:
+        delegate_user_id: 05000000-0000-4000-8000-000000000001
+        delegator_user_id: 05000000-0000-4000-8000-000000000002
+        scope: all
+        reason_code: maternity_leave
+        starts_at: '2026-04-02T00:00:00+03:00'
+        ends_at: '2026-08-06T00:00:00+03:00'
+    prev_hash: '0000000000000000000000000000000000000000000000000000000000000000'
+    entry_hash: b965be335647d4dacfb6c64c58e1ed2e2a46ddc4743030667898a5dc747b36b5
+    hash_algo: sha256
+    request_id: seed
+    trace_id: 98000000-0000-4000-8000-000000000001
+    occurred_at: '2026-04-01T15:00:00+00:00'
+    created_at: '2026-04-01T15:00:00+00:00'
+  - id: 23000000-0000-4000-8000-000000000002
+    organization_id: 01000000-0000-4000-8000-000000000001
+    chain_seq: 2
+    actor_user_id: 05000000-0000-4000-8000-000000000014
+    actor_type: user
+    action: user.disabled
+    entity_type: user
+    entity_id: 05000000-0000-4000-8000-000000000002
+    hash_payload:
+      action: user.disabled
+      actor_user_id: 05000000-0000-4000-8000-000000000014
+      entity_type: user
+      entity_id: 05000000-0000-4000-8000-000000000002
+      occurred_at: '2026-04-01T21:00:00Z'
+      organization_id: 01000000-0000-4000-8000-000000000001
+      payload:
+        deactivation_reason: maternity_leave_delegation
+        delegation_rule_id: 11000000-0000-4000-8000-000000000001
+    prev_hash: b965be335647d4dacfb6c64c58e1ed2e2a46ddc4743030667898a5dc747b36b5
+    entry_hash: bfcdfb29148f44f5271619e04380b380cec6f53516c014e7159ef35a70bccfc2
+    hash_algo: sha256
+    request_id: seed
+    trace_id: 98000000-0000-4000-8000-000000000002
+    occurred_at: '2026-04-01T21:00:00+00:00'
+    created_at: '2026-04-01T21:00:00+00:00'
+  - id: 23000000-0000-4000-8000-000000000003
+    organization_id: 01000000-0000-4000-8000-000000000001
+    chain_seq: 3
+    actor_user_id: 05000000-0000-4000-8000-000000000001
+    actor_type: user
+    action: request.vetoed
+    entity_type: request
+    entity_id: 14000000-0000-4000-8000-000000000009
+    hash_payload:
+      action: request.vetoed
+      actor_user_id: 05000000-0000-4000-8000-000000000001
+      entity_type: request
+      entity_id: 14000000-0000-4000-8000-000000000009
+      occurred_at: '2026-05-28T14:20:00Z'
+      organization_id: 01000000-0000-4000-8000-000000000001
+      payload:
+        from_status: auto_approved
+        to_status: vetoed
+        veto_until: '2026-05-29T14:00:00+03:00'
+    prev_hash: bfcdfb29148f44f5271619e04380b380cec6f53516c014e7159ef35a70bccfc2
+    entry_hash: 9317da96e4de6bb1cecc2498845c7ec21b534d0877c69093395c88bdb14b2f5c
+    hash_algo: sha256
+    request_id: seed
+    trace_id: 98000000-0000-4000-8000-000000000003
+    occurred_at: '2026-05-28T14:20:00+00:00'
+    created_at: '2026-05-28T14:20:00+00:00'
+  - id: 23000000-0000-4000-8000-000000000004
+    organization_id: 01000000-0000-4000-8000-000000000001
+    chain_seq: 4
+    actor_user_id: 05000000-0000-4000-8000-000000000008
+    actor_type: user
+    action: request.submitted
+    entity_type: request
+    entity_id: 14000000-0000-4000-8000-000000000004
+    hash_payload:
+      action: request.submitted
+      actor_user_id: 05000000-0000-4000-8000-000000000008
+      entity_type: request
+      entity_id: 14000000-0000-4000-8000-000000000004
+      occurred_at: '2026-06-12T05:10:00Z'
+      organization_id: 01000000-0000-4000-8000-000000000001
+      payload:
+        absence_type: sick
+        days_count: 5
+        unit: calendar_days
+    prev_hash: 9317da96e4de6bb1cecc2498845c7ec21b534d0877c69093395c88bdb14b2f5c
+    entry_hash: 521180ef77ff64649d3b75156f5c76c82f8d29eec3824ff1d45dc9051fd228bd
+    hash_algo: sha256
+    request_id: seed
+    trace_id: 98000000-0000-4000-8000-000000000004
+    occurred_at: '2026-06-12T05:10:00+00:00'
+    created_at: '2026-06-12T05:10:00+00:00'
+  - id: 23000000-0000-4000-8000-000000000005
+    organization_id: 01000000-0000-4000-8000-000000000001
+    chain_seq: 5
+    actor_user_id: 05000000-0000-4000-8000-000000000008
+    actor_type: user
+    action: absence.recorded
+    entity_type: absence
+    entity_id: 16000000-0000-4000-8000-000000000003
+    hash_payload:
+      action: absence.recorded
+      actor_user_id: 05000000-0000-4000-8000-000000000008
+      entity_type: absence
+      entity_id: 16000000-0000-4000-8000-000000000003
+      occurred_at: '2026-06-12T05:12:00Z'
+      organization_id: 01000000-0000-4000-8000-000000000001
+      payload:
+        pay_split:
+          employer_days: 5
+          cnas_days: 0
+        coverage_alert: false
+    prev_hash: 521180ef77ff64649d3b75156f5c76c82f8d29eec3824ff1d45dc9051fd228bd
+    entry_hash: 9e7ca50b36bca7865245767418b63991a06b3350bfd4aad153a4adaea48f74a3
+    hash_algo: sha256
+    request_id: seed
+    trace_id: 98000000-0000-4000-8000-000000000005
+    occurred_at: '2026-06-12T05:12:00+00:00'
+    created_at: '2026-06-12T05:12:00+00:00'
+  - id: 23000000-0000-4000-8000-000000000006
+    organization_id: 01000000-0000-4000-8000-000000000001
+    chain_seq: 6
+    actor_user_id: 05000000-0000-4000-8000-000000000005
+    actor_type: user
+    action: request.submitted
+    entity_type: request
+    entity_id: 14000000-0000-4000-8000-000000000002
+    hash_payload:
+      action: request.submitted
+      actor_user_id: 05000000-0000-4000-8000-000000000005
+      entity_type: request
+      entity_id: 14000000-0000-4000-8000-000000000002
+      occurred_at: '2026-06-12T06:30:00Z'
+      organization_id: 01000000-0000-4000-8000-000000000001
+      payload:
+        absence_type: annual
+        days_count: 9
+        unit: calendar_days
+    prev_hash: 9e7ca50b36bca7865245767418b63991a06b3350bfd4aad153a4adaea48f74a3
+    entry_hash: 479061030095d2ccd970e57bb60c97b1201e7887d7f529d11db3ff7d022c4cd5
+    hash_algo: sha256
+    request_id: seed
+    trace_id: 98000000-0000-4000-8000-000000000006
+    occurred_at: '2026-06-12T06:30:00+00:00'
+    created_at: '2026-06-12T06:30:00+00:00'
+  idempotency_keys:
+  - id: 27000000-0000-4000-8000-000000000001
+    organization_id: 01000000-0000-4000-8000-000000000001
+    principal_type: user
+    principal_id: 05000000-0000-4000-8000-000000000001
+    method: POST
+    path: /api/v1/agent/tools/propose_leave
+    idempotency_key: demo-propose-leave-0001
+    request_hash: 4d102402f2c4bc2a331a8bd08ef77cefcf1fafad378192245eeb5df50dd80bde
+    state: completed
+    response_status: 201
+    response_body:
+      request_id: 14000000-0000-4000-8000-000000000002
+      status: pending_manager
+    resource_id: 14000000-0000-4000-8000-000000000002
+    expires_at: '2026-06-13T09:30:00+03:00'
+    created_at: '2026-06-12T09:30:00+03:00'
+    updated_at: '2026-06-12T09:30:00+03:00'
+    version: 0
+  outbox_events:
+  - id: 28000000-0000-4000-8000-000000000001
+    organization_id: 01000000-0000-4000-8000-000000000001
+    event_id: 22000000-0000-4000-8000-000000000009
+    aggregate_type: request
+    aggregate_id: 14000000-0000-4000-8000-000000000002
+    event_type: request.submitted
+    payload:
+      absence_type: annual
+      days_count: 9
+    headers:
+      correlation_id: 98000000-0000-4000-8000-000000000009
+    status: published
+    available_at: '2026-06-12T09:30:00+03:00'
+    attempts: 1
+    max_attempts: 5
+    published_at: '2026-06-12T09:30:02+03:00'
+    created_at: '2026-06-12T09:30:00+03:00'
+    updated_at: '2026-06-12T09:30:02+03:00'
+    version: 0
+  - id: 28000000-0000-4000-8000-000000000002
+    organization_id: 01000000-0000-4000-8000-000000000001
+    event_id: 22000000-0000-4000-8000-000000000010
+    aggregate_type: request
+    aggregate_id: 14000000-0000-4000-8000-000000000002
+    event_type: request.routed
+    payload:
+      status: pending_manager
+      approver_user_id: 05000000-0000-4000-8000-000000000004
+    headers:
+      correlation_id: 98000000-0000-4000-8000-000000000010
+    status: pending
+    available_at: '2026-06-12T09:30:05+03:00'
+    attempts: 0
+    max_attempts: 5
+    created_at: '2026-06-12T09:30:05+03:00'
+    updated_at: '2026-06-12T09:30:05+03:00'
+    version: 0
+  - id: 28000000-0000-4000-8000-000000000003
+    organization_id: 01000000-0000-4000-8000-000000000001
+    event_id: 22000000-0000-4000-8000-000000000005
+    aggregate_type: offboarding_case
+    aggregate_id: 1d000000-0000-4000-8000-000000000001
+    event_type: offboarding.initiated
+    payload:
+      employee_id: 06000000-0000-4000-8000-000000000009
+      reason: resignation
+    headers: {}
+    status: published
+    available_at: '2026-06-08T15:00:00+03:00'
+    attempts: 1
+    max_attempts: 5
+    published_at: '2026-06-08T15:00:04+03:00'
+    created_at: '2026-06-08T15:00:00+03:00'
+    updated_at: '2026-06-08T15:00:04+03:00'
+    version: 0
+  - id: 28000000-0000-4000-8000-000000000004
+    organization_id: 01000000-0000-4000-8000-000000000001
+    event_id: null
+    aggregate_type: notification
+    aggregate_id: 21000000-0000-4000-8000-000000000001
+    event_type: notification.delivery_failed
+    payload:
+      notification_id: 21000000-0000-4000-8000-000000000001
+      channel: email
+      recipient_user_id: 05000000-0000-4000-8000-000000000004
+    headers:
+      retryable: true
+    status: dead
+    available_at: '2026-06-12T09:35:00+03:00'
+    attempts: 5
+    max_attempts: 5
+    last_error: SMTP connect timeout after 3s (attempt 5)
+    created_at: '2026-06-12T09:31:00+03:00'
+    updated_at: '2026-06-12T09:35:00+03:00'
+    version: 0
+  dead_letter_events:
+  - id: 29000000-0000-4000-8000-000000000001
+    organization_id: 01000000-0000-4000-8000-000000000001
+    outbox_event_id: 28000000-0000-4000-8000-000000000004
+    event_type: notification.delivery_failed
+    payload:
+      notification_id: 21000000-0000-4000-8000-000000000001
+      channel: email
+      recipient_user_id: 05000000-0000-4000-8000-000000000004
+    error_code: smtp_timeout
+    error_message: SMTP connect timeout after 3s
+    attempts: 5
+    failed_at: '2026-06-12T09:35:00+03:00'
+    created_at: '2026-06-12T09:35:00+03:00'
+  demo_state:
+  - id: 26000000-0000-4000-8000-000000000001
+    organization_id: 01000000-0000-4000-8000-000000000001
+    timezone: Europe/Chisinau
+    clock_instant: '2026-06-15T09:00:00+03:00'
+    clock_frozen: true
+    seed_version: 1.0.0
+    anchor:
+      hr_user_id: 05000000-0000-4000-8000-000000000002
+      hr_employee_id: 06000000-0000-4000-8000-000000000002
+      hr_user_active: false
+      hr_absence_id: 16000000-0000-4000-8000-000000000004
+      hr_maternity_days: 126
+      delegation_rule_id: 11000000-0000-4000-8000-000000000001
+      delegate_user_id: 05000000-0000-4000-8000-000000000001
+      delegate_employee_id: 06000000-0000-4000-8000-000000000001
+      flows_expected_complete:
+      - AC-02
+      - AC-03
+      - AC-04
+      - AC-05
+      - AC-06
+    ledger_seq: 10
+    reset_count: 0
+    last_reset_at: null
+    created_at: '2026-06-15T09:00:00+03:00'
+    updated_at: '2026-06-15T09:00:00+03:00'
+    version: 0

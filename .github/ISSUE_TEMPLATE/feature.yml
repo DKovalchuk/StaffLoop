@@ -1,0 +1,73 @@
+name: Feature request
+description: Propose a new capability or a change in scope.
+title: "[feature] "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        This repository is private and the product scope is locked in `SPEC/01_PRD.yaml`.
+        A feature that changes Tier-0 scope needs a specification change and lead approval
+        before implementation. Do not include secrets or personal data.
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem
+      description: Which user, role, or lifecycle step is blocked today?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed behaviour
+      description: Describe the observable outcome, not the implementation.
+    validations:
+      required: true
+  - type: input
+    id: acceptance
+    attributes:
+      label: Acceptance criterion
+      description: Existing or proposed AC ID and feature file.
+      placeholder: "AC-03 / specs/features/AC-03-leave-conflict.feature"
+    validations:
+      required: true
+  - type: dropdown
+    id: tier
+    attributes:
+      label: Tier
+      options:
+        - Tier 0
+        - Tier 1
+        - Out of scope
+    validations:
+      required: true
+  - type: textarea
+    id: scope
+    attributes:
+      label: Scope and ownership
+      description: Which context, entities, routes, tools, and files are affected?
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered
+      description: Why not use the current flow or a smaller change?
+    validations:
+      required: false
+  - type: textarea
+    id: acceptance-test
+    attributes:
+      label: Proposed Gherkin scenarios
+      description: Give at least one Given/When/Then scenario in domain language.
+    validations:
+      required: true
+  - type: checkboxes
+    id: confirmations
+    attributes:
+      label: Confirmations
+      options:
+        - label: I checked that this is not already covered by an existing AC.
+          required: true
+        - label: I understand that Tier-1 work waits for Tier-0 acceptance and gates.
+          required: true

@@ -1,0 +1,608 @@
+# StaffLoop — machine-readable legal/product glossary (RU / RO / EN)
+#
+# Normative companion to SPEC/07_I18N.yaml (terminology, lint) and SPEC/16_DOCUMENTS.md
+# (document labels). One row per concept; `ro` is the term rendered in the UI, `ro_doc` is the
+# exact form required inside generated documents (defaults to `ro` when omitted).
+#
+# Status of the Romanian forms:
+#   - `review: confirmed_by_brief`  — the form/family is named in the Phase 0 brief or in
+#     SPEC/10_ACCEPTANCE.md and is therefore locked for this delivery.
+#   - `review: pending_native_ro`   — the mapping concept -> RO term is locked, but the exact
+#     legal wording must be confirmed by a native Romanian reviewer (open question Q-05,
+#     `docs/DECISIONS.md`). Do not treat these as legal advice.
+#   - `source` cites the article only where the brief's legal table already cites it. No new
+#     legal values are introduced here.
+#
+# Lint guarantees (implemented by `tools/i18n_lint.py`, see SPEC/07_I18N.yaml §5):
+#   1. `id` is unique and matches ^[a-z][a-z0-9_]*$
+#   2. `ru`, `ro`, `en` are non-empty and have no leading/trailing whitespace
+#   3. `ro_doc`, when present, differs from `ro` only by legal form (no invented words)
+#   4. no value appears as a whole word in another row's `ro_forbidden_doc` / `ro_forbidden_ui`
+#      (Unicode word boundaries; `angajat` must not match `angajator`)
+#   5. `en` values are lowercase except proper nouns and abbreviations
+#
+# Machine consumption: `t()` resolves UI labels from SPEC/07_I18N.yaml catalogs; templates that
+# name a legal concept must use the glossary key, never a literal translation.
+
+glossary:
+  version: "1.0.0"
+  status: normative
+  owner: W5
+  updated: "2026-12-11"
+  spec_ref: SPEC/07_I18N.yaml
+  languages: [ru, ro, en]
+  default_ui_order: [ru, ro, en]
+  term_count: 64
+  pending_native_review: Q-05
+  note: >
+    Romanian is the state language of the Republic of Moldova and the binding language of
+    generated documents. RU and EN terms are UI/translation forms; in documents they appear as
+    marked translations (SPEC/16_DOCUMENTS.md §2). Terms marked `pending_native_ro` are
+    scheduled for native review before the demo; they are not legal advice.
+
+  abbreviations:
+    CIM: "contract individual de muncă"
+    CNAS: "Casa Națională de Asigurări Sociale"
+    IDNP: "identificator numeric personal"
+    FTE: "full-time equivalent / normă întreagă"
+    HR: "human resources / resurse umane"
+
+  terms:
+    # --- identity and roles -------------------------------------------------------------
+    - id: employee
+      group: identity
+      ru: "сотрудник"
+      ro: "salariat"
+      en: "employee"
+      ro_doc: "salariat"
+      ro_forbidden_ui: ["angajat", "muncitor"]
+      ro_forbidden_doc: ["angajat", "muncitor", "personal"]
+      source: "Codul muncii al Republicii Moldova, art. 113(1), art. 120(1), art. 124(1)"
+      review: confirmed_by_brief
+      note: >
+        The code consistently uses "salariat" (e.g. art. 113(1) "tuturor salariaților li se
+        acordă anual..."). "Angajat" is the everyday word but not the code term; UI labels and generated documents
+        must say "salariat". User-authored free text is not linted.
+
+    - id: employer
+      group: identity
+      ru: "работодатель"
+      ro: "angajator"
+      en: "employer"
+      ro_forbidden_ui: []
+      ro_forbidden_doc: ["patron", "firmă"]
+      source: "Codul muncii al Republicii Moldova, art. 120(1) („cu consimțământul angajatorului”), art. 124(1)"
+      review: confirmed_by_brief
+
+    - id: manager
+      group: identity
+      ru: "руководитель"
+      ro: "manager"
+      en: "manager"
+      ro_doc: "conducătorul unității"
+      source: "internal role name; legal head-of-unit form see head_of_unit"
+      review: confirmed_by_brief
+      note: >
+        "Manager" is the product role and is used in the UI. In documents, the signatory title
+        for a unit head is "conducătorul unității" (see head_of_unit).
+
+    - id: head_of_unit
+      group: identity
+      ru: "руководитель подразделения"
+      ro: "conducător al unității"
+      ro_doc: "conducătorul unității"
+      en: "head of unit"
+      source: "Codul muncii al Republicii Moldova, art. 85 (notice term)"
+      review: pending_native_ro
+
+    - id: director
+      group: identity
+      ru: "директор"
+      ro: "director"
+      en: "director"
+      review: confirmed_by_brief
+
+    - id: owner
+      group: identity
+      ru: "собственник"
+      ro: "proprietar"
+      en: "owner"
+      review: pending_native_ro
+      note: "Product role for the legal representative/owner; not a labour-code term."
+
+    - id: hr_specialist
+      group: identity
+      ru: "HR-специалист"
+      ro: "specialist resurse umane"
+      en: "HR specialist"
+      review: pending_native_ro
+
+    - id: accountant
+      group: identity
+      ru: "бухгалтер"
+      ro: "contabil"
+      en: "accountant"
+      review: pending_native_ro
+
+    - id: chief_accountant
+      group: identity
+      ru: "главный бухгалтер"
+      ro: "contabil-șef"
+      en: "chief accountant"
+      source: "Codul muncii al Republicii Moldova, art. 85 (notice term)"
+      review: pending_native_ro
+
+    - id: idnp
+      group: identity
+      ru: "IDNP"
+      ro: "IDNP"
+      en: "IDNP"
+      ro_doc: "IDNP"
+      review: pending_native_ro
+      note: "Personal numeric identifier (state identifier of the Republic of Moldova). Synthetic values only; masked in UI (SPEC/05_UI.md §10)."
+
+    # --- contract and organisation ------------------------------------------------------
+    - id: cim
+      group: contract
+      ru: "трудовой договор (CIM)"
+      ro: "contract individual de muncă (CIM)"
+      en: "individual employment contract (CIM)"
+      ro_doc: "contract individual de muncă"
+      ro_forbidden_ui: ["contract de muncă"]
+      ro_forbidden_doc: ["contract de muncă", "contract de angajare"]
+      review: confirmed_by_brief
+
+    - id: fixed_term_contract
+      group: contract
+      ru: "срочный трудовой договор"
+      ro: "contract individual de muncă pe durată determinată"
+      en: "fixed-term employment contract"
+      review: pending_native_ro
+
+    - id: probation
+      group: contract
+      ru: "испытательный срок"
+      ro: "perioadă de probă"
+      en: "probation period"
+      source: "Codul muncii al Republicii Moldova, art. 60"
+      review: pending_native_ro
+
+    - id: work_schedule
+      group: contract
+      ru: "график работы"
+      ro: "orar de muncă"
+      en: "work schedule"
+      review: pending_native_ro
+
+    - id: org_unit
+      group: contract
+      ru: "структурное подразделение"
+      ro: "subdiviziune structurală"
+      en: "organizational unit"
+      review: pending_native_ro
+
+    - id: position
+      group: contract
+      ru: "должность"
+      ro: "funcție"
+      en: "position"
+      review: pending_native_ro
+
+    # --- leave and calendar -------------------------------------------------------------
+    - id: annual_leave
+      group: leave
+      ru: "ежегодный отпуск (оплачиваемый)"
+      ro: "concediu de odihnă anual"
+      ro_ui_short: "concediu anual"
+      en: "annual leave"
+      ro_forbidden_ui: ["vacanță"]
+      ro_forbidden_doc: ["concediu anual de odihnă", "vacanță"]
+      source: "Codul muncii al Republicii Moldova, art. 112 (Concediul de odihnă anual), art. 113"
+      review: confirmed_by_brief
+      note: >
+        Verified against e-lex.md CM154/2003: art. 112 is titled "Concediul de odihnă anual" and
+        art. 113(1) reads "li se acordă anual un concediu de odihnă plătit, cu o durată minimă de
+        28 de zile calendaristice, cu excepția zilelor de sărbătoare nelucrătoare". Word order
+        "concediu anual de odihnă" is a common paraphrase and is rejected in documents.
+
+    - id: leave_request
+      group: leave
+      ru: "заявление на отпуск"
+      ro: "cerere de concediu"
+      en: "leave request"
+      review: confirmed_by_brief
+
+    - id: leave_balance
+      group: leave
+      ru: "остаток отпуска"
+      ro: "sold de zile de concediu"
+      en: "leave balance"
+      review: pending_native_ro
+
+    - id: unused_leave
+      group: leave
+      ru: "неиспользованный ежегодный отпуск"
+      ro: "concediu de odihnă anual nefolosit"
+      en: "unused annual leave"
+      source: "Codul muncii al Republicii Moldova, art. 119(1)"
+      review: pending_native_ro
+
+    - id: leave_compensation
+      group: leave
+      ru: "компенсация за неиспользованный ежегодный отпуск"
+      ro: "compensarea concediilor de odihnă anuale nefolosite"
+      ro_ui_short: "compensația concediului nefolosit"
+      en: "compensation for unused annual leave"
+      ro_forbidden_doc: ["compensație bănească pentru concediu", "compensație pentru concediu"]
+      source: "Codul muncii al Republicii Moldova, art. 119(1)"
+      review: pending_native_ro
+      note: >
+        art. 119 is titled "Compensarea concediilor de odihnă anuale nefolosite"; the verb form
+        "compensarea" is the code wording, the UI may use the noun "compensația".
+
+    - id: unpaid_leave
+      group: leave
+      ru: "отпуск без сохранения заработной платы"
+      ro: "concediu neplătit"
+      en: "unpaid leave"
+      ro_forbidden_ui: ["concediu fără plată"]
+      ro_forbidden_doc: ["concediu fără plată"]
+      source: "Codul muncii al Republicii Moldova, art. 120"
+      review: confirmed_by_brief
+      note: >
+        Verified against e-lex.md: art. 120 is titled "Concediul neplătit" and grants up to 120
+        calendar days with the employer's consent, by written request, "în care scop se emite un
+        ordin (dispoziție, decizie, hotărâre)". "Concediu fără plată" is the colloquial form and
+        is rejected by the lint.
+
+    - id: time_off
+      group: leave
+      ru: "отгул (по внутренней политике)"
+      ro: "zi liberă acordată de angajator"
+      en: "time off (policy only)"
+      ro_forbidden_doc: ["concediu scurt"]
+      review: confirmed_by_brief
+      note: >
+        Not a statutory leave type; exists only as a policy-level arrangement. The UI must never
+        present it as a legal entitlement (see SPEC/03_POLICIES.yaml).
+
+    - id: legal_holiday
+      group: leave
+      ru: "нерабочий праздничный день"
+      ro: "zi de sărbătoare nelucrătoare"
+      ro_ui_short: "sărbătoare"
+      en: "public holiday"
+      ro_forbidden_ui: ["sărbătoare legală"]
+      ro_forbidden_doc: ["sărbătoare legală"]
+      source: "Codul muncii al Republicii Moldova, art. 111"
+      review: confirmed_by_brief
+      note: >
+        Verified against e-lex.md: art. 111 is titled "Zilele de sărbătoare nelucrătoare" and
+        includes the Hramul bisericii of the locality. "Sărbătoare legală" is the Romanian (RO)
+        wording, not the Moldovan code term.
+
+    - id: non_working_day
+      group: leave
+      ru: "нерабочий день"
+      ro: "zi nelucrătoare"
+      en: "non-working day"
+      source: "Codul muncii al Republicii Moldova, art. 111"
+      review: pending_native_ro
+
+    - id: working_day
+      group: leave
+      ru: "рабочий день"
+      ro: "zi lucrătoare"
+      en: "working day"
+      review: confirmed_by_brief
+
+    - id: calendar_day
+      group: leave
+      ru: "календарный день"
+      ro: "zi calendaristică"
+      en: "calendar day"
+      source: "Codul muncii al Republicii Moldova, art. 113(1)"
+      review: confirmed_by_brief
+
+    - id: split_leave
+      group: leave
+      ru: "разделение отпуска на части"
+      ro: "divizarea concediului în părți"
+      en: "leave split into parts"
+      source: "Codul muncii al Republicii Moldova, art. 115(5)"
+      review: pending_native_ro
+
+    - id: coverage
+      group: leave
+      ru: "обеспеченность персоналом"
+      ro: "acoperirea necesarului de personal"
+      en: "staffing coverage"
+      review: pending_native_ro
+
+    # --- sickness and social insurance --------------------------------------------------
+    - id: sick_leave
+      group: sick
+      ru: "отпуск по временной нетрудоспособности"
+      ro: "concediu medical"
+      en: "sick leave"
+      ro_ui_short: "medical"
+      review: confirmed_by_brief
+
+    - id: medical_certificate
+      group: sick
+      ru: "медицинская справка"
+      ro: "certificat medical"
+      en: "medical certificate"
+      ro_doc: "certificat medical"
+      ro_forbidden_doc: ["adeverință medicală"]
+      review: pending_native_ro
+
+    - id: sick_pay
+      group: sick
+      ru: "пособие по временной нетрудоспособности"
+      ro: "indemnizație pentru incapacitate temporară de muncă"
+      en: "temporary incapacity benefit"
+      source: "CNAS; sick-pay split is configurable (SPEC/03_POLICIES.yaml)"
+      review: pending_native_ro
+
+    - id: cnas
+      group: sick
+      ru: "CNAS"
+      ro: "CNAS"
+      en: "CNAS"
+      ro_doc: "Casa Națională de Asigurări Sociale (CNAS)"
+      review: confirmed_by_brief
+      note: "Abbreviation must be expanded on first use in generated documents."
+
+    # --- maternity and parental ---------------------------------------------------------
+    - id: maternity_leave
+      group: leave
+      ru: "отпуск по беременности и родам"
+      ro: "concediu de maternitate"
+      en: "maternity leave"
+      source: "Codul muncii al Republicii Moldova, art. 124"
+      review: confirmed_by_brief
+
+    - id: parental_leave_paid
+      group: leave
+      ru: "частично оплачиваемый отпуск по уходу за ребёнком"
+      ro: "concediu parțial plătit pentru îngrijirea copilului"
+      ro_doc: "concediu parțial plătit pentru îngrijirea copilului până la vârsta de 3 ani"
+      en: "partially paid parental leave"
+      source: "Codul muncii al Republicii Moldova, art. 124(2)"
+      review: confirmed_by_brief
+      note: >
+        Verified against e-lex.md art. 124, titled "Concediul de maternitate și concediul parțial
+        plătit pentru îngrijirea copilului"; art. 124(2) fixes "până la vârsta de 3 ani".
+
+    - id: parental_leave_unpaid
+      group: leave
+      ru: "дополнительный отпуск по уходу за ребёнком с 3 до 4 лет без сохранения заработной платы"
+      ro: "concediu suplimentar neplătit pentru îngrijirea copilului în vârstă de la 3 la 4 ani"
+      ro_ui_short: "concediu suplimentar neplătit"
+      en: "additional unpaid parental leave (child aged 3 to 4)"
+      ro_forbidden_doc: ["concediu parental neplătit"]
+      source: "Codul muncii al Republicii Moldova, art. 126"
+      review: confirmed_by_brief
+      note: >
+        Verified against e-lex.md: art. 126 is titled exactly "Concediul suplimentar neplătit
+        pentru îngrijirea copilului în vârstă de la 3 la 4 ani". It is additional to maternity
+        and to the partially paid leave, i.e. the product's parental_unpaid type.
+
+
+    # --- offboarding --------------------------------------------------------------------
+    - id: resignation
+      group: offboarding
+      ru: "увольнение по собственному желанию"
+      ro: "demisie"
+      en: "resignation"
+      ro_forbidden_doc: ["eliberare"]
+      source: "Codul muncii al Republicii Moldova, art. 85"
+      review: pending_native_ro
+      note: "The document title is 'Cerere de demisie'; the concept is 'demisie'."
+
+    - id: notice
+      group: offboarding
+      ru: "предупреждение об увольнении"
+      ro: "preaviz"
+      en: "notice"
+      source: "Codul muncii al Republicii Moldova, art. 85"
+      review: confirmed_by_brief
+
+    - id: notice_period
+      group: offboarding
+      ru: "срок предупреждения"
+      ro: "termen de preaviz"
+      en: "notice period"
+      source: "Codul muncii al Republicii Moldova, art. 85"
+      review: pending_native_ro
+
+    - id: termination
+      group: offboarding
+      ru: "прекращение трудового договора"
+      ro: "încetarea contractului individual de muncă"
+      en: "termination of the employment contract"
+      ro_forbidden_doc: ["reziliere"]
+      review: confirmed_by_brief
+
+    - id: dismissal
+      group: offboarding
+      ru: "увольнение по инициативе работодателя"
+      ro: "concediere"
+      en: "dismissal"
+      source: "Codul muncii al Republicii Moldova, art. 86"
+      verify: true
+      verify_note: "art. 86 is not in the brief's verified table; confirm the article before citing it in a document"
+      review: pending_native_ro
+
+    - id: last_working_day
+      group: offboarding
+      ru: "последний рабочий день"
+      ro: "ultima zi de muncă"
+      en: "last working day"
+      review: confirmed_by_brief
+
+    - id: handover
+      group: offboarding
+      ru: "передача дел"
+      ro: "predare-primire"
+      en: "handover"
+      review: pending_native_ro
+
+    - id: alumni
+      group: offboarding
+      ru: "бывшие сотрудники"
+      ro: "foști salariați"
+      en: "alumni (former employees)"
+      review: pending_native_ro
+
+    # --- hiring -------------------------------------------------------------------------
+    - id: hiring
+      group: hiring
+      ru: "найм"
+      ro: "angajare"
+      en: "hiring"
+      review: confirmed_by_brief
+
+    - id: requisition
+      group: hiring
+      ru: "заявка на подбор"
+      ro: "solicitare de angajare"
+      en: "hiring requisition"
+      review: pending_native_ro
+
+    - id: candidate
+      group: hiring
+      ru: "кандидат"
+      ro: "candidat"
+      en: "candidate"
+      review: confirmed_by_brief
+
+    - id: interview
+      group: hiring
+      ru: "собеседование"
+      ro: "interviu"
+      en: "interview"
+      review: confirmed_by_brief
+
+    - id: scorecard
+      group: hiring
+      ru: "оценочный лист"
+      ro: "fișă de evaluare a interviului"
+      en: "interview scorecard"
+      review: pending_native_ro
+
+    - id: offer
+      group: hiring
+      ru: "предложение о работе"
+      ro: "ofertă de angajare"
+      en: "job offer"
+      review: confirmed_by_brief
+
+    # --- documents and payroll ----------------------------------------------------------
+    - id: document
+      group: documents
+      ru: "документ"
+      ro: "document"
+      en: "document"
+      review: confirmed_by_brief
+
+    - id: order
+      group: documents
+      ru: "приказ"
+      ro: "ordin"
+      en: "order (employer order)"
+      ro_forbidden_doc: []
+      source: "Codul muncii al Republicii Moldova, art. 113(1), art. 120(1)"
+      review: confirmed_by_brief
+      note: >
+        art. 120(1) writes "se emite un ordin (dispoziție, decizie, hotărâre)": in the code
+        "dispoziție", "decizie" and "hotărâre" are parenthetical synonyms of "ordin", so they
+        are not forbidden. The product name for the document family stays "ordin".
+
+    - id: adeverinta
+      group: documents
+      ru: "справка с места работы"
+      ro: "adeverință"
+      en: "employment certificate"
+      ro_doc: "adeverință"
+      review: confirmed_by_brief
+
+    - id: dossier
+      group: documents
+      ru: "личное дело"
+      ro: "dosar personal"
+      en: "personnel dossier"
+      review: confirmed_by_brief
+
+    - id: template_version
+      group: documents
+      ru: "версия шаблона"
+      ro: "versiune de șablon"
+      en: "template version"
+      review: confirmed_by_brief
+
+    - id: timesheet
+      group: payroll
+      ru: "табель учёта рабочего времени"
+      ro: "pontaj"
+      en: "timesheet"
+      review: confirmed_by_brief
+
+    - id: borderou
+      group: payroll
+      ru: "расчётная ведомость по отпускам"
+      ro: "borderou"
+      en: "leave and pay statement"
+      review: confirmed_by_brief
+      note: "Internal payroll export name; not a statutory document."
+
+    - id: pay_code
+      group: payroll
+      ru: "код оплаты"
+      ro: "cod de plată"
+      en: "pay code"
+      review: confirmed_by_brief
+
+    # --- access and governance ----------------------------------------------------------
+    - id: delegation
+      group: access
+      ru: "делегирование полномочий"
+      ro: "delegare de atribuții"
+      en: "delegation of authority"
+      review: pending_native_ro
+
+    - id: approver
+      group: access
+      ru: "согласующий"
+      ro: "aprobator"
+      en: "approver"
+      review: pending_native_ro
+
+    - id: policy
+      group: access
+      ru: "внутренняя политика"
+      ro: "politică internă"
+      en: "internal policy"
+      review: pending_native_ro
+
+    - id: audit_log
+      group: access
+      ru: "журнал аудита"
+      ro: "jurnal de audit"
+      en: "audit log"
+      review: pending_native_ro
+
+    - id: request
+      group: access
+      ru: "заявка"
+      ro: "cerere"
+      en: "request"
+      review: confirmed_by_brief
+
+    - id: absence
+      group: access
+      ru: "отсутствие на работе"
+      ro: "absență"
+      en: "absence"
+      review: confirmed_by_brief

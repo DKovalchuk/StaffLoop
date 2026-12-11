@@ -1,0 +1,86 @@
+name: Task
+description: Define an implementation task with acceptance, ownership, and DoD.
+title: "[task] "
+labels: ["task"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        This form is the task brief used by agents and humans. Keep it specific: one task,
+        one branch, one PR. Do not include secrets or personal data.
+  - type: input
+    id: task-id
+    attributes:
+      label: Task ID
+      description: The ID from `SPEC/09_TASKS.yaml`.
+      placeholder: "T05"
+    validations:
+      required: true
+  - type: input
+    id: acceptance
+    attributes:
+      label: Acceptance criteria
+      description: AC IDs and feature files.
+      placeholder: "AC-02, AC-03; specs/features/AC-02-leave-auto-approve.feature"
+    validations:
+      required: true
+  - type: textarea
+    id: goal
+    attributes:
+      label: Goal
+      description: One paragraph describing the observable outcome.
+    validations:
+      required: true
+  - type: textarea
+    id: files
+    attributes:
+      label: Files and ownership
+      description: Exact files the agent may create or edit, and files it must not touch.
+    validations:
+      required: true
+  - type: textarea
+    id: tests
+    attributes:
+      label: Required tests and evidence
+      description: Unit, integration, acceptance, contract, e2e, fault injection.
+    validations:
+      required: true
+  - type: textarea
+    id: dod
+    attributes:
+      label: Definition of Done
+      description: Coverage, i18n, migration, changelog, observability, security, docs.
+    validations:
+      required: true
+  - type: textarea
+    id: dependencies
+    attributes:
+      label: Dependencies and blocked-by
+      description: Task IDs or decisions that must land first.
+    validations:
+      required: false
+  - type: textarea
+    id: out-of-scope
+    attributes:
+      label: Out of scope
+      description: What must not be changed in this task?
+    validations:
+      required: true
+  - type: textarea
+    id: risks
+    attributes:
+      label: Risks and open questions
+      description: Legal, data, security, or cross-owner risks.
+    validations:
+      required: false
+  - type: checkboxes
+    id: dor
+    attributes:
+      label: Definition of Ready
+      options:
+        - label: The task has an AC and at least one Gherkin scenario.
+          required: true
+        - label: Normative inputs and file ownership are written down.
+          required: true
+        - label: Out-of-scope items are explicit.
+          required: true
