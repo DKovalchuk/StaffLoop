@@ -85,6 +85,14 @@ Branch protection rules are configured by the owner/lead; W6 does not create the
 The required-check list must match `docs/engineering/CI_CD.md`; a check is never made
 non-required to merge a red PR.
 
+**Plan limitation (verified 2026-12-11):** GitHub Free does not offer branch protection for
+private repositories; the API returns `403 Upgrade to GitHub Pro`. Until the repository is on
+GitHub Pro/Team/Enterprise, the settings above are the **intended** state, and the
+`docs/engineering/BRANCHING.md` fallback applies: no direct pushes by convention, a PR and CI
+on every change, and lead review. The gap is tracked as `Q-10` in `docs/DECISIONS.md`; it is
+not silently dropped. Actions minutes on the Free plan are limited, so path filters,
+concurrency and caches are mandatory as described in `CI_CD.md`.
+
 ### 2.2 Reviewer: read-only collaborator
 
 - Invite the reviewer as a **Read** collaborator on this single repository; no organization

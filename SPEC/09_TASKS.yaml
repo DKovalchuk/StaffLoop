@@ -19,7 +19,7 @@ tasks:
       - "Makefile targets: setup, dev, test, verify, lint, format, typecheck, migrate, seed, demo-reset, prod-up, prod-smoke"
       - "GitHub Actions ci.yml, e2e.yml, release.yml, nightly.yml pinned by SHA"
       - "ruff, mypy, pytest, pytest-bdd, coverage, diff-cover, pre-commit, commitizen configured"
-      - "branch protection applied; required checks documented"
+      - "branch protection applied if the plan supports it; otherwise the plan limitation and the convention/CI fallback are recorded in docs/DECISIONS.md"
       - "CI green on the initial scaffold; image builds; make verify runs"
     ac: []
 

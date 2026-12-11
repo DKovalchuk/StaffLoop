@@ -55,7 +55,7 @@
 | Q-07 | Нужен ли публичный demo URL | заказчик | Delivery |
 | Q-08 | E-sign/API и число сотрудников | заказчик | Tier-1, KPI-модель |
 | Q-09 | GitHub org/имя репозитория | владелец | По умолчанию `DKovalchuk/StaffLoop` |
-| Q-10 | GitHub plan (Free/Pro/Team) | владелец | CodeQL, минуты Actions |
+| Q-10 | GitHub plan (Free/Pro/Team) | владелец | CodeQL, минуты Actions, branch protection; текущий Free private не даёт protection — fallback в `docs/engineering/BRANCHING.md`, попытка 2026-12-11 вернула 403 |
 
 ## 4. ADR
 
