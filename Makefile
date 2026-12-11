@@ -74,7 +74,9 @@ test-contract:
 
 coverage:
 	$(UV_ENV) $(UV) run coverage erase
-	$(UV_ENV) $(UV) run coverage run -m pytest -m "unit or acceptance"
+	$(UV_ENV) $(UV) run coverage run --parallel-mode -m pytest -m "unit or acceptance"
+	$(UV_ENV) $(UV) run coverage run --parallel-mode -m pytest -m integration
+	$(UV_ENV) $(UV) run coverage combine
 	$(UV_ENV) $(UV) run coverage report --fail-under=80
 	$(UV_ENV) $(UV) run coverage report --include="src/staffloop/domain/*" --fail-under=90
 

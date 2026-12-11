@@ -10,9 +10,13 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 - Normative architecture and code pattern guide (`docs/engineering/PATTERNS.md`); AGENTS.md,
   RULES.md, and DDD.md updated to reference it (D-22).
-
-### Added
-
+- Canonical PostgreSQL schema applied by the first Alembic revision (`0001`), generated
+  verbatim from `SPEC/11_DATA_MODEL.sql`; 41 tables, append-only guards, deferred FKs.
+- Domain kernel: typed errors, entities/aggregate roots, immutable domain events.
+- Hash-chained audit trail with canonical JSON and a PostgreSQL adapter using an advisory
+  transaction lock; verification reports the first broken entry.
+- Domain event store adapter and a virtual clock backed by `demo_state`.
+- PostgreSQL migration tests on an isolated schema and architecture tests for domain purity.
 - T01 scaffold: Python 3.12/uv project, FastAPI app factory, health/version/metrics
   endpoints, DDD package layout, settings, clock, domain id helper, Alembic skeleton,
   tests, Docker dev/prod compose skeletons, Makefile, CI workflows, pre-commit and
