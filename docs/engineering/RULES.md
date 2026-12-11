@@ -37,6 +37,10 @@ specification disagree, the specification wins and this file is patched in the s
 15. **Quality gates are monotonic.** Domain branch coverage is at least 90%, overall branch
     coverage at least 80%, changed lines at least 85%, and all AC-01 through AC-16 have
     passing acceptance coverage. Thresholds never decrease.
+16. **Named patterns, not slogans.** Code follows [`PATTERNS.md`](PATTERNS.md): aggregate
+    methods, value objects, use cases, ports and adapters, unit of work, explicit data
+    mappers, constructor injection, and the rejected-pattern list. An abstraction without a
+    witness (a test fake, a second use case, a second implementation) is scope creep.
 
 ## 2. Definition of Ready (DoR)
 
@@ -205,3 +209,24 @@ A PR is done only when all items below are true.
   missing, a dependency is unmaintained, a gate cannot pass without weakening, a file
   outside the task ownership must change, or two specifications conflict.
 - Record accepted exceptions in the PR and, when durable, in `docs/DECISIONS.md`.
+
+## 11. Architecture and code patterns
+
+[`PATTERNS.md`](PATTERNS.md) is normative together with this file. The short version:
+
+- One use case = one class = one public `execute` = one transaction.
+- Domain rules live in aggregate methods or the policy engine, never in routers, templates,
+  SQL, or scheduled jobs.
+- Every external dependency crosses a port; adapters are constructed only in `bootstrap`.
+- Repositories speak aggregates; query services return DTOs for reads. No `Repository[T]`,
+  no query DSL in a repository, no ORM row in a template.
+- Persistence uses explicit data mappers and optimistic locking; no lazy loading.
+- Dependencies are constructor arguments; no service locator, global container, or
+  import-time singleton.
+- Prefer immutable value objects and typed errors; no boolean flag parameters that change
+  behaviour, no `**kwargs` plumbing across layers.
+- No speculative generic base classes or interfaces with a single implementation and no
+  test fake. Add the abstraction when the second case arrives.
+- Naming and layout follow the tables in `PATTERNS.md` §8; no `utils.py`, `helpers.py`,
+  `base_service.py`, `Manager`, `Processor`, or `Impl` dumping grounds.
+- The anti-patterns in `PATTERNS.md` §9 are review blockers.
