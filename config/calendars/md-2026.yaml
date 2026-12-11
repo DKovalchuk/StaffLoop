@@ -1,0 +1,471 @@
+# StaffLoop holiday calendar - Republic of Moldova, 2026
+# Legal basis: Codul muncii art. 111 (e-Lex 2026-10-28, per Phase 0 brief).
+# This file is configuration, not legal advice.
+#
+# 2026 Orthodox Easter is COMPUTED and TESTED:
+#   Julian date 2026-03-30 + 13 days = Gregorian 2026-04-12 (Sunday).
+#   Cross-checked with python-dateutil EASTER_ORTHODOX on 2026-12-11.
+#   Easter day 2 = 2026-04-13; Monday one week after Easter = 2026-04-20.
+#
+# The local hram and the 2026 rest-day transfer decision are NOT in the Phase 0
+# brief; both are marked verify: true and left unresolved rather than invented.
+
+calendar:
+  id: md-2026
+  name: "Moldova - public holidays and non-working days, 2026"
+  country_code: MD
+  jurisdiction: Republic of Moldova
+  timezone: Europe/Chisinau
+  year: 2026
+  version: 1
+  status: draft_verified
+  verified_on: 2026-12-11
+  source_version: "e-Lex 2026-10-28"
+  legal_basis:
+    act: "Codul muncii al Republicii Moldova, nr. 154/2003"
+    article: "art. 111"
+    source_id: SRC-CM-111
+    official_source: "https://www.legis.md/cautare/getResults?doc_id=155518&lang=ro"
+    consolidation_source: "https://e-lex.md/eli/md/cod/2003/154/ro@2026-10-28#tit_IV__chp_2__art_111"
+    canonical_source_note: >-
+      e-Lex is an unofficial consolidation and points to legis.md and Monitorul
+      Oficial as canonical. The Phase 0 brief pins e-Lex 2026-10-28.
+  counting:
+    week_start: monday
+    weekend: [saturday, sunday]
+    standard_work_week: "Monday-Friday, unless the employee's schedule says otherwise"
+    holiday_effect: non_working_day
+    holiday_in_annual_leave: excluded
+    holiday_on_weekend: "still a non-working day; no automatic transfer, see transfers"
+    duplicate_dates_count_once: true
+    easter_confession: orthodox
+    easter_calendar: julian_computed_gregorian_display
+  usage:
+    annual_leave: >-
+      Annual leave is counted in calendar days excluding the public holidays in
+      this calendar (art. 111; SPEC/03_POLICIES.yaml annual_holidays_excluded).
+    sick_leave: >-
+      Sick leave is counted in calendar days; public holidays are not excluded
+      from the sick episode count (SPEC/03_POLICIES.yaml sick_flow).
+    unpaid_leave: >-
+      Unpaid leave is counted in calendar days; public holidays are not excluded
+      from the 120-day statutory maximum.
+    coverage: >-
+      Public holidays are non-working days for coverage unless a
+      CoverageRequirement explicitly covers continuous operations.
+    payroll: >-
+      The calendar supplies dates only; pay codes and pontaj/borderou mapping are
+      owned by SPEC/16_DOCUMENTS.md.
+
+easter_2026:
+  confession: orthodox
+  algorithm: alexandrine_meeus_julian
+  julian_date: 2026-03-30
+  gregorian_offset_days: 13
+  date: 2026-04-12
+  weekday: sunday
+  computed: true
+  tested: true
+  test:
+    assertion: "dateutil.easter(2026, method=EASTER_ORTHODOX) == date(2026, 4, 12)"
+    cross_check: "Meeus Julian algorithm gives 2026-03-30 Julian; +13 days = 2026-04-12 Gregorian."
+    expected: 2026-04-12
+    status: verified
+    verified_on: 2026-12-11
+    verified_by: "W1, Python datetime + python-dateutil"
+  derived_dates:
+    - id: easter_day_2
+      date: 2026-04-13
+      rule: "second Easter day"
+    - id: memorial_monday
+      date: 2026-04-20
+      rule: "Monday one week after Easter"
+  note: >-
+    Easter is a moveable feast; the dates are computed, not hardcoded from a
+    table. AC-13 must test the computation and the derived dates.
+
+easter_algorithm:
+  generic: true
+  name: alexandrine_meeus_julian
+  tested_years: [2026]
+  tested_on: 2026-12-11
+  other_test_years_owner: "SPEC/14_AVAILABILITY.md"
+  note: >-
+    AC-13 asks for computed Easter test vectors for the test years. W1 supplies
+    2026 in this calendar; additional years belong to the availability spec so
+    there is one algorithm and one set of vectors.
+
+holidays:
+  - id: new_year
+    date: 2026-01-01
+    weekday: thursday
+    kind: fixed
+    names:
+      ro: "Anul Nou"
+      ru: "Новый год"
+      en: "New Year's Day"
+    legal_ref: "art. 111(1)(a)"
+    working_day: false
+    source_id: SRC-CM-111
+    verify: false
+
+  - id: old_style_christmas_day_1
+    date: 2026-01-07
+    weekday: wednesday
+    kind: fixed
+    names:
+      ro: "Nașterea lui Isus Hristos (Crăciunul pe stil vechi) - ziua 1"
+      ru: "Рождество Христово (по старому стилю) - день 1"
+      en: "Nativity of Jesus Christ (Old Style Christmas) - day 1"
+    legal_ref: "art. 111(1)(b)"
+    working_day: false
+    source_id: SRC-CM-111
+    verify: false
+
+  - id: old_style_christmas_day_2
+    date: 2026-01-08
+    weekday: thursday
+    kind: fixed
+    names:
+      ro: "Nașterea lui Isus Hristos (Crăciunul pe stil vechi) - ziua 2"
+      ru: "Рождество Христово (по старому стилю) - день 2"
+      en: "Nativity of Jesus Christ (Old Style Christmas) - day 2"
+    legal_ref: "art. 111(1)(b)"
+    working_day: false
+    source_id: SRC-CM-111
+    verify: false
+
+  - id: international_womens_day
+    date: 2026-03-08
+    weekday: sunday
+    kind: fixed
+    names:
+      ro: "Ziua internațională a femeii"
+      ru: "Международный женский день"
+      en: "International Women's Day"
+    legal_ref: "art. 111(1)(c)"
+    working_day: false
+    source_id: SRC-CM-111
+    verify: false
+    note: "Falls on a Sunday in 2026; no automatic transfer in this calendar."
+
+  - id: easter_day_1
+    date: 2026-04-12
+    weekday: sunday
+    kind: computed
+    names:
+      ro: "Paștele - prima zi"
+      ru: "Пасха - первый день"
+      en: "Easter Day 1"
+    legal_ref: "art. 111(1)(d)"
+    formula: "orthodox_easter(2026)"
+    working_day: false
+    source_id: SRC-CM-111
+    verify: false
+
+  - id: easter_day_2
+    date: 2026-04-13
+    weekday: monday
+    kind: computed
+    names:
+      ro: "Paștele - a doua zi"
+      ru: "Пасха - второй день"
+      en: "Easter Day 2"
+    legal_ref: "art. 111(1)(d)"
+    formula: "orthodox_easter(2026) + 1 day"
+    working_day: false
+    source_id: SRC-CM-111
+    verify: false
+
+  - id: memorial_monday
+    date: 2026-04-20
+    weekday: monday
+    kind: computed
+    names:
+      ro: "Paștele Blajinilor (lunea la o săptămână după Paște)"
+      ru: "Понедельник через неделю после Пасхи (поминовение усопших)"
+      en: "Monday one week after Easter (Memorial Day)"
+    legal_ref: "art. 111(1)(e)"
+    formula: "orthodox_easter(2026) + 8 days"
+    working_day: false
+    source_id: SRC-CM-111
+    verify: false
+
+  - id: labour_day
+    date: 2026-05-01
+    weekday: friday
+    kind: fixed
+    names:
+      ro: "Ziua internațională a solidarității oamenilor muncii"
+      ru: "День международной солидарности трудящихся"
+      en: "International Workers' Solidarity Day"
+    legal_ref: "art. 111(1)(f)"
+    working_day: false
+    source_id: SRC-CM-111
+    verify: false
+
+  - id: victory_and_europe_day
+    date: 2026-05-09
+    weekday: saturday
+    kind: fixed
+    names:
+      ro: "Ziua Victoriei și a comemorării eroilor căzuți pentru independența Patriei; Ziua Europei"
+      ru: "День Победы и памяти героев, павших за независимость Родины; День Европы"
+      en: "Victory Day and Commemoration of Heroes; Europe Day"
+    legal_ref: "art. 111(1)(g); art. 111(1)(g1)"
+    working_day: false
+    source_id: SRC-CM-111
+    verify: false
+    note: >-
+      Two legal holidays share 9 May (Victory Day and Europe Day). The date counts
+      once as a non-working day; duplicate_dates_count_once is true. Falls on a
+      Saturday in 2026; no automatic transfer in this calendar.
+
+  - id: childrens_day
+    date: 2026-06-01
+    weekday: monday
+    kind: fixed
+    names:
+      ro: "Ziua Internațională a Copilului"
+      ru: "Международный день защиты детей"
+      en: "International Children's Day"
+    legal_ref: "art. 111(1)(g2)"
+    working_day: false
+    source_id: SRC-CM-111
+    verify: false
+
+  - id: independence_day
+    date: 2026-08-27
+    weekday: thursday
+    kind: fixed
+    names:
+      ro: "Ziua Independenței"
+      ru: "День независимости"
+      en: "Independence Day"
+    legal_ref: "art. 111(1)(h)"
+    working_day: false
+    source_id: SRC-CM-111
+    verify: false
+
+  - id: romanian_language_day
+    date: 2026-08-31
+    weekday: monday
+    kind: fixed
+    names:
+      ro: "Ziua Limbii Române"
+      ru: "День румынского языка"
+      en: "Romanian Language Day"
+    legal_ref: "art. 111(1)(i)"
+    working_day: false
+    source_id: SRC-CM-111
+    verify: false
+
+  - id: new_style_christmas
+    date: 2026-12-25
+    weekday: friday
+    kind: fixed
+    names:
+      ro: "Nașterea lui Isus Hristos (Crăciunul pe stil nou)"
+      ru: "Рождество Христово (по новому стилю)"
+      en: "Nativity of Jesus Christ (New Style Christmas)"
+    legal_ref: "art. 111(1)(i1)"
+    working_day: false
+    source_id: SRC-CM-111
+    verify: false
+
+local_hram:
+  id: local_hram
+  date: null
+  weekday: null
+  kind: local
+  names:
+    ro: "Hramul localității"
+    ru: "Храмовый праздник населённого пункта"
+    en: "Local patronal feast (hram)"
+  legal_ref: "art. 111(1)(j)"
+  date_rule: >-
+    The day of the hram of the church in the respective locality, declared by the
+    local council of the municipality, city, commune or village.
+  working_day: false
+  source_id: SRC-CM-111
+  verify: true
+  placeholder: true
+  resolution_required: true
+  resolution_owner: "seed / HR"
+  reason: >-
+    The Phase 0 brief requires a local hram but does not provide the demo
+    locality or its 2026 date. Do not pick a city date silently.
+  effect_if_unresolved: >-
+    No local hram date is added; the calendar remains valid and the gap is
+    reported as OQ-LEGAL-08.
+  note: "Resolve per locality in the HolidayCalendar seed; keep one hram date per locality."
+
+transfers:
+  legal_ref: "art. 111(5)"
+  mechanism:
+    private_employer: >-
+      The head of the unit may transfer rest days or working days to other dates
+      by order, after consulting employee representatives.
+    public_authorities: >-
+      For public authorities and institutions, the right to transfer rest days or
+      working days, including by changing the daily working time, belongs to the
+      Government.
+  decision_2026:
+    id: null
+    authority: null
+    decided_on: null
+    affected_dates: []
+    verify: true
+    source_id: SRC-CM-111
+    reason: >-
+      The 2026 transfer decision is not in the Phase 0 brief and was not fetched.
+      No transfer dates are encoded.
+  overrides: []
+  override_schema:
+    fields:
+      - id
+      - from_date
+      - to_date
+      - authority
+      - decision_ref
+      - scope
+      - source_id
+      - verify
+  effect_if_empty: >-
+    No rest-day transfers are applied. Public holidays that fall on a weekend
+    remain non-working and are not moved to a working day.
+  note: >-
+    Transfers are employer-specific for private units and Government-specific for
+    public authorities. Do not copy a public-sector calendar into a private
+    employer's calendar without an order.
+
+weekend_collisions_2026:
+  - id: wc_womens_day
+    date: 2026-03-08
+    holiday_id: international_womens_day
+    weekday: sunday
+    note: "No automatic transfer; a transfer would require an art. 111(5) decision."
+  - id: wc_victory_europe_day
+    date: 2026-05-09
+    holiday_id: victory_and_europe_day
+    weekday: saturday
+    note: "No automatic transfer; a transfer would require an art. 111(5) decision."
+  - id: wc_easter_sunday
+    date: 2026-04-12
+    holiday_id: easter_day_1
+    weekday: sunday
+    note: >-
+      Easter day 1 is Sunday by definition; day 2 (Monday) and the memorial
+      Monday are working-day holidays.
+
+public_holiday_dates_2026:
+  - 2026-01-01
+  - 2026-01-07
+  - 2026-01-08
+  - 2026-03-08
+  - 2026-04-12
+  - 2026-04-13
+  - 2026-04-20
+  - 2026-05-01
+  - 2026-05-09
+  - 2026-06-01
+  - 2026-08-27
+  - 2026-08-31
+  - 2026-12-25
+
+working_day_examples_2026:
+  - date: 2026-01-02
+    weekday: friday
+    note: "Day after New Year; working unless a transfer says otherwise."
+  - date: 2026-01-05
+    weekday: monday
+    note: "First Monday of January; working."
+  - date: 2026-03-09
+    weekday: monday
+    note: "Day after Women's Day (Sunday); working."
+  - date: 2026-04-14
+    weekday: tuesday
+    note: "Day after Easter day 2; working."
+  - date: 2026-05-04
+    weekday: monday
+    note: "Working Monday after Labour Day."
+  - date: 2026-06-02
+    weekday: tuesday
+    note: "Day after Children's Day; working."
+  - date: 2026-09-01
+    weekday: tuesday
+    note: "Day after Romanian Language Day; working."
+  - date: 2026-12-28
+    weekday: monday
+    note: "Working Monday after Christmas; no transfer encoded."
+
+sources:
+  - id: SRC-CM-111
+    title: "Codul muncii art. 111 - Zilele de sărbătoare nelucrătoare"
+    type: unofficial_consolidation
+    url: "https://e-lex.md/eli/md/cod/2003/154/ro@2026-10-28#tit_IV__chp_2__art_111"
+    article_page: "https://e-lex.md/eli/md/cod/2003/154/ro/tit_IV__chp_2__art_111"
+    version: "2026-10-28"
+    accessed_on: 2026-12-11
+    note: >-
+      e-Lex is an unofficial consolidation. The article page was read on
+      2026-12-11 and matches the Phase 0 brief holiday list.
+  - id: SRC-ELI
+    title: "e-Lex consolidation, Codul muncii, version 2026-10-28"
+    type: unofficial_consolidation
+    url: "https://e-lex.md/eli/md/cod/2003/154/ro@2026-10-28"
+    version: "2026-10-28"
+    accessed_on: 2026-12-11
+  - id: SRC-CM-ACT
+    title: "Codul muncii - act record on the official portal"
+    type: official
+    url: "https://www.legis.md/cautare/getResults?doc_id=155518&lang=ro"
+    pdf_url: "https://www.legis.md/cautare/downloadpdf/155518"
+    version: "e-Lex 2026-10-28"
+    accessed_on: 2026-12-11
+    note: "Official portal; automated fetch returned HTTP 403 on 2026-12-11. Manual review required."
+  - id: SRC-MONITORUL
+    title: "Monitorul Oficial al Republicii Moldova"
+    type: official
+    url: "https://monitorul.gov.md/"
+    accessed_on: 2026-12-11
+    note: "Canonical publication source named by e-Lex."
+  - id: SRC-BRIEF
+    title: StaffLoop Phase 0 working brief
+    type: internal
+    url: null
+    version: "2026-12-11"
+    accessed_on: 2026-12-11
+    committed: false
+
+validation:
+  easter_algorithm_cross_checked: true
+  easter_expected: 2026-04-12
+  easter_test: "dateutil.easter(2026, EASTER_ORTHODOX)"
+  distinct_public_holiday_dates: 13
+  all_dates_in_2026: true
+  weekday_values_checked: true
+  names_in_locales: [ro, ru, en]
+  duplicate_date_policy: "count once as a non-working day"
+  hram_resolved: false
+  transfers_encoded: false
+  checked_on: 2026-12-11
+  checked_by: "W1, Python datetime + python-dateutil"
+  open_questions: [OQ-LEGAL-07, OQ-LEGAL-08, OQ-LEGAL-13]
+
+notes:
+  - "2026 Orthodox Easter is computed, not copied: 2026-04-12 Gregorian."
+  - "Easter day 2 is 2026-04-13; the memorial Monday is 2026-04-20."
+  - "9 May carries both Victory Day and Europe Day; the date counts once."
+  - "8 March and 9 May fall on a weekend in 2026; no transfer is encoded."
+  - "The local hram is intentionally null and verify: true."
+  - "The 2026 transfer decision is intentionally empty and verify: true."
+  - "e-Lex lists a newer 2026-12-09 version in force; this file is pinned to 2026-10-28 per the brief."
+
+changelog:
+  - version: 1
+    date: 2026-12-11
+    change: >-
+      Initial 2026 Moldova holiday calendar: 13 public holiday dates, computed
+      Orthodox Easter and derived days, unresolved local hram and rest-day
+      transfers with verify: true, ro/ru/en names.

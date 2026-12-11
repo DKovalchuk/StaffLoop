@@ -1,0 +1,754 @@
+spec: SPEC/07_I18N.yaml
+spec_version: "1.1.0"
+status: normative
+owner: W5
+date: "2026-12-11"
+normative_language: en
+scope: >
+  Locales, catalog format, key grammar, plural selection, fallback, glossary enforcement,
+  formatting, and DOCX locale rules for StaffLoop. Implementation tasks: T07 (UI shell, locale
+  switcher) and T12 (all strings, plural tests, lint). Phase 0 defines the contract; the actual
+  catalog files and the lint tool are Phase 1 artifacts.
+
+references:
+  source_of_truth:
+    - SPEC/00_INDEX.md
+    - docs/PROJECT.md
+    - config/i18n/glossary.yaml
+  acceptance: [AC-08, AC-06, AC-11]
+  decisions: [D-11, ADR-0007]
+  ui: SPEC/05_UI.md
+  documents: SPEC/16_DOCUMENTS.md
+  nfr: SPEC/08_NFR.yaml
+  glossary: config/i18n/glossary.yaml
+
+# ---------------------------------------------------------------------------------------
+# 1. Locales
+# ---------------------------------------------------------------------------------------
+locales:
+  supported: [ru, ro, en]
+  fallback: en
+  default: ru
+  default_configurable: true
+  default_env: DEFAULT_LOCALE
+  default_rationale: >
+    The demo audience and the recorded walkthrough are Russian-speaking, so the seed opens in
+    ru. Romanian is the state language and the binding language of generated documents, so the
+    document locale is independent of the UI locale (see §8). The fallback stays `en` as
+    required by the brief and SPEC/01_PRD.yaml, regardless of the default UI locale.
+  legal_language: ro
+  document_locales: [ro, ru, en]
+  timezone: Europe/Chisinau
+  week_start: monday
+  currency: MDL
+  bcp47:
+    ru: ru
+    ro: ro
+    en: en
+  formatting_locale:
+    ru: ru
+    ro: ro_MD
+    en: en_GB
+  formatting_locale_note: >
+    Babel/CLDR tags are used for formatting only. `ro_MD` gives MD number grouping and MD
+    month names; `en_GB` is used for `en` because the product must not render US-style dates,
+    while the catalog language stays plain `en`.
+  script:
+    ru: Cyrillic
+    ro: Latin
+    en: Latin
+  resolution_order:
+    - "explicit ?lang=ru|ro|en (GET routes only)"
+    - "session value set at sign-in or by the switcher"
+    - "user preference stored on the session (not on Person)"
+    - "DEFAULT_LOCALE"
+    - "fallback en"
+
+# ---------------------------------------------------------------------------------------
+# 1a. Legal terminology locked against the code (evidence)
+# ---------------------------------------------------------------------------------------
+legal_terms:
+  source: "e-lex.md, Codul muncii al Republicii Moldova CM154/2003, version 2026-10-28"
+  fetched_at: "2026-12-11"
+  method: "article titles and text read on e-lex.md (official source: legis.md)"
+  locked_ro:
+    employee: "salariat"
+    employer: "angajator"
+    annual_leave: "concediu de odihnă anual"
+    unused_leave: "concediu de odihnă anual nefolosit"
+    leave_compensation: "compensarea concediilor de odihnă anuale nefolosite"
+    unpaid_leave: "concediu neplătit"
+    public_holiday: "zi de sărbătoare nelucrătoare"
+    sick_leave: "concediu medical"
+    maternity_leave: "concediu de maternitate"
+    parental_paid: "concediu parțial plătit pentru îngrijirea copilului"
+    parental_unpaid: "concediu suplimentar neplătit pentru îngrijirea copilului în vârstă de la 3 la 4 ani"
+    order: "ordin (dispoziție, decizie, hotărâre) — art. 120(1)"
+  article_map:
+    annual_leave: "art. 112, 113(1), 115"
+    leave_compensation: "art. 119(1), (2)"
+    unpaid_leave: "art. 120(1), (2)"
+    public_holiday: "art. 111(1)"
+    sick_leave: "art. 123"
+    maternity_leave: "art. 124(1)"
+    parental_paid: "art. 124(2)-(6)"
+    parental_unpaid: "art. 126"
+  note: >
+    These forms replace the paraphrases used during drafting ("concediu anual de odihnă",
+    "concediu fără plată", "sărbătoare legală"). They are the strings the DOCX templates and the
+    UI must use; config/i18n/glossary.yaml carries them per term, and the lint rejects the
+    paraphrases. Terms not listed here remain `pending_native_ro` (Q-05).
+
+# ---------------------------------------------------------------------------------------
+# 2. Plural selection (Babel / CLDR)
+# ---------------------------------------------------------------------------------------
+plural:
+  provider: babel
+  api: "babel.core.Locale('<tag>').plural_form(n)"
+  categories_cldr: [zero, one, two, few, many, other]
+  locales:
+    en:
+      tag: en
+      categories: [one, other]
+      required_categories: [one, other]
+      rule_text: "one: i = 1 and v = 0"
+      examples:
+        one: [1]
+        other: [0, 2, 5, 11, 19, 20, 21, 101, 1.5]
+    ro:
+      tag: ro_MD
+      categories: [one, few, other]
+      required_categories: [one, few, other]
+      rule_text: "one: i = 1 and v = 0; few: v != 0 or n = 0 or n % 100 = 2..19; other: everything else"
+      examples:
+        one: [1]
+        few: [0, 2, 5, 19, 101, 1.5]
+        other: [20, 21, 100, 111]
+      note: >
+        Romanian selects `few` for 101 (n % 100 = 1 is inside 2..19), and `other` for 20
+        ("20 de cereri"). The "de" appears only in the `other` category; this is the single most
+        common Romanian plural bug.
+    ru:
+      tag: ru
+      categories: [one, few, many, other]
+      required_categories: [one, few, many, other]
+      rule_text: >
+        one: v = 0 and i % 10 = 1 and i % 100 != 11; few: v = 0 and i % 10 = 2..4 and
+        i % 100 != 12..14; many: v = 0 and (i % 10 = 0 or i % 10 = 5..9 or i % 100 = 11..14);
+        other: everything else
+      examples:
+        one: [1, 21, 101]
+        few: [2, 3, 4, 22]
+        many: [0, 5, 11, 12, 14, 19, 20, 111]
+        other: [1.5, 2.5]
+  other_category_required_for: [ru, ro, en]
+  other_reason: >
+    CLDR falls through to `other` for any value not matched by a rule (for ru/ro this is
+    normally a decimal such as 1.5). A catalog without `other` can crash at runtime, so `other`
+    is mandatory for every locale.
+  test_values: [1, 2, 5, 19, 20, 101]
+  guard_values: [0, 21, 111, 1.5]
+  negative_values: "format the absolute value, prefix with a minus sign; never pass negatives to plural_form"
+  decimals: "plural_form receives the numeric value; 1.0 renders as `one` only if v = 0, so pass int when the domain value is a whole number"
+
+# ---------------------------------------------------------------------------------------
+# 3. Catalog format
+# ---------------------------------------------------------------------------------------
+catalog:
+  format: json
+  encoding: utf-8
+  bom: false
+  file_path: "config/i18n/{locale}.json"
+  phase_0_state: >
+    Contract only. No catalog files exist in Phase 0 (T12 creates them). This document and
+    config/i18n/glossary.yaml are the only Phase 0 i18n artifacts.
+  structure: flat_object_with_dotted_keys
+  value_types:
+    string: "singular message"
+    object: "plural message keyed by CLDR category of that locale"
+  sorted_keys: true
+  indentation: 2
+  trailing_newline: true
+  html: forbidden
+  example_singular: |
+    {
+      "nav.cabinet": "Кабинет",
+      "requests.form.title": "Заявление на отпуск"
+    }
+  example_plural: |
+    {
+      "requests.count": {
+        "one": "{n} заявка",
+        "few": "{n} заявки",
+        "many": "{n} заявок",
+        "other": "{n} заявки"
+      }
+    }
+  key_normalization: "lowercase ASCII only; no diacritics in keys; the locale never appears in a key"
+
+placeholders:
+  syntax: "{name}"
+  grammar: '^\{[a-z][a-z0-9_]*\}$'
+  named_only: true
+  positional: forbidden
+  printf_percent: forbidden
+  icu_plural_syntax: forbidden
+  max_per_message: 3
+  reserved:
+    n: "plural count; required in every plural category of a plural message"
+  interpolation: "str.format_map with a strict mapping; an unknown placeholder in the mapping is a bug, an unknown placeholder in the catalog is a lint failure"
+  html_escaping: "Jinja autoescape; `|safe` is not allowed for catalog values"
+
+# ---------------------------------------------------------------------------------------
+# 4. Key grammar and namespaces
+# ---------------------------------------------------------------------------------------
+keys:
+  regex: '^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*){1,4}$'
+  segments: "2..5"
+  separator: "."
+  segment_regex: '^[a-z][a-z0-9_]*$'
+  plural_suffix_keys: forbidden
+  locale_in_key: forbidden
+  examples_valid:
+    - nav.cabinet
+    - cabinet.balance.days_left
+    - status.request.auto_approved
+    - errors.forbidden.title
+    - absence_type.parental_paid
+    - documents.dossier.manifest_title
+  examples_invalid:
+    - Nav.Cabinet
+    - nav-cabinet
+    - requests.count.one
+    - ru.nav.cabinet
+    - nav..cabinet
+    - nav.cabinet.
+  namespaces:
+    common: "shared actions and labels (save, cancel, back, retry, close, loading, empty)"
+    nav: "navigation and page titles"
+    auth: "sign-in, session, access"
+    role: "role names"
+    status: "state machines; one key per entity and canonical status"
+    absence_type: "annual, sick, unpaid, maternity, parental_paid, parental_unpaid, time_off"
+    cabinet: "employee cabinet"
+    requests: "request list, wizard, sick report, resignation"
+    manager: "inbox, decisions, alternatives, team calendar"
+    director: "exceptions, batch sign, veto"
+    hr: "requisitions, candidates, interviews, scorecards, offers, offboarding"
+    accountant: "exports, periods, pay codes"
+    calendar: "calendars, holidays, coverage"
+    policies: "policy viewer and thresholds"
+    documents: "document metadata, dossier, manifests"
+    demo: "demo panel, ledger, counters"
+    offline: "offline and degraded-mode banners"
+    errors: "HTTP and problem codes"
+    validation: "field validation messages"
+    units: "days, hours, FTE, periods"
+    audit: "audit verification"
+    policy: "policy facts and reason sentences (rendered in traces)"
+    docs: "labels and fixed phrases used inside generated DOCX"
+    email: "first line of stubbed e-mail notifications"
+  status_key_rule: >
+    Every canonical (entity, status) pair in SPEC/02_DOMAIN.yaml must have
+    `status.<entity>.<status>` in all three locales. `draft`, `sent`, `accepted` and similar
+    values therefore repeat per entity instead of sharing a global key, because a document
+    "draft" and an offer "draft" are not the same label in ru/ro.
+  absence_type_key_rule: >
+    Every absence type in SPEC/03_POLICIES.yaml must have `absence_type.<type>`; `time_off`
+    must carry the policy-only qualifier in its label.
+
+# ---------------------------------------------------------------------------------------
+# 5. Lint rules (CI job `i18n-lint`, T12)
+# ---------------------------------------------------------------------------------------
+lint:
+  command: "make i18n"
+  module: "uv run python -m staffloop.i18n.lint"
+  ci_job: i18n_lint
+  phase_0_note: "Phase 0 has no lint tool; the brief assigns `tools/spec_lint.py` (W7) as the Phase 0 check, and T12 adds the i18n module and the `make i18n` target"
+  fail_build: true
+  rules:
+    - id: I18N-01
+      severity: error
+      check: "catalog key parity: the key sets of ru, ro and en are identical"
+    - id: I18N-02
+      severity: error
+      check: "no empty or whitespace-only values"
+    - id: I18N-03
+      severity: error
+      check: "no leading/trailing whitespace; no double spaces; no trailing punctuation mismatch between locales"
+    - id: I18N-04
+      severity: error
+      check: "placeholder parity per key: the same set of {name} placeholders in all locales"
+    - id: I18N-05
+      severity: error
+      check: "only named placeholders; no {}, {0}, %s, %(name)s or ICU plural syntax"
+    - id: I18N-06
+      severity: error
+      check: "every plural key is an object with exactly the categories required for that locale; `other` is mandatory"
+    - id: I18N-07
+      severity: error
+      check: "plural categories not valid for a locale are rejected (e.g. `many` in en, `few` in en)"
+    - id: I18N-08
+      severity: error
+      check: "every plural category string contains the {n} placeholder"
+    - id: I18N-09
+      severity: error
+      check: "key grammar per §4; no plural-suffix keys, no locale in the key, no HTML"
+    - id: I18N-10
+      severity: error
+      check: "glossary enforcement: any ro label for a glossary concept equals the `ro` value of config/i18n/glossary.yaml (case-insensitive; sentence case is allowed, inflection is not)"
+    - id: I18N-11
+      severity: error
+      check: "forbidden RO synonyms: no `ro_forbidden_ui` value appears as a whole word in ru/ro catalog values, and no `ro_forbidden_doc` value appears as a whole word in `docs.*` keys (Unicode word boundaries: `angajat` must not match `angajator`)"
+    - id: I18N-12
+      severity: error
+      check: "script check: ru values contain Cyrillic; ro and en values contain no Cyrillic; en values contain no Romanian diacritics (ă â î ș ț) except inside quoted RO legal terms"
+    - id: I18N-13
+      severity: error
+      check: "status/absence-type/role coverage: every canonical value from SPEC/02_DOMAIN.yaml and SPEC/03_POLICIES.yaml has its key in all locales"
+    - id: I18N-14
+      severity: error
+      check: "no hardcoded user-facing strings in templates: every text node longer than 2 characters comes from t() or a template variable"
+    - id: I18N-15
+      severity: warning
+      check: "catalog values respect UI length budgets: nav/button ≤32 characters, labels ≤48, help/empty text ≤160; longer values fail the visual review checklist, not CI"
+    - id: I18N-16
+      severity: error
+      check: "JSON validity, UTF-8, no BOM, keys sorted, 2-space indent, single trailing newline"
+    - id: I18N-17
+      severity: error
+      check: "every `docs.*` key exists in all three document locales and contains no plural object (documents use fixed phrases)"
+    - id: I18N-18
+      severity: warning
+      check: "duplicate values inside one locale are reported (same string for different keys) to catch copy-paste; allowed with an inline `allow_duplicate` comment in the catalog review notes"
+    - id: I18N-19
+      severity: error
+      check: "pay-code labels equal SPEC/16_DOCUMENTS.md §10.4 for all 11 codes in all locales (contract test in T10/T12)"
+
+# ---------------------------------------------------------------------------------------
+# 6. Fallback
+# ---------------------------------------------------------------------------------------
+fallback:
+  chain: [requested_locale, en]
+  granularity: key_and_category
+  category_fallback: [requested_category, other_in_locale, en.other]
+  ci_behaviour: "missing key fails the build (I18N-01); runtime fallback exists only to keep a broken deployment readable"
+  runtime_behaviour: "log `i18n.missing` with key and locale (no PII), return the en value"
+  strict_mode_env: STRICT_I18N
+  dev_behaviour: "STRICT_I18N=1 raises MissingTranslation; every test run uses strict mode"
+  unknown_locale: "422 on ?lang=; session silently falls back to DEFAULT_LOCALE"
+  ui_signal: "a visible `i18n: fallback` badge only when OFFLINE=0 and DEBUG=1; never in the demo"
+
+# ---------------------------------------------------------------------------------------
+# 6a. Exemptions (identifiers, not user-facing copy)
+# ---------------------------------------------------------------------------------------
+exemptions:
+  rationale: >
+    Some strings are identifiers with a machine contract. Translating them would break payroll
+    imports, API clients, tests and audit verification. They are exempt from the catalog rules
+    I18N-01/I18N-14 and are covered by their own contract tests instead.
+  not_translated:
+    - "CSV header identifiers in pontaj/borderou (machine contract, SPEC/16_DOCUMENTS.md §10.1)"
+    - "pay codes in exported files (BASE, ANN, SICK_ER, ...); labels exist, codes are exported"
+    - "RFC 7807 `code` values (stable English snake_case; only title/detail are localized)"
+    - "canonical entity, status, role, route and tool identifiers in JSON, URLs and data-testid"
+    - "document numbers, ISO-8601 dates and hashes in exports, manifests and audit.csv"
+    - "log messages, metric names and OpenAPI operationIds"
+  docx_template_text: >
+    The body sentences of a DOCX template are reviewed legal text pinned to a template version;
+    they are not catalog strings (ADR-0007: "some legal wording stays in templates"). Only the
+    `docs.*` labels in §8 and the values in the render context come from the catalog. Changing
+    template text is a new template version (SPEC/16_DOCUMENTS.md §2), never a catalog edit.
+
+# ---------------------------------------------------------------------------------------
+# 7. Formatting (dates, numbers, money, durations)
+# ---------------------------------------------------------------------------------------
+formats:
+  policy: >
+    The API always emits ISO-8601 (`YYYY-MM-DD`, absolute timestamps with offset) and raw
+    numbers. The UI and the documents always render through the helpers below. No component
+    concatenates a number and a unit by hand, and no template calls Python `strftime`.
+  helpers:
+    date_short: "format_date(d, 'dd.MM.y', locale=formatting_locale)"
+    date_long: "format_date(d, 'd MMMM y', locale=formatting_locale)"
+    month_year: "format_date(d, 'LLLL y', locale=formatting_locale)"  # stand-alone month, nominative in ru
+    datetime: "format_date(dt, 'dd.MM.y HH:mm', locale=formatting_locale) + ' Europe/Chisinau'"
+    decimal: "format_decimal(x, locale=formatting_locale, decimal_quantization=False)"
+    money: "format_currency(x, 'MDL', format='#,##0.00\u00a0\u00a4\u00a4', locale=formatting_locale)"
+    percent: "format_percent(x, locale=formatting_locale)"
+    days: "t(key, n=n, locale=...), where key is units.calendar_days or units.working_days"
+  dates:
+    short: {ru: "08.03.2026", ro: "08.03.2026", en: "08.03.2026"}
+    long: {ru: "8 марта 2026", ro: "8 martie 2026", en: "8 March 2026"}
+    month_year: {ru: "март 2026", ro: "martie 2026", en: "March 2026"}
+    datetime: {ru: "08.03.2026 14:05", ro: "08.03.2026 14:05", en: "08.03.2026 14:05"}
+    iso_exchange: "2026-03-08T14:05:00+02:00 (API, audit, CSV manifest, document metadata)"
+    week_start: monday
+    weekday_names: "CLDR narrow + short forms; the calendar header is Mo Tu We Th Fr Sa Su in en, Пн Вт Ср Чт Пт Сб Вс in ru, Lu Ma Mi Jo Vi Sâ Du in ro"
+  numbers:
+    decimal: {ru: "1\u00a0234\u00a0567,891", ro: "1.234.567,891", en: "1,234,567.891"}
+    grouping_note: "ru uses U+00A0 as the group separator; ro uses '.'; en uses ','"
+    money: {ru: "1\u00a0234,50\u00a0MDL", ro: "1.234,50\u00a0MDL", en: "1,234.50\u00a0MDL"}
+    money_rule: "always two decimals, always the ISO code MDL, never a currency symbol"
+    percent: {ru: "26\u00a0%", ro: "26\u00a0%", en: "26%"}
+    negative: {ru: "-1\u00a0234,50\u00a0MDL", ro: "-1.234,50\u00a0MDL", en: "-1,234.50\u00a0MDL"}
+    negative_sign: "ASCII hyphen-minus, as produced by the formatter; the CSS layer must not substitute U+2212, and CSV exports keep the same character for machine parsing"
+    days_decimal: {ru: "0,5 дня", ro: "0,5 zile", en: "0.5 days"}
+    fte: {ru: "0,5 ставки", ro: "0,5 normă", en: "0.5 FTE"}
+  durations:
+    hours: "integers or one decimal, unit label localized"
+    ranges: "8 мартa – 12 марта 2026 / 8 – 12 martie 2026 / 8–12 March 2026 (single month repeated once)"
+  sorting: "sort by the underlying ISO value, never by the formatted string"
+  input_parsing:
+    date_inputs: "native <input type=date> (ISO value on the wire); never free-text date parsing in the browser"
+    number_inputs: "accept '.' and ',' as decimal separators; server normalizes to Decimal"
+
+# ---------------------------------------------------------------------------------------
+# 8. Documents (DOCX) locale rules
+# ---------------------------------------------------------------------------------------
+documents:
+  binding_language: ro
+  translation_locales: [ru, en]
+  translation_notice:
+    ru: "Перевод. Юридическую силу имеет оригинал на румынском языке (ro)."
+    ro: ""
+    en: "Translation. The Romanian original (ro) is legally binding."
+  placement: "footer of every translated document, above the signature block"
+  filename_locale_suffix: "_{locale}"  # e.g. StaffLoop_CIM_0007_ro.docx
+  terms:
+    source: config/i18n/glossary.yaml
+    rule: "document labels use the `ro_doc` / `ro` glossary form for ro, and the glossary ru/en forms for translations; no ad-hoc translation"
+    forbidden_rule: "no `ro_forbidden_doc` value may appear in a ro document"
+  dates:
+    body: "long form: «la data de 8 martie 2026» (ro), «8 марта 2026» (ru), «8 March 2026» (en)"
+    inline_numeric: "dd.MM.y is used only in tables, numbering and the audit manifest"
+  numbers:
+    money: "two decimals, MDL after the number, non-breaking space: 1.234,50 MDL"
+    days: "integer + unit phrase; the legal phrase is part of the template, the number is a field"
+    percent: "one decimal max"
+  plural:
+    rule: "no plural objects under `docs.*`; templates contain complete legal sentences with value placeholders"
+    reason: >
+      Legal text must be reviewed as a whole. Composing a sentence from plural fragments cannot
+      be reviewed by a lawyer and breaks in Romanian ("20 de zile" vs "101 zile").
+  signature_block:
+    labels: "docs.signature.employer / docs.signature.employee / docs.signature.date"
+    ro:
+      employer: "Angajator"
+      employee: "Salariat"
+      date: "Data"
+    ru:
+      employer: "Работодатель"
+      employee: "Сотрудник"
+      date: "Дата"
+    en:
+      employer: "Employer"
+      employee: "Employee"
+      date: "Date"
+    mock_note: "Tier-0 signature is a mock (SPEC/16_DOCUMENTS.md §11); no e-sign claim in any locale"
+  required_doc_keys:
+    note: >
+      Every key below must exist in ru, ro and en. They are complete fixed phrases (no plural
+      objects) and are the only catalog values used inside a generated document besides the
+      signature block labels.
+    keys:
+      - docs.basis.leave
+      - docs.basis.termination
+      - docs.basis.maternity
+      - docs.ground.resignation
+      - docs.ground.mutual_agreement
+      - docs.ground.fixed_term_end
+      - docs.ground.probation_fail
+      - docs.purpose.bank
+      - docs.purpose.visa
+      - docs.purpose.embassy
+      - docs.purpose.notary
+      - docs.purpose.other_institution
+      - docs.schedule.weekly
+      - docs.schedule.rotation
+      - docs.schedule.hourly
+      - docs.order.subtype.schedule_change
+      - docs.order.subtype.delegation
+      - docs.order.subtype.salary_change
+      - docs.caption.demo_signature
+      - docs.notice.translation
+      - docs.number.label
+  numbering_labels:
+    ro: "Nr."
+    ru: "№"
+    en: "No."
+  template_labels:
+    rule: "the template's static labels live in the DOCX template, not in the JSON catalog; only values and the labels listed in this section come from the catalog"
+    reason: "a template is a reviewed legal artifact; catalog edits must not silently change it"
+
+pay_codes:
+  source_table: SPEC/16_DOCUMENTS.md §10.4
+  key_pattern: "accountant.pay_code.{code_lower}"
+  codes: [BASE, HOL, ANN, SICK_ER, SICK_CNAS, UNPAID, MAT, PAR_PAID, PAR_UNPAID, TIMEOFF, ABS]
+  rule: >
+    Label values are defined by the table in SPEC/16_DOCUMENTS.md §10.4 and mirrored into
+    `accountant.pay_code.<lowercased code>`; a contract test asserts equality in all three
+    locales. The CSV always exports the code, never the label.
+  csv_columns: "the code appears as a value in `pay_code` / day cells; the label never appears in a CSV"
+
+# ---------------------------------------------------------------------------------------
+# 9. API and notifications
+# ---------------------------------------------------------------------------------------
+api:
+  negotiation: "Accept-Language: ru, ro, en; quality values ignored, first supported locale wins"
+  default: "DEFAULT_LOCALE when the header is absent or unsupported"
+  problem_json:
+    code: "stable English snake_case; never translated"
+    title: "localized via errors.<code>.title"
+    detail: "localized via errors.<code>.detail; server-side values interpolated as placeholders"
+    request_id: "always present, never translated"
+  validation: "field errors use validation.<rule>; the field name is the JSON field name, not a translated label"
+  notifications:
+    email_stub: "subject and first line from email.<event>.subject/.line; body is a deterministic template"
+    in_app: "same keys as the UI; no separate copy"
+
+# ---------------------------------------------------------------------------------------
+# 10. Normative sample catalog (key names are locked; values are the reference rendering)
+# ---------------------------------------------------------------------------------------
+sample_catalog:
+  note: >
+    This is the minimum set of keys that Phase 1 must ship with exactly these names. More keys
+    may be added; existing keys may not be renamed without a spec patch. Values are normative
+    for tone and terminology, and are the fixtures for the plural tests in §10.
+  keys:
+    nav.cabinet:
+      ru: "Кабинет"
+      ro: "Cabinet"
+      en: "Cabinet"
+    nav.requests:
+      ru: "Мои заявки"
+      ro: "Cererile mele"
+      en: "My requests"
+    nav.calendar:
+      ru: "Мой календарь"
+      ro: "Calendarul meu"
+      en: "My calendar"
+    nav.inbox:
+      ru: "Входящие"
+      ro: "De soluționat"
+      en: "Inbox"
+    nav.exceptions:
+      ru: "Исключения"
+      ro: "Excepții"
+      en: "Exceptions"
+    nav.hiring:
+      ru: "Подбор"
+      ro: "Angajare"
+      en: "Hiring"
+    nav.offboarding:
+      ru: "Увольнение"
+      ro: "Încetare"
+      en: "Offboarding"
+    nav.exports:
+      ru: "Экспорт"
+      ro: "Exporturi"
+      en: "Exports"
+    nav.policies:
+      ru: "Политики"
+      ro: "Politici"
+      en: "Policies"
+    role.employee:
+      ru: "Сотрудник"
+      ro: "Salariat"
+      en: "Employee"
+    role.accountant:
+      ru: "Бухгалтер"
+      ro: "Contabil"
+      en: "Accountant"
+    status.request.auto_approved:
+      ru: "Согласовано автоматически"
+      ro: "Aprobat automat"
+      en: "Auto-approved"
+    status.request.pending_manager:
+      ru: "На согласовании у руководителя"
+      ro: "În așteptarea managerului"
+      en: "Pending manager"
+    status.request.needs_doc:
+      ru: "Нужен документ"
+      ro: "Necesită document"
+      en: "Document required"
+    absence_type.annual:
+      ru: "Ежегодный отпуск"
+      ro: "Concediu de odihnă anual"
+      en: "Annual leave"
+    absence_type.time_off:
+      ru: "Отгул (по внутренней политике)"
+      ro: "Zi liberă acordată de angajator"
+      en: "Time off (policy only)"
+    cabinet.balance.days_left:
+      ru:
+        one: "Остался {n} день"
+        few: "Осталось {n} дня"
+        many: "Осталось {n} дней"
+        other: "Осталось {n} дня"
+      ro:
+        one: "A rămas {n} zi"
+        few: "Au rămas {n} zile"
+        other: "Au rămas {n} de zile"
+      en:
+        one: "{n} day left"
+        other: "{n} days left"
+    requests.count:
+      ru:
+        one: "{n} заявка"
+        few: "{n} заявки"
+        many: "{n} заявок"
+        other: "{n} заявки"
+      ro:
+        one: "{n} cerere"
+        few: "{n} cereri"
+        other: "{n} de cereri"
+      en:
+        one: "{n} request"
+        other: "{n} requests"
+    documents.count:
+      ru:
+        one: "{n} документ"
+        few: "{n} документа"
+        many: "{n} документов"
+        other: "{n} документа"
+      ro:
+        one: "{n} document"
+        few: "{n} documente"
+        other: "{n} de documente"
+      en:
+        one: "{n} document"
+        other: "{n} documents"
+    units.calendar_days:
+      ru:
+        one: "{n} календарный день"
+        few: "{n} календарных дня"
+        many: "{n} календарных дней"
+        other: "{n} календарного дня"
+      ro:
+        one: "{n} zi calendaristică"
+        few: "{n} zile calendaristice"
+        other: "{n} de zile calendaristice"
+      en:
+        one: "{n} calendar day"
+        other: "{n} calendar days"
+    common.empty.list:
+      ru: "Здесь пока ничего нет"
+      ro: "Încă nu există nimic aici"
+      en: "Nothing here yet"
+    common.action.retry:
+      ru: "Повторить"
+      ro: "Reîncearcă"
+      en: "Retry"
+    errors.forbidden.title:
+      ru: "Недостаточно прав"
+      ro: "Acces insuficient"
+      en: "Not enough permissions"
+    validation.required:
+      ru: "Заполните поле"
+      ro: "Completați câmpul"
+      en: "This field is required"
+    demo.banner:
+      ru: "Демо-режим: синтетические данные, виртуальные часы"
+      ro: "Mod demo: date sintetice, ceas virtual"
+      en: "Demo mode: synthetic data, virtual clock"
+    offline.banner:
+      ru: "ИИ-функции отключены. Формы и правила работают."
+      ro: "Funcțiile AI sunt oprite. Formularele și regulile funcționează."
+      en: "AI features are off. Forms and rules keep working."
+
+# ---------------------------------------------------------------------------------------
+# 11. Test vectors
+# ---------------------------------------------------------------------------------------
+tests:
+  plural_vectors:
+    - key: requests.count
+      values:
+        1: {ru: "1 заявка", ro: "1 cerere", en: "1 request"}
+        2: {ru: "2 заявки", ro: "2 cereri", en: "2 requests"}
+        5: {ru: "5 заявок", ro: "5 cereri", en: "5 requests"}
+        19: {ru: "19 заявок", ro: "19 cereri", en: "19 requests"}
+        20: {ru: "20 заявок", ro: "20 de cereri", en: "20 requests"}
+        101: {ru: "101 заявка", ro: "101 cereri", en: "101 requests"}
+    - key: cabinet.balance.days_left
+      values:
+        1: {ru: "Остался 1 день", ro: "A rămas 1 zi", en: "1 day left"}
+        2: {ru: "Осталось 2 дня", ro: "Au rămas 2 zile", en: "2 days left"}
+        5: {ru: "Осталось 5 дней", ro: "Au rămas 5 zile", en: "5 days left"}
+        19: {ru: "Осталось 19 дней", ro: "Au rămas 19 zile", en: "19 days left"}
+        20: {ru: "Осталось 20 дней", ro: "Au rămas 20 de zile", en: "20 days left"}
+        101: {ru: "Остался 101 день", ro: "Au rămas 101 zile", en: "101 days left"}
+    - key: units.calendar_days
+      values:
+        1: {ru: "1 календарный день", ro: "1 zi calendaristică", en: "1 calendar day"}
+        2: {ru: "2 календарных дня", ro: "2 zile calendaristice", en: "2 calendar days"}
+        5: {ru: "5 календарных дней", ro: "5 zile calendaristice", en: "5 calendar days"}
+        19: {ru: "19 календарных дней", ro: "19 zile calendaristice", en: "19 calendar days"}
+        20: {ru: "20 календарных дней", ro: "20 de zile calendaristice", en: "20 calendar days"}
+        101: {ru: "101 календарный день", ro: "101 zile calendaristice", en: "101 calendar days"}
+    - key: documents.count
+      values:
+        1: {ru: "1 документ", ro: "1 document", en: "1 document"}
+        2: {ru: "2 документа", ro: "2 documente", en: "2 documents"}
+        5: {ru: "5 документов", ro: "5 documente", en: "5 documents"}
+        19: {ru: "19 документов", ro: "19 documente", en: "19 documents"}
+        20: {ru: "20 документов", ro: "20 de documente", en: "20 documents"}
+        101: {ru: "101 документ", ro: "101 documente", en: "101 documents"}
+  category_matrix:
+    "1": {en: one, ro: one, ru: one}
+    "2": {en: other, ro: few, ru: few}
+    "5": {en: other, ro: few, ru: many}
+    "19": {en: other, ro: few, ru: many}
+    "20": {en: other, ro: other, ru: many}
+    "101": {en: other, ro: few, ru: one}
+  format_vectors:
+    - input: "date 2026-03-08"
+      date_short: {ru: "08.03.2026", ro: "08.03.2026", en: "08.03.2026"}
+      date_long: {ru: "8 марта 2026", ro: "8 martie 2026", en: "8 March 2026"}
+    - input: "decimal 1234567.891"
+      decimal: {ru: "1\u00a0234\u00a0567,891", ro: "1.234.567,891", en: "1,234,567.891"}
+    - input: "money 1234.5 MDL"
+      money: {ru: "1\u00a0234,50\u00a0MDL", ro: "1.234,50\u00a0MDL", en: "1,234.50\u00a0MDL"}
+    - input: "percent 0.256"
+      percent: {ru: "26\u00a0%", ro: "26\u00a0%", en: "26%"}
+  unit_tests:
+    - "t() resolves a singular key in each locale"
+    - "t() selects the CLDR category and interpolates {n} for 1/2/5/19/20/101"
+    - "a missing key raises MissingTranslation under STRICT_I18N=1 and logs `i18n.missing` otherwise"
+    - "a missing category falls back to `other` of the same locale, then to en.other"
+    - "placeholders are escaped in HTML; no catalog value reaches |safe"
+    - "format helpers match §7 vectors exactly, including U+00A0 in ru grouping"
+  integration_tests:
+    - "every page renders in ru, ro and en without a single key leak (`{{` or a dotted key visible)"
+    - "locale switch via ?lang persists and keeps the current path and filters"
+    - "document labels for all 4 families pass the glossary check in all 3 locales"
+    - "no `ro_forbidden_ui` string appears in any rendered page (AC-08)"
+    - "the offline banner and the demo banner are translated (AC-07)"
+
+# ---------------------------------------------------------------------------------------
+# 12. Acceptance and open items
+# ---------------------------------------------------------------------------------------
+acceptance:
+  AC-08:
+    - "ru/ro/en resolve with fallback en (I18N-01, runtime fallback)"
+    - "plurals correct for 1/2/5/19/20/101 in all locales (§11 vectors)"
+    - "glossary exact, no forbidden RO synonyms (I18N-10, I18N-11)"
+    - "dates ISO in API, localized in UI; week starts Monday; timezone Europe/Chisinau (§7)"
+    - "DOCX labels localized, RO legally binding (§8; SPEC/16_DOCUMENTS.md)"
+  pending:
+    - id: I18N-P1
+      item: "native Romanian review of the ro terms that are not locked against e-lex (§1a) and of the document sentences"
+      owner: client
+      ref: Q-05
+      impact: "labour-code terms in §1a are verified; the remaining glossary rows are marked pending_native_ro"
+    - id: I18N-P2
+      item: "confirm the demo default locale"
+      owner: lead
+      default: ru
+      impact: one config value; catalogs are unaffected
+    - id: I18N-P3
+      item: "native review of the en translation of legal terms"
+      owner: lead
+      impact: "en document wording before the demo"
+  open_questions:
+    - "Q-06: video language — subtitle tracks are ru/ro/en regardless; the voiceover language is a video decision, not an i18n one"

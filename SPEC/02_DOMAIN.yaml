@@ -1,0 +1,1991 @@
+spec:
+  id: SPEC/02_DOMAIN
+  name: StaffLoop domain model
+  version: 1.1.0
+  status: phase_0_specification
+  phase: 0
+  owner: W2
+  language: en
+  last_updated: 2026-12-11
+  source_of_truth:
+    - SPEC/00_INDEX.md
+    - SPEC/01_PRD.yaml
+  normative_peers:
+    - SPEC/03_POLICIES.yaml
+    - SPEC/11_DATA_MODEL.sql
+    - SPEC/06_SEED.yaml
+    - SPEC/04_API.yaml
+    - SPEC/12_AGENT_TOOLS.yaml
+  purpose: >
+    Domain vocabulary, aggregates, invariants, state machines and persistence mapping for
+    StaffLoop. Statuses and absence types are copied verbatim from the canonical vocabulary
+    in the Phase 0 brief; this file must not redefine them.
+
+conventions:
+  domain_language: English identifiers and code; user-facing text localized ru/ro/en.
+  persistence:
+    database: PostgreSQL 16
+    table_naming: snake_case plural, exactly as listed in canonical_table_mapping
+    enum_storage: text column plus named CHECK constraint; no PostgreSQL enum types
+    primary_keys: uuid, default gen_random_uuid()
+    instants: timestamptz, stored in UTC, rendered in Europe/Chisinau
+    date_only: date
+    money_and_days: numeric; money numeric(12,2), days numeric(8,2)
+    optimistic_locking: version integer NOT NULL DEFAULT 0 on mutable tables
+    mutable_audit_columns: created_at and updated_at on mutable tables
+    immutable_tables: decision_traces, events, audit_logs, outbox_events payload, documents binary
+    delete_policy: no hard delete of business records; employee lifecycle ends at alumni
+    timestamps_authority: application sets updated_at; no implicit DB trigger except immutability guards
+  idempotency:
+    scope: every mutating API call and agent tool call
+    key: Idempotency-Key header, unique per principal
+    ttl_hours: 24
+    replay: same key + same request hash returns the stored response
+    conflict: same key + different request hash returns HTTP 409
+  units:
+    calendar_days: inclusive calendar dates; legal holidays inside the range are not counted as leave days where the AbsenceType excludes them
+    working_days: dates where the employee schedule says work and the date is not a non-working day in the holiday calendar
+    hours: used for hourly schedules and policy-only time_off
+  effective_dating:
+    pattern: effective_from inclusive, effective_to exclusive, null means open ended
+    resolution: choose the single row whose range contains the decision date; more than one match is a configuration error
+  day_counting:
+    start_and_end: both ends inclusive
+    half_days: not supported in Tier-0; days_count is a multiple of 0.5 only for hourly schedules
+  clock:
+    source: DemoState.clock_instant when clock_frozen is true, PostgreSQL now() otherwise
+    timezone: Europe/Chisinau
+
+contexts:
+  - id: identity_access
+    name: Identity & Access
+    purpose: Organizations, org structure, people, accounts, employees, contracts, delegation of authority.
+    aggregates: [Organization, Person, User, Employee, EmploymentContract, DelegationRule]
+    domain_services: [authorization, scope_resolution, delegation_resolution]
+  - id: people_contracts
+    name: People & Contracts
+    purpose: Employment lifecycle facts, schedules, holiday calendar, documents and dossier.
+    aggregates: [Employee, EmploymentContract, WorkSchedule, HolidayCalendar, Document, DocumentTemplate]
+  - id: absences
+    name: Absences
+    purpose: Absence types, accrual, balances, coverage, blackout, requests, approvals, absences, decision traces.
+    aggregates: [Request, Approval, Absence, LeaveBalance, ApprovalPolicy]
+    domain_services: [availability, balance_calculation, coverage_calculation, policy_evaluation, alternatives]
+  - id: hiring
+    name: Hiring
+    purpose: Requisitions, candidates, interviews, blind scorecards, offers, hire hand-off.
+    aggregates: [Candidate, Offer, Requisition, Interview, Scorecard]
+  - id: offboarding
+    name: Offboarding
+    purpose: Resignation and termination cases, notice calculation, checklist, settlement, access revocation.
+    aggregates: [OffboardingCase, LifecycleTask]
+  - id: documents_notifications
+    name: Documents & Notifications
+    purpose: DOCX generation and storage, dossier manifests, payroll CSV exports, notifications, domain events.
+    aggregates: [Document, DocumentTemplate, Notification, PayrollExportRow]
+  - id: platform
+    name: Platform
+    purpose: Event bus persistence, audit trail, outbox and DLQ, idempotency, demo control plane, agent tokens.
+    aggregates: [Event, AuditLog, OutboxEvent, DeadLetterEvent, IdempotencyKey, DemoState, AgentToken]
+
+enums:
+  canonical_statuses:
+    source: "Phase 0 brief section 4; do not rename or extend without a spec patch"
+    employee: [active, on_leave, leaving, terminated, alumni]
+    request: [draft, submitted, auto_approved, pending_manager, pending_director, needs_doc, approved, rejected, cancelled, materialized, recorded, closed, vetoed]
+    approval: [pending, approved, rejected, delegated, vetoed]
+    absence: [planned, active, completed, cancelled]
+    candidate: [applied, screening, interview, decision, offer_sent, offer_accepted, hired, rejected]
+    offer: [draft, sent, accepted, declined, expired]
+    offboarding_case: [initiated, notice_running, handover, settled, terminated, archived]
+    lifecycle_task: [pending, in_progress, done, blocked]
+    document: [draft, generated, voided]
+    agent_token: [active, revoked, expired]
+  canonical_absence_types: [annual, sick, unpaid, maternity, parental_paid, parental_unpaid, time_off]
+  canonical_absence_units: [calendar_days, working_days, hours]
+  canonical_roles: [employee, manager, director, hr, accountant, owner]
+  supporting:
+    note: >
+      Supporting vocabularies are engineering choices for tables that have no canonical status
+      in the brief. They never replace a canonical status and must be validated by CHECK
+      constraints, not by free text.
+    user_role:
+      canonical: true
+      values: [employee, manager, director, hr, accountant, owner]
+      source: "brief section 4 roles and scopes"
+    employment_contract_type:
+      canonical: false
+      values: [cim]
+      note: "Service contracts are civil contracts and out of scope (brief section 2)."
+    contract_term_type:
+      canonical: false
+      values: [indefinite, fixed_term]
+    org_unit_type:
+      canonical: false
+      values: [company, division, department, team]
+    schedule_kind:
+      canonical: false
+      values: [weekly, rotation, hourly]
+      note: "Matches the three schedule patterns required in SPEC/14_AVAILABILITY.md."
+    position_role_family:
+      canonical: false
+      values: [leadership, hr, document_specialist, client_coordinator, finance, support]
+      note: "Operational grouping used by coverage_requirements.applies_to_role; document_specialist and client_coordinator are deliberately distinct."
+    policy_domain:
+      canonical: false
+      values: [leave, sick, hiring, offboarding, documents]
+    policy_outcome:
+      canonical: false
+      values: [auto_approve, record_only, require_manager, require_director, require_owner, needs_documents, reject]
+      source: "SPEC/03_POLICIES.yaml outcomes; names must match policy_rules.outcome and decision_traces.outcome"
+      mapping_to_request_status:
+        auto_approve: auto_approved
+        record_only: recorded
+        require_manager: pending_manager
+        require_director: pending_director
+        require_owner: pending_director
+        needs_documents: needs_doc
+        reject: rejected
+    policy_rule_condition_dsl: "typed AST, owned by SPEC/15_POLICY_ENGINE.md; keys all/any/not/eq/ne/lt/lte/gt/gte/in/contains"
+    delegation_scope:
+      canonical: false
+      values: [all, leave, sick, hiring, offboarding, documents, policies]
+    delegation_reason:
+      canonical: false
+      values: [maternity_leave, parental_leave, vacation, sick_leave, business_trip, other]
+    notice_effect:
+      canonical: false
+      values: [resignation, termination, probation_fail, fixed_term_end]
+    notice_unit:
+      canonical: false
+      values: [calendar_days, working_days, calendar_month]
+      note: "calendar_month carries the art. 85 one month management notice as a value of 1."
+    position_kind:
+      canonical: false
+      values: [employee, head_of_unit, deputy, chief_accountant]
+    compensation_method:
+      canonical: false
+      values: [unused_leave, severance, notice_pay]
+    compensation_rate_basis:
+      canonical: false
+      values: [average_daily, monthly_base, none]
+    document_family:
+      canonical: true
+      values: [offer, cim, ordin, adeverinta]
+      source: "brief section 4 document templates"
+    document_order_type:
+      canonical: true
+      values: [leave, termination, maternity, other]
+      source: "brief section 4 ordin order_type"
+    document_locale:
+      canonical: true
+      values: [ru, ro, en]
+    coverage_scope:
+      canonical: false
+      values: [org_unit, position, role]
+    coverage_severity:
+      canonical: false
+      values: [hard, soft]
+    event_aggregate_type:
+      canonical: false
+      values: [organization, org_unit, person, user, employee, employment_contract, request, approval, absence, candidate, requisition, interview, scorecard, offer, offboarding_case, lifecycle_task, document, notification, delegation_rule, policy, agent_token, demo_state]
+    data_subject_link:
+      canonical: false
+      values: [employee_id, candidate_id, offer_id, request_id, offboarding_case_id]
+
+value_objects:
+  - name: DateRange
+    fields: [start_on: date, end_on: date, unit: text]
+    invariants:
+      - "start_on <= end_on"
+      - "unit is one of the canonical absence units"
+    behaviour: [days_inclusive, intersection, overlaps, contains]
+    notes: "Inclusive on both ends. Holiday exclusion is applied by the availability service, not by the value object."
+  - name: Days
+    fields: [value: numeric(8,2), unit: text]
+    invariants: ["value >= 0", "no float arithmetic; numeric only"]
+  - name: Hours
+    fields: [value: numeric(8,2)]
+    invariants: ["value >= 0"]
+  - name: Money
+    fields: [amount: numeric(12,2), currency: text]
+    invariants: ["amount >= 0", "currency matches ^[A-Z]{3}$", "currency is MDL in Tier-0 seed"]
+  - name: EmployeeId
+    fields: [value: uuid]
+    notes: "Strongly typed identifier; never a bare string in application code."
+  - name: Fte
+    fields: [value: numeric(5,2)]
+    invariants: ["value > 0", "value <= 1.5"]
+    notes: "1.00 full time, 0.50 part time; the seed uses 1.00 and 0.50."
+  - name: Locale
+    fields: [value: text]
+    invariants: ["value in (ru, ro, en)"]
+  - name: PolicyVersion
+    fields: [policy_id: uuid, version_no: integer, effective_from: date, content_hash: text]
+    notes: "Pinned on every request and every decision trace; AC-10 replays with this version."
+  - name: DocumentRef
+    fields: [document_id: uuid, family: text, locale: text, template_id: uuid, template_version: integer, sha256: text]
+    invariants: ["sha256 is 64 lowercase hex characters", "template_version >= 1"]
+  - name: BalanceSnapshot
+    fields: [absence_type_code: text, period_year: integer, entitlement_days: numeric, used_days: numeric, pending_days: numeric, available_days: numeric]
+    invariants: ["available_days = entitlement + carried_over + adjustment - used - pending"]
+  - name: CoverageSnapshot
+    fields: [org_unit_id: uuid, date: date, required_staff: integer, available_staff: integer, available_fte: numeric, blocking_absence_ids: array, conflict: boolean]
+    notes: "Frozen into the decision trace so a later replay does not re-read mutable tables."
+
+entities:
+  - name: Organization
+    table: organizations
+    context: identity_access
+    aggregate: Organization
+    aggregate_root: true
+    mutable: true
+    fields:
+      - {name: id, type: uuid, key: pk, required: true}
+      - {name: code, type: text, required: true, unique: true}
+      - {name: name, type: text, required: true}
+      - {name: legal_name, type: text, required: true}
+      - {name: country_code, type: text, required: true, check: "^[A-Z]{2}$"}
+      - {name: timezone, type: text, required: true}
+      - {name: default_locale, type: text, required: true}
+      - {name: idno, type: text, check: "^[0-9]{13}$", note: "13 digit Moldovan organization identifier; IDNP is the personal identifier"}
+      - {name: fiscal_code, type: text, note: "generated alias of idno kept for the DOCX field map org.fiscal_code"}
+      - {name: address, type: text, note: "registered address used by the CIM and offer templates"}
+      - {name: bank_name, type: text, note: "bank used by the CIM"}
+      - {name: bank_iban, type: text, note: "format-valid synthetic IBAN in the demo seed"}
+      - {name: base_currency, type: text, required: true, check: "^[A-Z]{3}$"}
+      - {name: created_at, type: timestamptz, required: true}
+      - {name: updated_at, type: timestamptz, required: true}
+      - {name: version, type: integer, required: true}
+    invariants: ["single organization per deployment in Tier-0", "timezone is an IANA zone"]
+
+  - name: OrgUnit
+    table: org_units
+    context: identity_access
+    aggregate: Organization
+    aggregate_root: false
+    mutable: true
+    fields:
+      - {name: id, type: uuid, key: pk, required: true}
+      - {name: organization_id, type: uuid, required: true, fk: organizations.id}
+      - {name: parent_id, type: uuid, fk: org_units.id}
+      - {name: code, type: text, required: true, unique_with: organization_id}
+      - {name: name, type: text, required: true}
+      - {name: unit_type, type: text, required: true}
+      - {name: path, type: text, required: true, note: "slash delimited uuid chain used for subtree ABAC"}
+      - {name: manager_employee_id, type: uuid, fk: employees.id}
+      - {name: cost_center, type: text}
+      - {name: headcount_target, type: integer}
+      - {name: is_active, type: boolean, required: true}
+      - {name: created_at, type: timestamptz, required: true}
+      - {name: updated_at, type: timestamptz, required: true}
+      - {name: version, type: integer, required: true}
+    invariants:
+      - "parent belongs to the same organization"
+      - "path equals the chain of ancestor ids and ends with this unit id"
+      - "a unit cannot be its own ancestor"
+  - name: Position
+    table: positions
+    context: identity_access
+    aggregate: Organization
+    aggregate_root: false
+    mutable: true
+    fields:
+      - {name: id, type: uuid, key: pk, required: true}
+      - {name: organization_id, type: uuid, required: true, fk: organizations.id}
+      - {name: org_unit_id, type: uuid, required: true, fk: org_units.id}
+      - {name: code, type: text, required: true, unique_with: organization_id}
+      - {name: title, type: text, required: true}
+      - {name: role_family, type: text, required: true}
+      - {name: fte, type: numeric(5,2), required: true}
+      - {name: is_manager, type: boolean, required: true}
+      - {name: default_schedule_id, type: uuid, fk: work_schedules.id}
+      - {name: is_active, type: boolean, required: true}
+      - {name: created_at, type: timestamptz, required: true}
+      - {name: updated_at, type: timestamptz, required: true}
+      - {name: version, type: integer, required: true}
+    invariants: ["0 < fte <= 1.5"]
+  - name: Person
+    table: people
+    context: identity_access
+    aggregate: Person
+    aggregate_root: true
+    mutable: true
+    fields:
+      - {name: id, type: uuid, key: pk, required: true}
+      - {name: organization_id, type: uuid, required: true, fk: organizations.id}
+      - {name: first_name, type: text, required: true}
+      - {name: last_name, type: text, required: true}
+      - {name: middle_name, type: text}
+      - {name: birth_date, type: date}
+      - {name: email, type: text, required: true}
+      - {name: phone, type: text}
+      - {name: national_id, type: text, note: "synthetic in seed; never real personal data"}
+      - {name: address, type: text}
+      - {name: locale, type: text, required: true}
+      - {name: created_at, type: timestamptz, required: true}
+      - {name: updated_at, type: timestamptz, required: true}
+      - {name: version, type: integer, required: true}
+    invariants: ["email is unique per organization, case insensitive", "email matches ^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$"]
+  - name: User
+    table: users
+    context: identity_access
+    aggregate: User
+    aggregate_root: true
+    mutable: true
+    fields:
+      - {name: id, type: uuid, key: pk, required: true}
+      - {name: organization_id, type: uuid, required: true, fk: organizations.id}
+      - {name: person_id, type: uuid, required: true, fk: people.id, unique: true}
+      - {name: email, type: text, required: true}
+      - {name: password_hash, type: text, note: "null in seed; demo credentials are provisioned at runtime, never committed"}
+      - {name: role, type: text, required: true, check: "canonical_roles"}
+      - {name: is_active, type: boolean, required: true}
+      - {name: deactivated_at, type: timestamptz}
+      - {name: deactivation_reason, type: text}
+      - {name: last_login_at, type: timestamptz}
+      - {name: created_at, type: timestamptz, required: true}
+      - {name: updated_at, type: timestamptz, required: true}
+      - {name: version, type: integer, required: true}
+    invariants:
+      - "is_active false requires deactivated_at"
+      - "role is one of the six canonical roles"
+      - "one account per person"
+    events: [user.disabled, user.enabled]
+  - name: Employee
+    table: employees
+    context: identity_access
+    aggregate: Employee
+    aggregate_root: true
+    mutable: true
+    fields:
+      - {name: id, type: uuid, key: pk, required: true}
+      - {name: organization_id, type: uuid, required: true, fk: organizations.id}
+      - {name: person_id, type: uuid, required: true, fk: people.id}
+      - {name: employee_no, type: text, required: true}
+      - {name: org_unit_id, type: uuid, required: true, fk: org_units.id}
+      - {name: position_id, type: uuid, fk: positions.id}
+      - {name: manager_employee_id, type: uuid, fk: employees.id}
+      - {name: status, type: text, required: true, check: "canonical employee statuses"}
+      - {name: hire_date, type: date, required: true}
+      - {name: probation_start_date, type: date}
+      - {name: probation_end_date, type: date}
+      - {name: termination_date, type: date}
+      - {name: termination_reason, type: text, check: "resignation, mutual_agreement, fixed_term_end, probation_fail, dismissal, other"}
+      - {name: fte, type: numeric(5,2), required: true}
+      - {name: schedule_id, type: uuid, required: true, fk: work_schedules.id}
+      - {name: current_contract_id, type: uuid, fk: employment_contracts.id, note: "resolved by the loader after contracts insert; nullable transiently"}
+      - {name: created_at, type: timestamptz, required: true}
+      - {name: updated_at, type: timestamptz, required: true}
+      - {name: version, type: integer, required: true}
+    invariants:
+      - "manager_employee_id is not this employee"
+      - "manager belongs to the same organization"
+      - "status terminated or alumni requires termination_date"
+      - "status alumni implies an archived offboarding case exists"
+      - "hire_date <= probation_end_date and probation length <= 6 months (art. 60)"
+      - "0 < fte <= 1.5 and matches the contract fte"
+    events: [employee.hired, employee.probation_started, employee.probation_confirmed, employee.leave_started, employee.leave_ended, employee.leaving_started, employee.terminated, employee.alumni]
+  - name: EmploymentContract
+    table: employment_contracts
+    context: identity_access
+    aggregate: Employee
+    aggregate_root: false
+    mutable: true
+    fields:
+      - {name: id, type: uuid, key: pk, required: true}
+      - {name: organization_id, type: uuid, required: true, fk: organizations.id}
+      - {name: employee_id, type: uuid, required: true, fk: employees.id}
+      - {name: contract_no, type: text, required: true, unique_with: organization_id}
+      - {name: contract_type, type: text, required: true, check: "cim"}
+      - {name: term_type, type: text, required: true}
+      - {name: start_date, type: date, required: true}
+      - {name: end_date, type: date}
+      - {name: probation_applies, type: boolean, required: true}
+      - {name: probation_months, type: numeric(3,1)}
+      - {name: probation_end_date, type: date}
+      - {name: weekly_hours, type: numeric(5,2), required: true}
+      - {name: fte, type: numeric(5,2), required: true}
+      - {name: gross_salary, type: numeric(12,2), required: true}
+      - {name: currency, type: text, required: true}
+      - {name: signed_at, type: timestamptz}
+      - {name: effective_from, type: date, required: true}
+      - {name: effective_to, type: date}
+      - {name: terminated_at, type: date}
+      - {name: termination_reason, type: text}
+      - {name: is_current, type: boolean, required: true}
+      - {name: created_at, type: timestamptz, required: true}
+      - {name: updated_at, type: timestamptz, required: true}
+      - {name: version, type: integer, required: true}
+    invariants:
+      - "fixed_term requires end_date"
+      - "end_date is after start_date"
+      - "at most one current contract per employee"
+      - "probation_end_date is not after start_date plus 6 months"
+      - "gross_salary >= 0"
+  - name: WorkSchedule
+    table: work_schedules
+    context: people_contracts
+    aggregate: WorkSchedule
+    aggregate_root: true
+    mutable: true
+    fields:
+      - {name: id, type: uuid, key: pk, required: true}
+      - {name: organization_id, type: uuid, required: true, fk: organizations.id}
+      - {name: code, type: text, required: true, unique_with: organization_id}
+      - {name: name, type: text, required: true}
+      - {name: kind, type: text, required: true, check: "weekly, rotation, hourly"}
+      - {name: timezone, type: text, required: true}
+      - {name: weekly_hours, type: numeric(5,2), required: true}
+      - {name: workdays, type: jsonb, note: "ISO weekday numbers, Monday = 1"}
+      - {name: daily_hours, type: numeric(4,2)}
+      - {name: break_minutes, type: integer, required: true}
+      - {name: fte, type: numeric(5,2), required: true}
+      - {name: rotation_cycle_days, type: integer}
+      - {name: rotation_on_days, type: integer}
+      - {name: rotation_anchor_date, type: date}
+      - {name: is_active, type: boolean, required: true}
+      - {name: effective_from, type: date, required: true}
+      - {name: effective_to, type: date}
+      - {name: created_at, type: timestamptz, required: true}
+      - {name: updated_at, type: timestamptz, required: true}
+      - {name: version, type: integer, required: true}
+    invariants:
+      - "weekly rotation requires cycle, on_days and anchor"
+      - "0 < rotation_on_days < rotation_cycle_days"
+      - "0 < fte <= 1.5"
+  - name: HolidayCalendar
+    table: holiday_calendars
+    context: people_contracts
+    aggregate: HolidayCalendar
+    aggregate_root: true
+    mutable: true
+    fields:
+      - {name: id, type: uuid, key: pk, required: true}
+      - {name: organization_id, type: uuid, required: true, fk: organizations.id}
+      - {name: country_code, type: text, required: true}
+      - {name: year, type: integer, required: true}
+      - {name: name, type: text, required: true}
+      - {name: timezone, type: text, required: true}
+      - {name: days, type: jsonb, required: true, note: "array of date, kind, key, names, source"}
+      - {name: computed_easter_date, type: date}
+      - {name: transfers, type: jsonb, required: true, note: "rest-day transfer overrides art. 111(5)"}
+      - {name: calendar_version, type: text, required: true}
+      - {name: source_config, type: text, required: true}
+      - {name: is_partial, type: boolean, required: true}
+      - {name: verified_on, type: date}
+      - {name: created_at, type: timestamptz, required: true}
+      - {name: updated_at, type: timestamptz, required: true}
+      - {name: version, type: integer, required: true}
+    invariants:
+      - "one row per organization, country and year"
+      - "computed Easter is recalculated and compared, never hand typed"
+    notes: "Authoritative holiday content lives in config/calendars/md-2026.yaml (W1); seed rows are fixtures."
+  - name: AbsenceType
+    table: absence_types
+    context: absences
+    aggregate: ApprovalPolicy
+    aggregate_root: false
+    mutable: true
+    fields:
+      - {name: id, type: uuid, key: pk, required: true}
+      - {name: organization_id, type: uuid, required: true, fk: organizations.id}
+      - {name: code, type: text, required: true, check: "canonical_absence_types"}
+      - {name: name_key, type: text, required: true, note: "i18n key, resolved in SPEC/07_I18N.yaml"}
+      - {name: unit, type: text, required: true}
+      - {name: requires_approval, type: boolean, required: true}
+      - {name: requires_documents, type: boolean, required: true}
+      - {name: document_kind, type: text}
+      - {name: document_gate, type: boolean, required: true, note: "true when a missing document blocks evaluation instead of only flagging a follow-up"}
+      - {name: coverage_alert, type: boolean, required: true}
+      - {name: paid, type: boolean, required: true}
+      - {name: statutory, type: boolean, required: true}
+      - {name: policy_only, type: boolean, required: true}
+      - {name: max_days_per_year, type: numeric(8,2)}
+      - {name: max_days_per_request, type: numeric(8,2)}
+      - {name: min_split_part_days, type: numeric(8,2)}
+      - {name: payment_config, type: jsonb}
+      - {name: variants, type: jsonb}
+      - {name: legal_basis, type: text}
+      - {name: source_ref, type: text}
+      - {name: verify, type: boolean, required: true}
+      - {name: pending_reform, type: boolean, required: true}
+      - {name: is_active, type: boolean, required: true}
+      - {name: created_at, type: timestamptz, required: true}
+      - {name: updated_at, type: timestamptz, required: true}
+      - {name: version, type: integer, required: true}
+    invariants:
+      - "policy_only is true only for time_off"
+      - "sick requires_approval is false"
+      - "every statutory type has legal_basis and source_ref"
+    notes: "Legal values are configuration defaults with article citations, not legal advice."
+  - name: LeaveBalance
+    table: leave_balances
+    context: absences
+    aggregate: LeaveBalance
+    aggregate_root: true
+    mutable: true
+    fields:
+      - {name: id, type: uuid, key: pk, required: true}
+      - {name: organization_id, type: uuid, required: true, fk: organizations.id}
+      - {name: employee_id, type: uuid, required: true, fk: employees.id}
+      - {name: absence_type_id, type: uuid, required: true, fk: absence_types.id}
+      - {name: period_year, type: integer, required: true}
+      - {name: unit, type: text, required: true}
+      - {name: entitlement_days, type: numeric(8,2), required: true}
+      - {name: carried_over_days, type: numeric(8,2), required: true}
+      - {name: used_days, type: numeric(8,2), required: true}
+      - {name: pending_days, type: numeric(8,2), required: true}
+      - {name: adjustment_days, type: numeric(12,2), required: true}
+      - {name: expires_at, type: date}
+      - {name: created_at, type: timestamptz, required: true}
+      - {name: updated_at, type: timestamptz, required: true}
+      - {name: version, type: integer, required: true}
+    invariants:
+      - "one balance per employee, absence type and year"
+      - "used_days + pending_days <= entitlement_days + carried_over_days + adjustment_days"
+      - "all day fields are non negative"
+    notes: "used_days counts materialized and completed absences; pending_days counts submitted, pending and approved-not-started requests."
+  - name: AccrualRule
+    table: accrual_rules
+    context: absences
+    aggregate: ApprovalPolicy
+    aggregate_root: false
+    mutable: true
+    fields:
+      - {name: id, type: uuid, key: pk, required: true}
+      - {name: organization_id, type: uuid, required: true, fk: organizations.id}
+      - {name: absence_type_id, type: uuid, required: true, fk: absence_types.id}
+      - {name: code, type: text, required: true, unique_with: organization_id}
+      - {name: method, type: text, required: true}
+      - {name: days_per_year, type: numeric(8,2), required: true}
+      - {name: waiting_period_months, type: integer, required: true}
+      - {name: prorate_by_fte, type: boolean, required: true}
+      - {name: effective_from, type: date, required: true}
+      - {name: effective_to, type: date}
+      - {name: legal_basis, type: text}
+      - {name: source_ref, type: text}
+      - {name: verify, type: boolean, required: true}
+      - {name: pending_reform, type: boolean, required: true}
+      - {name: is_active, type: boolean, required: true}
+      - {name: created_at, type: timestamptz, required: true}
+      - {name: updated_at, type: timestamptz, required: true}
+      - {name: version, type: integer, required: true}
+    invariants: ["days_per_year > 0", "waiting_period_months >= 0", "effective_to is after effective_from"]
+    notes: >
+      AR-ANNUAL-2028 with 22 working days is the AC-15 fixture; it is data, not code.
+      The statutory annual entitlement is 28 calendar days (art. 113(1)) and is a calendar-day
+      amount, not a working-day amount. prorate_by_fte defaults to false: the brief locks the
+      minimum 28 calendar days and specifies no FTE pro-rating, so a 0.5 FTE employee still has
+      28 calendar days and the FTE affects hours and pay, not the day count. Enabling proration
+      requires a W1 decision and verify: true.
+  - name: CoverageRequirement
+    table: coverage_requirements
+    context: absences
+    aggregate: ApprovalPolicy
+    aggregate_root: false
+    mutable: true
+    fields:
+      - {name: id, type: uuid, key: pk, required: true}
+      - {name: organization_id, type: uuid, required: true, fk: organizations.id}
+      - {name: org_unit_id, type: uuid, required: true, fk: org_units.id}
+      - {name: code, type: text, required: true, unique_with: organization_id}
+      - {name: name, type: text, required: true}
+      - {name: scope, type: text, required: true}
+      - {name: applies_to_role, type: text}
+      - {name: minimum_staff, type: integer, required: true}
+      - {name: minimum_fte, type: numeric(5,2), required: true}
+      - {name: max_concurrent_absence, type: integer}
+      - {name: severity, type: text, required: true}
+      - {name: is_active, type: boolean, required: true}
+      - {name: effective_from, type: date, required: true}
+      - {name: effective_to, type: date}
+      - {name: created_at, type: timestamptz, required: true}
+      - {name: updated_at, type: timestamptz, required: true}
+      - {name: version, type: integer, required: true}
+    invariants:
+      - "minimum_staff >= 0 and minimum_fte >= 0"
+      - "scope role requires applies_to_role"
+      - "hard severity blocks approval unless an explicit exception is recorded"
+  - name: BlackoutPeriod
+    table: blackout_periods
+    context: absences
+    aggregate: ApprovalPolicy
+    aggregate_root: false
+    mutable: true
+    fields:
+      - {name: id, type: uuid, key: pk, required: true}
+      - {name: organization_id, type: uuid, required: true, fk: organizations.id}
+      - {name: org_unit_id, type: uuid, fk: org_units.id}
+      - {name: code, type: text, required: true, unique_with: organization_id}
+      - {name: name, type: text, required: true}
+      - {name: starts_on, type: date, required: true}
+      - {name: ends_on, type: date, required: true}
+      - {name: reason, type: text, required: true}
+      - {name: affects_absence_types, type: jsonb, required: true}
+      - {name: blocks_auto_approval, type: boolean, required: true}
+      - {name: allows_exceptions, type: boolean, required: true}
+      - {name: created_by_user_id, type: uuid, fk: users.id}
+      - {name: created_at, type: timestamptz, required: true}
+      - {name: updated_at, type: timestamptz, required: true}
+      - {name: version, type: integer, required: true}
+    invariants: ["ends_on >= starts_on", "org_unit null means organization wide"]
+  - name: ApprovalPolicy
+    table: approval_policies
+    context: absences
+    aggregate: ApprovalPolicy
+    aggregate_root: true
+    mutable: true
+    fields:
+      - {name: id, type: uuid, key: pk, required: true}
+      - {name: organization_id, type: uuid, required: true, fk: organizations.id}
+      - {name: code, type: text, required: true}
+      - {name: name, type: text, required: true}
+      - {name: domain, type: text, required: true}
+      - {name: version_no, type: integer, required: true}
+      - {name: effective_from, type: date, required: true}
+      - {name: effective_to, type: date}
+      - {name: published_at, type: timestamptz}
+      - {name: superseded_at, type: timestamptz}
+      - {name: legal_basis, type: text}
+      - {name: source_ref, type: text}
+      - {name: verify, type: boolean, required: true}
+      - {name: pending_reform, type: boolean, required: true}
+      - {name: description, type: text}
+      - {name: created_at, type: timestamptz, required: true}
+      - {name: updated_at, type: timestamptz, required: true}
+      - {name: version, type: integer, required: true}
+    invariants:
+      - "code + version_no is unique per organization"
+      - "at most one published version per code and decision date"
+      - "published policies are immutable; changes create a new version"
+  - name: PolicyRule
+    table: policy_rules
+    context: absences
+    aggregate: ApprovalPolicy
+    aggregate_root: false
+    mutable: true
+    fields:
+      - {name: id, type: uuid, key: pk, required: true}
+      - {name: approval_policy_id, type: uuid, required: true, fk: approval_policies.id}
+      - {name: code, type: text, required: true, unique_with: approval_policy_id}
+      - {name: priority, type: integer, required: true}
+      - {name: condition, type: jsonb, required: true, note: "typed AST, no eval"}
+      - {name: outcome, type: text, required: true}
+      - {name: reason_code, type: text, required: true}
+      - {name: explanation_key, type: text, required: true}
+      - {name: stop_processing, type: boolean, required: true}
+      - {name: is_fallback, type: boolean, required: true}
+      - {name: created_at, type: timestamptz, required: true}
+      - {name: updated_at, type: timestamptz, required: true}
+      - {name: version, type: integer, required: true}
+    invariants: ["priority is unique inside a policy", "exactly one fallback rule with is_fallback true", "condition parses under the typed AST schema"]
+  - name: DelegationRule
+    table: delegation_rules
+    context: identity_access
+    aggregate: DelegationRule
+    aggregate_root: true
+    mutable: true
+    fields:
+      - {name: id, type: uuid, key: pk, required: true}
+      - {name: organization_id, type: uuid, required: true, fk: organizations.id}
+      - {name: delegator_user_id, type: uuid, required: true, fk: users.id}
+      - {name: delegate_user_id, type: uuid, required: true, fk: users.id}
+      - {name: scope, type: text, required: true}
+      - {name: reason_code, type: text, required: true}
+      - {name: reason, type: text}
+      - {name: starts_at, type: timestamptz, required: true}
+      - {name: ends_at, type: timestamptz, required: true}
+      - {name: is_active, type: boolean, required: true}
+      - {name: revoked_at, type: timestamptz}
+      - {name: created_by_user_id, type: uuid, required: true, fk: users.id}
+      - {name: created_at, type: timestamptz, required: true}
+      - {name: updated_at, type: timestamptz, required: true}
+      - {name: version, type: integer, required: true}
+    invariants:
+      - "delegator_user_id != delegate_user_id"
+      - "ends_at is after starts_at"
+      - "overlapping active delegations with the same scope and delegator are rejected"
+      - "revoked delegation cannot be active"
+    events: [delegation.created, delegation.revoked]
+  - name: NoticeRule
+    table: notice_rules
+    context: offboarding
+    aggregate: ApprovalPolicy
+    aggregate_root: false
+    mutable: true
+    fields:
+      - {name: id, type: uuid, key: pk, required: true}
+      - {name: organization_id, type: uuid, required: true, fk: organizations.id}
+      - {name: code, type: text, required: true, unique_with: organization_id}
+      - {name: effect, type: text, required: true}
+      - {name: position_kind, type: text}
+      - {name: notice_days, type: integer, required: true}
+      - {name: notice_unit, type: text, required: true}
+      - {name: withdrawal_days, type: integer}
+      - {name: legal_basis, type: text}
+      - {name: source_ref, type: text}
+      - {name: verify, type: boolean, required: true}
+      - {name: effective_from, type: date, required: true}
+      - {name: effective_to, type: date}
+      - {name: is_active, type: boolean, required: true}
+      - {name: created_at, type: timestamptz, required: true}
+      - {name: updated_at, type: timestamptz, required: true}
+      - {name: version, type: integer, required: true}
+    invariants: ["notice_days >= 0", "resignation rules carry withdrawal_days = 7 (art. 85)"]
+  - name: CompensationRule
+    table: compensation_rules
+    context: offboarding
+    aggregate: ApprovalPolicy
+    aggregate_root: false
+    mutable: true
+    fields:
+      - {name: id, type: uuid, key: pk, required: true}
+      - {name: organization_id, type: uuid, required: true, fk: organizations.id}
+      - {name: code, type: text, required: true, unique_with: organization_id}
+      - {name: method, type: text, required: true}
+      - {name: absence_type_id, type: uuid, fk: absence_types.id}
+      - {name: rate_basis, type: text, required: true}
+      - {name: multiplier, type: numeric(6,3), required: true}
+      - {name: includes_allowances, type: boolean, required: true}
+      - {name: legal_basis, type: text}
+      - {name: source_ref, type: text}
+      - {name: verify, type: boolean, required: true}
+      - {name: effective_from, type: date, required: true}
+      - {name: effective_to, type: date}
+      - {name: is_active, type: boolean, required: true}
+      - {name: created_at, type: timestamptz, required: true}
+      - {name: updated_at, type: timestamptz, required: true}
+      - {name: version, type: integer, required: true}
+    invariants: ["multiplier >= 0", "unused_leave rule requires absence_type_id", "rate_basis none implies multiplier 0"]
+  - name: Request
+    table: requests
+    context: absences
+    aggregate: Request
+    aggregate_root: true
+    mutable: true
+    fields:
+      - {name: id, type: uuid, key: pk, required: true}
+      - {name: organization_id, type: uuid, required: true, fk: organizations.id}
+      - {name: request_no, type: text, required: true, unique_with: organization_id}
+      - {name: request_type, type: text, required: true, check: "absence, resignation"}
+      - {name: absence_type_id, type: uuid, fk: absence_types.id}
+      - {name: subject_employee_id, type: uuid, required: true, fk: employees.id}
+      - {name: requested_by_user_id, type: uuid, required: true, fk: users.id}
+      - {name: created_by_user_id, type: uuid, required: true, fk: users.id}
+      - {name: org_unit_id, type: uuid, required: true, fk: org_units.id, note: "snapshot at submission for coverage and ABAC"}
+      - {name: starts_on, type: date}
+      - {name: ends_on, type: date}
+      - {name: unit, type: text}
+      - {name: days_count, type: numeric(8,2)}
+      - {name: hours_count, type: numeric(8,2)}
+      - {name: status, type: text, required: true, check: "canonical request statuses"}
+      - {name: policy_id, type: uuid, fk: approval_policies.id}
+      - {name: policy_version, type: integer}
+      - {name: current_approver_user_id, type: uuid, fk: users.id}
+      - {name: submitted_at, type: timestamptz}
+      - {name: decided_at, type: timestamptz}
+      - {name: materialized_at, type: timestamptz}
+      - {name: closed_at, type: timestamptz}
+      - {name: cancelled_at, type: timestamptz}
+      - {name: vetoed_at, type: timestamptz}
+      - {name: veto_until, type: timestamptz}
+      - {name: reason, type: text}
+      - {name: decision_note, type: text}
+      - {name: created_at, type: timestamptz, required: true}
+      - {name: updated_at, type: timestamptz, required: true}
+      - {name: version, type: integer, required: true}
+    invariants:
+      - "ends_on >= starts_on"
+      - "request_type absence requires absence_type_id and dates"
+      - "policy_id and policy_version are pinned together"
+      - "terminal statuses are immutable: rejected, cancelled, vetoed, closed"
+      - "only approved or auto_approved requests may be materialized"
+      - "subject_employee_id != current_approver_user_id indirectly enforced by SoD"
+    events: [request.submitted, request.auto_approved, request.routed, request.approved, request.rejected, request.needs_doc, request.cancelled, request.vetoed, request.materialized, request.closed]
+  - name: Approval
+    table: approvals
+    context: absences
+    aggregate: Request
+    aggregate_root: false
+    mutable: true
+    fields:
+      - {name: id, type: uuid, key: pk, required: true}
+      - {name: request_id, type: uuid, required: true, fk: requests.id}
+      - {name: step_no, type: integer, required: true}
+      - {name: approver_user_id, type: uuid, required: true, fk: users.id}
+      - {name: delegated_from_user_id, type: uuid, fk: users.id}
+      - {name: is_fallback, type: boolean, required: true}
+      - {name: status, type: text, required: true, check: "canonical approval statuses"}
+      - {name: decided_at, type: timestamptz}
+      - {name: comment, type: text}
+      - {name: created_at, type: timestamptz, required: true}
+      - {name: updated_at, type: timestamptz, required: true}
+      - {name: version, type: integer, required: true}
+    invariants:
+      - "step_no is unique per request"
+      - "approver is not the requester (no self approval)"
+      - "delegated_from_user_id is set only when acting under delegation or fallback"
+      - "status pending is the only state that may change to approved, rejected or delegated"
+    events: [approval.requested, approval.approved, approval.rejected, approval.delegated, approval.vetoed]
+  - name: Absence
+    table: absences
+    context: absences
+    aggregate: Absence
+    aggregate_root: true
+    mutable: true
+    fields:
+      - {name: id, type: uuid, key: pk, required: true}
+      - {name: organization_id, type: uuid, required: true, fk: organizations.id}
+      - {name: employee_id, type: uuid, required: true, fk: employees.id}
+      - {name: absence_type_id, type: uuid, required: true, fk: absence_types.id}
+      - {name: request_id, type: uuid, fk: requests.id}
+      - {name: status, type: text, required: true, check: "canonical absence statuses"}
+      - {name: starts_on, type: date, required: true}
+      - {name: ends_on, type: date, required: true}
+      - {name: unit, type: text, required: true}
+      - {name: days_count, type: numeric(8,2), required: true}
+      - {name: working_days_count, type: numeric(8,2), required: true}
+      - {name: hours_count, type: numeric(8,2), required: true}
+      - {name: document_id, type: uuid, fk: documents.id}
+      - {name: pay_split, type: jsonb}
+      - {name: coverage_snapshot, type: jsonb}
+      - {name: coverage_alert, type: boolean, required: true}
+      - {name: recorded_by_user_id, type: uuid, fk: users.id}
+      - {name: recorded_at, type: timestamptz}
+      - {name: created_at, type: timestamptz, required: true}
+      - {name: updated_at, type: timestamptz, required: true}
+      - {name: version, type: integer, required: true}
+    invariants:
+      - "ends_on >= starts_on"
+      - "planned and active absences of one employee never overlap"
+      - "cancelled absences do not count for coverage or balance"
+      - "sick needs no approval and carries pay_split"
+      - "days_count = working_days_count for working_days unit"
+    events: [absence.planned, absence.activated, absence.completed, absence.cancelled, absence.coverage_alert_raised]
+  - name: DecisionTrace
+    table: decision_traces
+    context: absences
+    aggregate: DecisionTrace
+    aggregate_root: true
+    mutable: false
+    fields:
+      - {name: id, type: uuid, key: pk, required: true}
+      - {name: organization_id, type: uuid, required: true, fk: organizations.id}
+      - {name: request_id, type: uuid, required: true, fk: requests.id}
+      - {name: policy_id, type: uuid, required: true, fk: approval_policies.id}
+      - {name: policy_version, type: integer, required: true}
+      - {name: policy_effective_from, type: date, required: true}
+      - {name: evaluator_version, type: text, required: true}
+      - {name: evaluated_at, type: timestamptz, required: true}
+      - {name: actor_user_id, type: uuid, fk: users.id}
+      - {name: correlation_id, type: uuid}
+      - {name: facts_snapshot, type: jsonb, required: true}
+      - {name: facts_hash, type: text, required: true}
+      - {name: rules_evaluated, type: jsonb, required: true}
+      - {name: matched_rule_id, type: text, required: true}
+      - {name: outcome, type: text, required: true}
+      - {name: request_status_after, type: text, required: true, check: "canonical request statuses"}
+      - {name: reason_code, type: text, required: true}
+      - {name: required_role, type: text}
+      - {name: approver_selector, type: text}
+      - {name: alternatives, type: jsonb}
+      - {name: error, type: jsonb}
+      - {name: veto, type: jsonb}
+      - {name: duration_ms, type: integer}
+      - {name: created_at, type: timestamptz, required: true}
+    invariants:
+      - "append only; no updates or deletes"
+      - "facts_snapshot plus policy_version must reproduce outcome (AC-10)"
+      - "facts_hash is sha256 over the canonical JSON of facts_snapshot and is stable across re-evaluation"
+      - "matched_rule_id is null only when a guard rejects before rules; the column is NOT NULL in Tier-0"
+    events: [decision.recorded]
+  - name: Requisition
+    table: requisitions
+    context: hiring
+    aggregate: Requisition
+    aggregate_root: true
+    mutable: true
+    fields:
+      - {name: id, type: uuid, key: pk, required: true}
+      - {name: organization_id, type: uuid, required: true, fk: organizations.id}
+      - {name: org_unit_id, type: uuid, required: true, fk: org_units.id}
+      - {name: position_id, type: uuid, fk: positions.id}
+      - {name: code, type: text, required: true, unique_with: organization_id}
+      - {name: title, type: text, required: true}
+      - {name: headcount, type: integer, required: true}
+      - {name: term_type, type: text, required: true}
+      - {name: fte, type: numeric(5,2), required: true}
+      - {name: salary_min, type: numeric(12,2), required: true}
+      - {name: salary_max, type: numeric(12,2), required: true}
+      - {name: currency, type: text, required: true}
+      - {name: reason, type: text, required: true}
+      - {name: hiring_manager_employee_id, type: uuid, required: true, fk: employees.id}
+      - {name: requested_by_user_id, type: uuid, required: true, fk: users.id}
+      - {name: approved_by_user_id, type: uuid, fk: users.id}
+      - {name: opened_at, type: timestamptz}
+      - {name: closed_at, type: timestamptz}
+      - {name: filled_at, type: timestamptz}
+      - {name: created_at, type: timestamptz, required: true}
+      - {name: updated_at, type: timestamptz, required: true}
+      - {name: version, type: integer, required: true}
+    invariants:
+      - "headcount > 0"
+      - "salary_max >= salary_min"
+      - "filled_at implies closed_at"
+      - "draft means opened_at is null"
+    events: [requisition.opened, requisition.filled, requisition.closed]
+  - name: Candidate
+    table: candidates
+    context: hiring
+    aggregate: Candidate
+    aggregate_root: true
+    mutable: true
+    fields:
+      - {name: id, type: uuid, key: pk, required: true}
+      - {name: organization_id, type: uuid, required: true, fk: organizations.id}
+      - {name: requisition_id, type: uuid, required: true, fk: requisitions.id}
+      - {name: person_id, type: uuid, fk: people.id}
+      - {name: first_name, type: text, required: true}
+      - {name: last_name, type: text, required: true}
+      - {name: email, type: text, required: true}
+      - {name: phone, type: text}
+      - {name: source, type: text}
+      - {name: status, type: text, required: true, check: "canonical candidate statuses"}
+      - {name: cv_document_id, type: uuid, fk: documents.id}
+      - {name: cv_parsed, type: jsonb, note: "structured profile with citations per extracted field"}
+      - {name: applied_at, type: timestamptz, required: true}
+      - {name: rejected_at, type: timestamptz}
+      - {name: rejection_reason, type: text}
+      - {name: created_at, type: timestamptz, required: true}
+      - {name: updated_at, type: timestamptz, required: true}
+      - {name: version, type: integer, required: true}
+    invariants:
+      - "status rejected requires rejected_at"
+      - "cv_parsed fields carry citations; unparsed fields are null"
+    events: [candidate.applied, candidate.screened, candidate.interview_scheduled, candidate.rejected, candidate.hired]
+  - name: Interview
+    table: interviews
+    context: hiring
+    aggregate: Candidate
+    aggregate_root: false
+    mutable: true
+    fields:
+      - {name: id, type: uuid, key: pk, required: true}
+      - {name: organization_id, type: uuid, required: true, fk: organizations.id}
+      - {name: candidate_id, type: uuid, required: true, fk: candidates.id}
+      - {name: requisition_id, type: uuid, required: true, fk: requisitions.id}
+      - {name: round, type: integer, required: true}
+      - {name: scheduled_at, type: timestamptz}
+      - {name: duration_minutes, type: integer, required: true}
+      - {name: mode, type: text, required: true, check: "onsite, video, phone"}
+      - {name: interviewer_employee_ids, type: "uuid[]", required: true}
+      - {name: proposed_slots, type: jsonb, note: "three ranked slots with deterministic reasons"}
+      - {name: completed_at, type: timestamptz}
+      - {name: cancelled_at, type: timestamptz}
+      - {name: created_at, type: timestamptz, required: true}
+      - {name: updated_at, type: timestamptz, required: true}
+      - {name: version, type: integer, required: true}
+    invariants:
+      - "at least one interviewer"
+      - "duration_minutes > 0"
+      - "cancelled_at and completed_at are mutually exclusive"
+      - "proposed_slots holds exactly three ranked slots when scheduling is not confirmed"
+    events: [interview.scheduled, interview.completed, interview.cancelled]
+  - name: Scorecard
+    table: scorecards
+    context: hiring
+    aggregate: Candidate
+    aggregate_root: false
+    mutable: true
+    fields:
+      - {name: id, type: uuid, key: pk, required: true}
+      - {name: organization_id, type: uuid, required: true, fk: organizations.id}
+      - {name: interview_id, type: uuid, required: true, fk: interviews.id}
+      - {name: interviewer_user_id, type: uuid, required: true, fk: users.id}
+      - {name: interviewer_employee_id, type: uuid, required: true, fk: employees.id}
+      - {name: is_blind, type: boolean, required: true}
+      - {name: recommendation, type: text, check: "strong_hire, hire, no_hire, strong_no_hire"}
+      - {name: ratings, type: jsonb}
+      - {name: strengths, type: text}
+      - {name: concerns, type: text}
+      - {name: summary, type: text}
+      - {name: content_hash, type: text}
+      - {name: submitted_at, type: timestamptz}
+      - {name: created_at, type: timestamptz, required: true}
+      - {name: updated_at, type: timestamptz, required: true}
+      - {name: version, type: integer, required: true}
+    invariants:
+      - "one scorecard per interview and interviewer"
+      - "recommendation and ratings are null until submitted_at is set"
+      - "blind scorecards are not readable by the other interviewer until both are submitted"
+    events: [scorecard.submitted, scorecard.revealed]
+  - name: Offer
+    table: offers
+    context: hiring
+    aggregate: Offer
+    aggregate_root: true
+    mutable: true
+    fields:
+      - {name: id, type: uuid, key: pk, required: true}
+      - {name: organization_id, type: uuid, required: true, fk: organizations.id}
+      - {name: candidate_id, type: uuid, required: true, fk: candidates.id}
+      - {name: requisition_id, type: uuid, required: true, fk: requisitions.id}
+      - {name: offer_no, type: text, required: true, unique_with: organization_id}
+      - {name: status, type: text, required: true, check: "canonical offer statuses"}
+      - {name: position_id, type: uuid, fk: positions.id}
+      - {name: org_unit_id, type: uuid, required: true, fk: org_units.id}
+      - {name: term_type, type: text, required: true}
+      - {name: fte, type: numeric(5,2), required: true}
+      - {name: salary_amount, type: numeric(12,2), required: true}
+      - {name: currency, type: text, required: true}
+      - {name: start_date, type: date, required: true}
+      - {name: probation_end_date, type: date}
+      - {name: expires_at, type: timestamptz, required: true}
+      - {name: sent_at, type: timestamptz}
+      - {name: responded_at, type: timestamptz}
+      - {name: acceptance_token_hash, type: text, note: "sha256 of the single use acceptance token; plaintext never stored"}
+      - {name: token_expires_at, type: timestamptz}
+      - {name: document_id, type: uuid, fk: documents.id}
+      - {name: created_by_user_id, type: uuid, required: true, fk: users.id}
+      - {name: created_at, type: timestamptz, required: true}
+      - {name: updated_at, type: timestamptz, required: true}
+      - {name: version, type: integer, required: true}
+    invariants:
+      - "status accepted or declined requires responded_at"
+      - "expires_at is after created_at"
+      - "salary_amount >= 0"
+      - "acceptance token is hashed and expires"
+    events: [offer.created, offer.sent, offer.accepted, offer.declined, offer.expired]
+  - name: OffboardingCase
+    table: offboarding_cases
+    context: offboarding
+    aggregate: OffboardingCase
+    aggregate_root: true
+    mutable: true
+    fields:
+      - {name: id, type: uuid, key: pk, required: true}
+      - {name: organization_id, type: uuid, required: true, fk: organizations.id}
+      - {name: employee_id, type: uuid, required: true, fk: employees.id}
+      - {name: case_no, type: text, required: true, unique_with: organization_id}
+      - {name: status, type: text, required: true, check: "canonical offboarding case statuses"}
+      - {name: reason, type: text, required: true, check: "resignation, mutual_agreement, fixed_term_end, probation_fail, dismissal"}
+      - {name: initiated_at, type: timestamptz, required: true}
+      - {name: notice_start_date, type: date}
+      - {name: last_working_day, type: date}
+      - {name: termination_date, type: date}
+      - {name: notice_days, type: integer}
+      - {name: notice_basis, type: text}
+      - {name: resignation_received_on, type: date}
+      - {name: withdrawal_deadline, type: date}
+      - {name: withdrawal_received_on, type: date}
+      - {name: unused_leave_days, type: numeric(8,2)}
+      - {name: compensation_amount, type: numeric(12,2)}
+      - {name: currency, type: text}
+      - {name: settled_at, type: timestamptz}
+      - {name: terminated_at, type: timestamptz}
+      - {name: archived_at, type: timestamptz}
+      - {name: initiated_by_user_id, type: uuid, required: true, fk: users.id}
+      - {name: approved_by_user_id, type: uuid, fk: users.id}
+      - {name: created_at, type: timestamptz, required: true}
+      - {name: updated_at, type: timestamptz, required: true}
+      - {name: version, type: integer, required: true}
+    invariants:
+      - "last_working_day >= notice_start_date"
+      - "resignation requires resignation_received_on and withdrawal_deadline = received + 7 calendar days (art. 85)"
+      - "probation_fail has no notice and no severance (art. 63(2))"
+      - "unused_leave_days >= 0 and compensation uses art. 119 for all unused leaves"
+      - "status archived requires archived_at"
+    events: [offboarding.initiated, offboarding.notice_started, offboarding.handover_started, offboarding.settled, offboarding.terminated, offboarding.archived]
+  - name: LifecycleTask
+    table: lifecycle_tasks
+    context: offboarding
+    aggregate: OffboardingCase
+    aggregate_root: false
+    mutable: true
+    fields:
+      - {name: id, type: uuid, key: pk, required: true}
+      - {name: organization_id, type: uuid, required: true, fk: organizations.id}
+      - {name: employee_id, type: uuid, fk: employees.id}
+      - {name: offboarding_case_id, type: uuid, fk: offboarding_cases.id}
+      - {name: task_type, type: text, required: true, check: "onboarding, offboarding, handover, document, access_revocation, payroll, exit_interview, asset_return, other"}
+      - {name: title, type: text, required: true}
+      - {name: description, type: text}
+      - {name: assigned_user_id, type: uuid, fk: users.id}
+      - {name: status, type: text, required: true, check: "canonical lifecycle task statuses"}
+      - {name: due_at, type: timestamptz}
+      - {name: completed_at, type: timestamptz}
+      - {name: completed_by_user_id, type: uuid, fk: users.id}
+      - {name: sequence, type: integer, required: true}
+      - {name: blocked_reason, type: text}
+      - {name: created_at, type: timestamptz, required: true}
+      - {name: updated_at, type: timestamptz, required: true}
+      - {name: version, type: integer, required: true}
+    invariants:
+      - "either employee_id or offboarding_case_id is set"
+      - "done requires completed_at"
+      - "blocked requires blocked_reason"
+      - "access revocation tasks are due on or before the last working day"
+    events: [task.created, task.started, task.completed, task.blocked]
+  - name: Document
+    table: documents
+    context: documents_notifications
+    aggregate: Document
+    aggregate_root: true
+    mutable: true
+    fields:
+      - {name: id, type: uuid, key: pk, required: true}
+      - {name: organization_id, type: uuid, required: true, fk: organizations.id}
+      - {name: family, type: text, required: true, check: "canonical document families"}
+      - {name: order_type, type: text, check: "canonical ordin order types"}
+      - {name: locale, type: text, required: true, check: "ru, ro, en"}
+      - {name: template_id, type: uuid, required: true, fk: document_templates.id}
+      - {name: template_version, type: integer, required: true}
+      - {name: template_sha256, type: text, required: true}
+      - {name: status, type: text, required: true, check: "canonical document statuses"}
+      - {name: doc_number, type: text}
+      - {name: issued_on, type: date}
+      - {name: employee_id, type: uuid, fk: employees.id}
+      - {name: candidate_id, type: uuid, fk: candidates.id}
+      - {name: offer_id, type: uuid, fk: offers.id}
+      - {name: request_id, type: uuid, fk: requests.id}
+      - {name: offboarding_case_id, type: uuid, fk: offboarding_cases.id}
+      - {name: file_name, type: text}
+      - {name: storage_key, type: text}
+      - {name: mime_type, type: text, required: true}
+      - {name: size_bytes, type: integer}
+      - {name: sha256, type: text}
+      - {name: generated_at, type: timestamptz}
+      - {name: voided_at, type: timestamptz}
+      - {name: voided_reason, type: text}
+      - {name: created_at, type: timestamptz, required: true}
+      - {name: updated_at, type: timestamptz, required: true}
+      - {name: version, type: integer, required: true}
+    invariants:
+      - "at least one subject link is set"
+      - "ordi documents require order_type"
+      - "generated requires sha256, generated_at, template_version and template_sha256"
+      - "documents are immutable after generated; corrections create a new document and void the old one"
+    events: [document.generated, document.voided]
+  - name: DocumentTemplate
+    table: document_templates
+    context: documents_notifications
+    aggregate: DocumentTemplate
+    aggregate_root: true
+    mutable: true
+    fields:
+      - {name: id, type: uuid, key: pk, required: true}
+      - {name: organization_id, type: uuid, required: true, fk: organizations.id}
+      - {name: family, type: text, required: true}
+      - {name: locale, type: text, required: true}
+      - {name: template_version, type: integer, required: true}
+      - {name: storage_key, type: text, required: true}
+      - {name: file_name, type: text, required: true}
+      - {name: sha256, type: text, required: true}
+      - {name: fields, type: jsonb, required: true}
+      - {name: is_active, type: boolean, required: true}
+      - {name: published_at, type: timestamptz}
+      - {name: retired_at, type: timestamptz}
+      - {name: created_at, type: timestamptz, required: true}
+      - {name: updated_at, type: timestamptz, required: true}
+      - {name: version, type: integer, required: true}
+    invariants:
+      - "family x locale x version is unique"
+      - "exactly one active version per family and locale"
+      - "sha256 matches the stored artifact"
+  - name: Notification
+    table: notifications
+    context: documents_notifications
+    aggregate: Notification
+    aggregate_root: true
+    mutable: true
+    fields:
+      - {name: id, type: uuid, key: pk, required: true}
+      - {name: organization_id, type: uuid, required: true, fk: organizations.id}
+      - {name: recipient_user_id, type: uuid, required: true, fk: users.id}
+      - {name: channel, type: text, required: true, check: "email, in_app, push"}
+      - {name: template_key, type: text, required: true}
+      - {name: subject, type: text}
+      - {name: body, type: text}
+      - {name: locale, type: text, required: true}
+      - {name: payload, type: jsonb, required: true}
+      - {name: related_entity_type, type: text}
+      - {name: related_entity_id, type: uuid}
+      - {name: queued_at, type: timestamptz, required: true}
+      - {name: sent_at, type: timestamptz}
+      - {name: read_at, type: timestamptz}
+      - {name: failed_at, type: timestamptz}
+      - {name: failure_count, type: integer, required: true}
+      - {name: last_error, type: text}
+      - {name: created_at, type: timestamptz, required: true}
+      - {name: updated_at, type: timestamptz, required: true}
+      - {name: version, type: integer, required: true}
+    invariants: ["read_at implies sent_at", "failed_at implies last_error"]
+  - name: Event
+    table: events
+    context: platform
+    aggregate: Event
+    aggregate_root: true
+    mutable: false
+    fields:
+      - {name: id, type: uuid, key: pk, required: true}
+      - {name: organization_id, type: uuid, required: true, fk: organizations.id}
+      - {name: event_type, type: text, required: true}
+      - {name: aggregate_type, type: text, required: true}
+      - {name: aggregate_id, type: uuid, required: true}
+      - {name: payload, type: jsonb, required: true}
+      - {name: actor_user_id, type: uuid, fk: users.id}
+      - {name: actor_type, type: text, required: true, check: "user, agent, system"}
+      - {name: occurred_at, type: timestamptz, required: true}
+      - {name: recorded_at, type: timestamptz, required: true}
+      - {name: correlation_id, type: uuid}
+      - {name: causation_id, type: uuid}
+    invariants: ["append only", "event_type is namespaced as aggregate.past_tense"]
+  - name: AuditLog
+    table: audit_logs
+    context: platform
+    aggregate: AuditLog
+    aggregate_root: true
+    mutable: false
+    fields:
+      - {name: id, type: uuid, key: pk, required: true}
+      - {name: organization_id, type: uuid, required: true, fk: organizations.id}
+      - {name: chain_seq, type: bigint, required: true, unique: true}
+      - {name: actor_user_id, type: uuid, fk: users.id}
+      - {name: actor_type, type: text, required: true, check: "user, agent, system"}
+      - {name: agent_token_id, type: uuid, fk: agent_tokens.id}
+      - {name: action, type: text, required: true}
+      - {name: entity_type, type: text, required: true}
+      - {name: entity_id, type: uuid}
+      - {name: before_state, type: jsonb}
+      - {name: after_state, type: jsonb}
+      - {name: hash_payload, type: jsonb, required: true, note: "canonical JSON that was hashed"}
+      - {name: prev_hash, type: text, required: true}
+      - {name: entry_hash, type: text, required: true}
+      - {name: hash_algo, type: text, required: true}
+      - {name: request_id, type: text}
+      - {name: trace_id, type: text}
+      - {name: ip_address, type: inet}
+      - {name: user_agent, type: text}
+      - {name: occurred_at, type: timestamptz, required: true}
+      - {name: created_at, type: timestamptz, required: true}
+    invariants:
+      - "append only, enforced by trigger"
+      - "entry_hash = sha256(prev_hash + canonical_json(hash_payload))"
+      - "chain_seq is contiguous and unique"
+      - "genesis prev_hash is 64 zeros"
+  - name: PayrollExportRow
+    table: payroll_export_rows
+    context: documents_notifications
+    aggregate: PayrollExportRow
+    aggregate_root: true
+    mutable: true
+    fields:
+      - {name: id, type: uuid, key: pk, required: true}
+      - {name: organization_id, type: uuid, required: true, fk: organizations.id}
+      - {name: employee_id, type: uuid, required: true, fk: employees.id}
+      - {name: absence_id, type: uuid, fk: absences.id}
+      - {name: export_kind, type: text, required: true, check: "pontaj, borderou"}
+      - {name: period_month, type: date, required: true, note: "first day of month"}
+      - {name: pay_code, type: text, required: true}
+      - {name: absence_type_code, type: text}
+      - {name: days, type: numeric(8,2), required: true}
+      - {name: hours, type: numeric(8,2), required: true}
+      - {name: amount, type: numeric(12,2)}
+      - {name: currency, type: text}
+      - {name: description, type: text}
+      - {name: export_batch_id, type: uuid}
+      - {name: generated_at, type: timestamptz, required: true}
+      - {name: created_at, type: timestamptz, required: true}
+      - {name: updated_at, type: timestamptz, required: true}
+      - {name: version, type: integer, required: true}
+    invariants: ["period_month is the first day of a month", "one row per employee, absence, kind, period and pay code"]
+  - name: AgentToken
+    table: agent_tokens
+    context: platform
+    aggregate: AgentToken
+    aggregate_root: true
+    mutable: true
+    fields:
+      - {name: id, type: uuid, key: pk, required: true}
+      - {name: organization_id, type: uuid, required: true, fk: organizations.id}
+      - {name: user_id, type: uuid, required: true, fk: users.id}
+      - {name: name, type: text, required: true}
+      - {name: token_prefix, type: text, required: true}
+      - {name: token_hash, type: text, required: true, unique: true}
+      - {name: scopes, type: "text[]", required: true}
+      - {name: status, type: text, required: true, check: "canonical agent token statuses"}
+      - {name: expires_at, type: timestamptz, required: true}
+      - {name: last_used_at, type: timestamptz}
+      - {name: revoked_at, type: timestamptz}
+      - {name: revoked_by_user_id, type: uuid, fk: users.id}
+      - {name: created_at, type: timestamptz, required: true}
+      - {name: updated_at, type: timestamptz, required: true}
+      - {name: version, type: integer, required: true}
+    invariants:
+      - "token_hash is sha256; plaintext token is never stored"
+      - "scopes are a subset of the 8 canonical scopes"
+      - "revoked requires revoked_at"
+      - "offboarding revokes tokens at the last working day (AC-05)"
+    events: [agent_token.issued, agent_token.revoked, agent_token.expired]
+  - name: DemoState
+    table: demo_state
+    context: platform
+    aggregate: DemoState
+    aggregate_root: true
+    mutable: true
+    fields:
+      - {name: id, type: uuid, key: pk, required: true, check: "fixed singleton 26000000-0000-4000-8000-000000000001"}
+      - {name: organization_id, type: uuid, required: true, fk: organizations.id}
+      - {name: timezone, type: text, required: true}
+      - {name: clock_instant, type: timestamptz, required: true}
+      - {name: clock_frozen, type: boolean, required: true}
+      - {name: seed_version, type: text, required: true}
+      - {name: anchor, type: jsonb, required: true, note: "AC-06 anchor facts including hr_user_active false"}
+      - {name: ledger_seq, type: bigint, required: true}
+      - {name: reset_count, type: integer, required: true}
+      - {name: last_reset_at, type: timestamptz}
+      - {name: created_at, type: timestamptz, required: true}
+      - {name: updated_at, type: timestamptz, required: true}
+      - {name: version, type: integer, required: true}
+    invariants: ["exactly one row", "clock_instant is timezone aware", "reset_count >= 0"]
+  - name: IdempotencyKey
+    table: idempotency_keys
+    context: platform
+    aggregate: IdempotencyKey
+    aggregate_root: true
+    mutable: true
+    fields:
+      - {name: id, type: uuid, key: pk, required: true}
+      - {name: organization_id, type: uuid, required: true, fk: organizations.id}
+      - {name: principal_type, type: text, required: true, check: "user, agent, system"}
+      - {name: principal_id, type: uuid}
+      - {name: method, type: text, required: true}
+      - {name: path, type: text, required: true}
+      - {name: idempotency_key, type: text, required: true}
+      - {name: request_hash, type: text, required: true}
+      - {name: state, type: text, required: true, check: "in_progress, completed, failed"}
+      - {name: response_status, type: integer}
+      - {name: response_body, type: jsonb}
+      - {name: resource_id, type: uuid}
+      - {name: locked_until, type: timestamptz}
+      - {name: expires_at, type: timestamptz, required: true}
+      - {name: created_at, type: timestamptz, required: true}
+      - {name: updated_at, type: timestamptz, required: true}
+      - {name: version, type: integer, required: true}
+    invariants:
+      - "principal_type, principal_id and idempotency_key are unique"
+      - "completed requires response_status and response_body"
+      - "expires_at = created_at + 24 hours"
+  - name: OutboxEvent
+    table: outbox_events
+    context: platform
+    aggregate: Event
+    aggregate_root: false
+    mutable: true
+    fields:
+      - {name: id, type: uuid, key: pk, required: true}
+      - {name: organization_id, type: uuid, required: true, fk: organizations.id}
+      - {name: event_id, type: uuid, fk: events.id, unique: true}
+      - {name: aggregate_type, type: text, required: true}
+      - {name: aggregate_id, type: uuid, required: true}
+      - {name: event_type, type: text, required: true}
+      - {name: payload, type: jsonb, required: true}
+      - {name: headers, type: jsonb, required: true}
+      - {name: status, type: text, required: true, check: "pending, processing, published, failed, dead"}
+      - {name: available_at, type: timestamptz, required: true}
+      - {name: attempts, type: integer, required: true}
+      - {name: max_attempts, type: integer, required: true}
+      - {name: locked_by, type: text}
+      - {name: locked_at, type: timestamptz}
+      - {name: last_error, type: text}
+      - {name: published_at, type: timestamptz}
+      - {name: created_at, type: timestamptz, required: true}
+      - {name: updated_at, type: timestamptz, required: true}
+      - {name: version, type: integer, required: true}
+    invariants:
+      - "written in the same transaction as the aggregate change"
+      - "claimed with FOR UPDATE SKIP LOCKED"
+      - "attempts <= max_attempts"
+      - "dead requires last_error"
+    events: [outbox.published, outbox.dead_lettered]
+  - name: DeadLetterEvent
+    table: dead_letter_events
+    context: platform
+    aggregate: Event
+    aggregate_root: false
+    mutable: true
+    fields:
+      - {name: id, type: uuid, key: pk, required: true}
+      - {name: organization_id, type: uuid, required: true, fk: organizations.id}
+      - {name: outbox_event_id, type: uuid, required: true, fk: outbox_events.id, unique: true}
+      - {name: event_type, type: text, required: true}
+      - {name: payload, type: jsonb, required: true}
+      - {name: error_code, type: text, required: true}
+      - {name: error_message, type: text, required: true}
+      - {name: attempts, type: integer, required: true}
+      - {name: failed_at, type: timestamptz, required: true}
+      - {name: requeued_at, type: timestamptz}
+      - {name: requeued_by_user_id, type: uuid, fk: users.id}
+      - {name: created_at, type: timestamptz, required: true}
+      - {name: updated_at, type: timestamptz, required: true}
+      - {name: version, type: integer, required: true}
+    invariants: ["one dead letter per outbox event", "attempts >= 1", "requeued_at implies outbox became pending again"]
+
+aggregates:
+  - name: Organization
+    root: Organization
+    members: [OrgUnit, Position]
+    invariants: [unit tree is acyclic, unit codes unique per organization]
+    repositories: [OrganizationRepository, OrgUnitRepository]
+  - name: Person
+    root: Person
+    members: []
+    invariants: [email unique per organization]
+  - name: User
+    root: User
+    members: []
+    invariants: [one account per person, role is canonical]
+  - name: Employee
+    root: Employee
+    members: [EmploymentContract]
+    invariants: [lifecycle transitions follow the employee state machine, one current contract, fte consistent]
+    repositories: [EmployeeRepository]
+    factories: [Employee.hire, Employee.start_probation, Employee.begin_leave, Employee.return_from_leave, Employee.begin_offboarding, Employee.terminate, Employee.archive_as_alumni]
+  - name: WorkSchedule
+    root: WorkSchedule
+    members: []
+    invariants: [rotation parameters are coherent]
+  - name: HolidayCalendar
+    root: HolidayCalendar
+    members: []
+    invariants: [one per country and year, Easter computed]
+  - name: LeaveBalance
+    root: LeaveBalance
+    members: []
+    invariants: [non negative, never overdraw entitlement plus adjustments]
+    factories: [LeaveBalance.grant, LeaveBalance.reserve, LeaveBalance.release, LeaveBalance.consume, LeaveBalance.adjust]
+  - name: Request
+    root: Request
+    members: [Approval]
+    invariants: [state machine, pinned policy version, SoD, terminal immutability]
+    repositories: [RequestRepository]
+    factories: [Request.create, Request.submit, Request.auto_approve, Request.route_to_manager, Request.route_to_director, Request.require_documents, Request.approve, Request.reject, Request.cancel, Request.veto, Request.materialize, Request.close]
+  - name: Absence
+    root: Absence
+    members: []
+    invariants: [no overlap per employee, dates ordered, sick pay split]
+    factories: [Absence.plan, Absence.activate, Absence.complete, Absence.cancel]
+  - name: DecisionTrace
+    root: DecisionTrace
+    members: []
+    invariants: [append only, reproducible]
+  - name: ApprovalPolicy
+    root: ApprovalPolicy
+    members: [PolicyRule, AbsenceType, AccrualRule, CoverageRequirement, BlackoutPeriod, NoticeRule, CompensationRule]
+    invariants: [one published version per code, single fallback rule]
+    repositories: [PolicyRepository]
+  - name: DelegationRule
+    root: DelegationRule
+    members: []
+    invariants: [no self delegation, bounded interval, no overlap]
+  - name: Requisition
+    root: Requisition
+    members: []
+    invariants: [salary band ordered, filled implies closed]
+  - name: Candidate
+    root: Candidate
+    members: [Interview, Scorecard]
+    invariants: [state machine, blind scorecards, one scorecard per interviewer]
+    factories: [Candidate.apply, Candidate.screen, Candidate.schedule_interview, Candidate.record_scorecard, Candidate.decide, Candidate.reject]
+  - name: Offer
+    root: Offer
+    members: []
+    invariants: [hashed single use token, expiry]
+    factories: [Offer.draft, Offer.send, Offer.accept, Offer.decline, Offer.expire]
+  - name: OffboardingCase
+    root: OffboardingCase
+    members: [LifecycleTask]
+    invariants: [notice and last day math, checklist, revocation at date X, cancel pending requests]
+    factories: [OffboardingCase.initiate_resignation, OffboardingCase.start_notice, OffboardingCase.start_handover, OffboardingCase.settle, OffboardingCase.terminate, OffboardingCase.archive]
+  - name: Document
+    root: Document
+    members: []
+    invariants: [template version and sha pinned, immutable after generation]
+    factories: [Document.generate, Document.void]
+  - name: DocumentTemplate
+    root: DocumentTemplate
+    members: []
+    invariants: [one active version per family and locale]
+  - name: Notification
+    root: Notification
+    members: []
+    invariants: [idempotent delivery]
+  - name: PayrollExportRow
+    root: PayrollExportRow
+    members: []
+    invariants: [monthly period, deterministic pay code mapping]
+  - name: Event
+    root: Event
+    members: [OutboxEvent, DeadLetterEvent]
+    invariants: [outbox in same transaction, at least once delivery, DLQ after max attempts]
+  - name: AuditLog
+    root: AuditLog
+    members: []
+    invariants: [hash chain, append only]
+  - name: AgentToken
+    root: AgentToken
+    members: []
+    invariants: [hashed token, scoped, expiring, revocable]
+  - name: DemoState
+    root: DemoState
+    members: []
+    invariants: [singleton, clock monotonic unless explicitly reset]
+  - name: IdempotencyKey
+    root: IdempotencyKey
+    members: []
+    invariants: [unique per principal, TTL 24h, replay or conflict]
+
+state_machines:
+  - name: employee_status
+    entity: Employee
+    statuses: [active, on_leave, leaving, terminated, alumni]
+    initial: active
+    terminal: [alumni]
+    transitions:
+      - {from: active, to: on_leave, command: begin_leave, guard: "an absence covering the current date became active"}
+      - {from: on_leave, to: active, command: return_from_leave, guard: "the absence ended and no other active absence remains"}
+      - {from: active, to: leaving, command: begin_offboarding, guard: "resignation, mutual agreement, fixed term end or dismissal case opened"}
+      - {from: on_leave, to: leaving, command: begin_offboarding, guard: "termination while on leave is allowed and processed by HR"}
+      - {from: leaving, to: terminated, command: terminate, guard: "last working day reached, settlement recorded, tokens revoked"}
+      - {from: active, to: terminated, command: terminate_immediately, guard: "probation_fail with employer order before probation expiry, or dismissal"}
+      - {from: terminated, to: alumni, command: archive, guard: "offboarding case archived and all lifecycle tasks done or waived"}
+  - name: request_status
+    entity: Request
+    statuses: [draft, submitted, auto_approved, pending_manager, pending_director, needs_doc, approved, rejected, cancelled, materialized, recorded, closed, vetoed]
+    initial: draft
+    terminal: [rejected, cancelled, vetoed, closed]
+    transitions:
+      - {from: draft, to: submitted, command: submit, actor: [employee, hr, agent]}
+      - {from: submitted, to: auto_approved, command: evaluate_policy, guard: "policy outcome auto_approve"}
+      - {from: submitted, to: recorded, command: evaluate_policy, guard: "policy outcome record_only, sick leave only, no approval"}
+      - {from: submitted, to: pending_manager, command: evaluate_policy, guard: "policy outcome require_manager"}
+      - {from: submitted, to: pending_director, command: evaluate_policy, guard: "policy outcome require_director or require_owner"}
+      - {from: submitted, to: needs_doc, command: evaluate_policy, guard: "policy outcome needs_documents"}
+      - {from: submitted, to: rejected, command: evaluate_policy, guard: "policy outcome reject"}
+      - {from: needs_doc, to: submitted, command: attach_document, guard: "required documents attached"}
+      - {from: pending_manager, to: pending_manager, command: delegate_approval, guard: "approver absent and delegation or fallback resolved"}
+      - {from: pending_manager, to: pending_director, command: escalate, guard: "manager unavailable or exception requested"}
+      - {from: pending_manager, to: approved, command: approve, guard: "approver is not the requester and coverage is satisfied or exception recorded"}
+      - {from: pending_director, to: approved, command: approve, guard: "director or owner approval and coverage is satisfied or exception recorded"}
+      - {from: pending_manager, to: rejected, command: reject}
+      - {from: pending_director, to: rejected, command: reject}
+      - {from: auto_approved, to: materialized, command: materialize, guard: "absence row created"}
+      - {from: recorded, to: materialized, command: materialize, guard: "sick absence row created"}
+      - {from: approved, to: materialized, command: materialize, guard: "absence row created"}
+      - {from: auto_approved, to: vetoed, command: veto, guard: "manager or director veto before veto_until"}
+      - {from: approved, to: vetoed, command: veto, guard: "manager or director veto before veto_until"}
+      - {from: submitted, to: cancelled, command: cancel, actor: [employee, hr]}
+      - {from: pending_manager, to: cancelled, command: cancel, actor: [employee, hr]}
+      - {from: pending_director, to: cancelled, command: cancel, actor: [employee, hr]}
+      - {from: needs_doc, to: cancelled, command: cancel, actor: [employee, hr]}
+      - {from: auto_approved, to: cancelled, command: cancel, guard: "before the absence starts; offboarding may cancel automatically"}
+      - {from: approved, to: cancelled, command: cancel, guard: "before the absence starts; offboarding may cancel automatically"}
+      - {from: materialized, to: cancelled, command: cancel, guard: "offboarding or correction; absence moves to cancelled"}
+      - {from: materialized, to: closed, command: close, guard: "all absences of the request completed"}
+      - {from: recorded, to: closed, command: close, guard: "sick episode completed"}
+  - name: approval_status
+    entity: Approval
+    statuses: [pending, approved, rejected, delegated, vetoed]
+    initial: pending
+    terminal: [approved, rejected, delegated, vetoed]
+    transitions:
+      - {from: pending, to: approved, command: approve}
+      - {from: pending, to: rejected, command: reject}
+      - {from: pending, to: delegated, command: delegate, guard: "delegate is active and not the requester"}
+      - {from: approved, to: vetoed, command: veto, guard: "manager or director veto inside the veto window"}
+  - name: absence_status
+    entity: Absence
+    statuses: [planned, active, completed, cancelled]
+    initial: planned
+    terminal: [completed, cancelled]
+    transitions:
+      - {from: planned, to: active, command: activate, guard: "current date is inside the range"}
+      - {from: planned, to: cancelled, command: cancel}
+      - {from: active, to: completed, command: complete, guard: "current date is after ends_on"}
+      - {from: active, to: cancelled, command: cancel, guard: "early return or correction, recorded in audit"}
+  - name: candidate_status
+    entity: Candidate
+    statuses: [applied, screening, interview, decision, offer_sent, offer_accepted, hired, rejected]
+    initial: applied
+    terminal: [hired, rejected]
+    transitions:
+      - {from: applied, to: screening, command: start_screening}
+      - {from: applied, to: rejected, command: reject}
+      - {from: screening, to: interview, command: schedule_interview, guard: "three ranked slots proposed"}
+      - {from: screening, to: rejected, command: reject}
+      - {from: interview, to: decision, command: close_interviews, guard: "both blind scorecards submitted or interview withdrawn"}
+      - {from: interview, to: rejected, command: reject}
+      - {from: decision, to: offer_sent, command: make_offer}
+      - {from: decision, to: rejected, command: reject_no_hire}
+      - {from: offer_sent, to: offer_accepted, command: accept_offer}
+      - {from: offer_sent, to: rejected, command: offer_declined_or_expired}
+      - {from: offer_accepted, to: hired, command: hire, guard: "employee, CIM, schedule, probation, accrual and onboarding checklist created in one unit of work"}
+  - name: offer_status
+    entity: Offer
+    statuses: [draft, sent, accepted, declined, expired]
+    initial: draft
+    terminal: [accepted, declined, expired]
+    transitions:
+      - {from: draft, to: sent, command: send, guard: "document generated and expiry set"}
+      - {from: sent, to: accepted, command: accept, guard: "token valid, not expired, candidate signature captured"}
+      - {from: sent, to: declined, command: decline}
+      - {from: sent, to: expired, command: expire, guard: "expires_at passed"}
+  - name: offboarding_case_status
+    entity: OffboardingCase
+    statuses: [initiated, notice_running, handover, settled, terminated, archived]
+    initial: initiated
+    terminal: [archived]
+    transitions:
+      - {from: initiated, to: notice_running, command: start_notice, guard: "notice days calculated from notice_rules; probation_fail and dismissal skip notice"}
+      - {from: initiated, to: terminated, command: terminate_without_notice, guard: "probation_fail or dismissal with immediate effect"}
+      - {from: notice_running, to: handover, command: start_handover, guard: "handover tasks created and last working day approaching"}
+      - {from: handover, to: settled, command: settle, guard: "unused leave compensation and final settlement recorded"}
+      - {from: settled, to: terminated, command: terminate, guard: "last working day reached, access and tokens revoked, pending requests cancelled"}
+      - {from: terminated, to: archived, command: archive, guard: "all lifecycle tasks done or waived and dossier complete"}
+  - name: lifecycle_task_status
+    entity: LifecycleTask
+    statuses: [pending, in_progress, done, blocked]
+    initial: pending
+    terminal: [done]
+    transitions:
+      - {from: pending, to: in_progress, command: start}
+      - {from: pending, to: done, command: complete, guard: "simple task without an in progress phase"}
+      - {from: in_progress, to: done, command: complete}
+      - {from: in_progress, to: blocked, command: block, guard: "blocked_reason provided"}
+      - {from: blocked, to: in_progress, command: unblock}
+  - name: document_status
+    entity: Document
+    statuses: [draft, generated, voided]
+    initial: draft
+    terminal: [voided]
+    transitions:
+      - {from: draft, to: generated, command: generate, guard: "template rendered, sha256 stored, doc number assigned"}
+      - {from: generated, to: voided, command: void, guard: "reason recorded; the file is retained"}
+  - name: agent_token_status
+    entity: AgentToken
+    statuses: [active, revoked, expired]
+    initial: active
+    terminal: [revoked, expired]
+    transitions:
+      - {from: active, to: revoked, command: revoke, guard: "revocation at offboarding last working day or manual revoke"}
+      - {from: active, to: expired, command: expire, guard: "expires_at passed"}
+
+relationships:
+  - {from: org_units.organization_id, to: organizations.id, kind: many_to_one, on_delete: restrict}
+  - {from: org_units.parent_id, to: org_units.id, kind: many_to_one, on_delete: restrict}
+  - {from: org_units.manager_employee_id, to: employees.id, kind: many_to_one, on_delete: set_null}
+  - {from: positions.organization_id, to: organizations.id, kind: many_to_one, on_delete: restrict}
+  - {from: positions.org_unit_id, to: org_units.id, kind: many_to_one, on_delete: restrict}
+  - {from: positions.default_schedule_id, to: work_schedules.id, kind: many_to_one, on_delete: set_null}
+  - {from: people.organization_id, to: organizations.id, kind: many_to_one, on_delete: restrict}
+  - {from: users.organization_id, to: organizations.id, kind: many_to_one, on_delete: restrict}
+  - {from: users.person_id, to: people.id, kind: one_to_one, on_delete: restrict}
+  - {from: employees.organization_id, to: organizations.id, kind: many_to_one, on_delete: restrict}
+  - {from: employees.person_id, to: people.id, kind: many_to_one, on_delete: restrict}
+  - {from: employees.org_unit_id, to: org_units.id, kind: many_to_one, on_delete: restrict}
+  - {from: employees.position_id, to: positions.id, kind: many_to_one, on_delete: set_null}
+  - {from: employees.manager_employee_id, to: employees.id, kind: many_to_one, on_delete: set_null}
+  - {from: employees.schedule_id, to: work_schedules.id, kind: many_to_one, on_delete: restrict}
+  - {from: employees.current_contract_id, to: employment_contracts.id, kind: many_to_one, on_delete: set_null}
+  - {from: employment_contracts.employee_id, to: employees.id, kind: many_to_one, on_delete: restrict}
+  - {from: work_schedules.organization_id, to: organizations.id, kind: many_to_one, on_delete: restrict}
+  - {from: holiday_calendars.organization_id, to: organizations.id, kind: many_to_one, on_delete: restrict}
+  - {from: absence_types.organization_id, to: organizations.id, kind: many_to_one, on_delete: restrict}
+  - {from: leave_balances.employee_id, to: employees.id, kind: many_to_one, on_delete: cascade}
+  - {from: leave_balances.absence_type_id, to: absence_types.id, kind: many_to_one, on_delete: restrict}
+  - {from: accrual_rules.absence_type_id, to: absence_types.id, kind: many_to_one, on_delete: restrict}
+  - {from: coverage_requirements.org_unit_id, to: org_units.id, kind: many_to_one, on_delete: cascade}
+  - {from: blackout_periods.org_unit_id, to: org_units.id, kind: many_to_one, on_delete: cascade}
+  - {from: blackout_periods.created_by_user_id, to: users.id, kind: many_to_one, on_delete: set_null}
+  - {from: policy_rules.approval_policy_id, to: approval_policies.id, kind: many_to_one, on_delete: cascade}
+  - {from: delegation_rules.delegator_user_id, to: users.id, kind: many_to_one, on_delete: restrict}
+  - {from: delegation_rules.delegate_user_id, to: users.id, kind: many_to_one, on_delete: restrict}
+  - {from: delegation_rules.created_by_user_id, to: users.id, kind: many_to_one, on_delete: restrict}
+  - {from: requests.organization_id, to: organizations.id, kind: many_to_one, on_delete: restrict}
+  - {from: requests.absence_type_id, to: absence_types.id, kind: many_to_one, on_delete: restrict}
+  - {from: requests.subject_employee_id, to: employees.id, kind: many_to_one, on_delete: restrict}
+  - {from: requests.requested_by_user_id, to: users.id, kind: many_to_one, on_delete: restrict}
+  - {from: requests.created_by_user_id, to: users.id, kind: many_to_one, on_delete: restrict}
+  - {from: requests.org_unit_id, to: org_units.id, kind: many_to_one, on_delete: restrict}
+  - {from: requests.policy_id, to: approval_policies.id, kind: many_to_one, on_delete: restrict}
+  - {from: requests.current_approver_user_id, to: users.id, kind: many_to_one, on_delete: set_null}
+  - {from: approvals.request_id, to: requests.id, kind: many_to_one, on_delete: cascade}
+  - {from: approvals.approver_user_id, to: users.id, kind: many_to_one, on_delete: restrict}
+  - {from: approvals.delegated_from_user_id, to: users.id, kind: many_to_one, on_delete: set_null}
+  - {from: absences.employee_id, to: employees.id, kind: many_to_one, on_delete: restrict}
+  - {from: absences.absence_type_id, to: absence_types.id, kind: many_to_one, on_delete: restrict}
+  - {from: absences.request_id, to: requests.id, kind: many_to_one, on_delete: set_null}
+  - {from: absences.document_id, to: documents.id, kind: many_to_one, on_delete: set_null}
+  - {from: decision_traces.request_id, to: requests.id, kind: many_to_one, on_delete: cascade}
+  - {from: requisitions.org_unit_id, to: org_units.id, kind: many_to_one, on_delete: restrict}
+  - {from: requisitions.position_id, to: positions.id, kind: many_to_one, on_delete: set_null}
+  - {from: requisitions.hiring_manager_employee_id, to: employees.id, kind: many_to_one, on_delete: restrict}
+  - {from: candidates.requisition_id, to: requisitions.id, kind: many_to_one, on_delete: cascade}
+  - {from: candidates.person_id, to: people.id, kind: many_to_one, on_delete: set_null}
+  - {from: candidates.cv_document_id, to: documents.id, kind: many_to_one, on_delete: set_null}
+  - {from: interviews.candidate_id, to: candidates.id, kind: many_to_one, on_delete: cascade}
+  - {from: scorecards.interview_id, to: interviews.id, kind: many_to_one, on_delete: cascade}
+  - {from: offers.candidate_id, to: candidates.id, kind: many_to_one, on_delete: restrict}
+  - {from: offers.requisition_id, to: requisitions.id, kind: many_to_one, on_delete: restrict}
+  - {from: offers.document_id, to: documents.id, kind: many_to_one, on_delete: set_null}
+  - {from: offboarding_cases.employee_id, to: employees.id, kind: many_to_one, on_delete: restrict}
+  - {from: lifecycle_tasks.employee_id, to: employees.id, kind: many_to_one, on_delete: set_null}
+  - {from: lifecycle_tasks.offboarding_case_id, to: offboarding_cases.id, kind: many_to_one, on_delete: cascade}
+  - {from: lifecycle_tasks.assigned_user_id, to: users.id, kind: many_to_one, on_delete: set_null}
+  - {from: documents.template_id, to: document_templates.id, kind: many_to_one, on_delete: restrict}
+  - {from: documents.employee_id, to: employees.id, kind: many_to_one, on_delete: set_null}
+  - {from: documents.candidate_id, to: candidates.id, kind: many_to_one, on_delete: set_null}
+  - {from: documents.offer_id, to: offers.id, kind: many_to_one, on_delete: set_null}
+  - {from: documents.request_id, to: requests.id, kind: many_to_one, on_delete: set_null}
+  - {from: documents.offboarding_case_id, to: offboarding_cases.id, kind: many_to_one, on_delete: set_null}
+  - {from: notifications.recipient_user_id, to: users.id, kind: many_to_one, on_delete: cascade}
+  - {from: payroll_export_rows.employee_id, to: employees.id, kind: many_to_one, on_delete: restrict}
+  - {from: payroll_export_rows.absence_id, to: absences.id, kind: many_to_one, on_delete: set_null}
+  - {from: agent_tokens.user_id, to: users.id, kind: many_to_one, on_delete: cascade}
+  - {from: agent_tokens.revoked_by_user_id, to: users.id, kind: many_to_one, on_delete: set_null}
+  - {from: audit_logs.agent_token_id, to: agent_tokens.id, kind: many_to_one, on_delete: restrict}
+  - {from: outbox_events.event_id, to: events.id, kind: one_to_one, on_delete: restrict}
+  - {from: dead_letter_events.outbox_event_id, to: outbox_events.id, kind: one_to_one, on_delete: restrict}
+
+domain_events:
+  - {name: organization.created, aggregate: Organization, consumers: [audit]}
+  - {name: employee.hired, aggregate: Employee, consumers: [leave_balance, notifications, documents, audit]}
+  - {name: employee.probation_started, aggregate: Employee, consumers: [lifecycle_tasks, notifications]}
+  - {name: employee.probation_confirmed, aggregate: Employee, consumers: [notifications]}
+  - {name: employee.leave_started, aggregate: Employee, consumers: [calendar, notifications]}
+  - {name: employee.leave_ended, aggregate: Employee, consumers: [calendar, notifications]}
+  - {name: employee.leaving_started, aggregate: Employee, consumers: [offboarding, notifications]}
+  - {name: employee.terminated, aggregate: Employee, consumers: [agent_tokens, documents, payroll, notifications]}
+  - {name: employee.alumni, aggregate: Employee, consumers: [audit]}
+  - {name: user.disabled, aggregate: User, consumers: [delegation, audit]}
+  - {name: delegation.created, aggregate: DelegationRule, consumers: [notifications, audit]}
+  - {name: delegation.revoked, aggregate: DelegationRule, consumers: [notifications, audit]}
+  - {name: request.submitted, aggregate: Request, consumers: [policy_engine, notifications, audit]}
+  - {name: request.auto_approved, aggregate: Request, consumers: [materialization, notifications, audit]}
+  - {name: request.routed, aggregate: Request, consumers: [approvals, notifications]}
+  - {name: request.approved, aggregate: Request, consumers: [materialization, notifications, audit]}
+  - {name: request.rejected, aggregate: Request, consumers: [notifications, audit]}
+  - {name: request.needs_doc, aggregate: Request, consumers: [notifications]}
+  - {name: request.cancelled, aggregate: Request, consumers: [balance_release, notifications]}
+  - {name: request.vetoed, aggregate: Request, consumers: [materialization_rollback, notifications, audit]}
+  - {name: request.materialized, aggregate: Request, consumers: [calendar, payroll, balance, notifications]}
+  - {name: request.closed, aggregate: Request, consumers: [audit]}
+  - {name: approval.requested, aggregate: Approval, consumers: [notifications]}
+  - {name: approval.approved, aggregate: Approval, consumers: [request, audit]}
+  - {name: approval.rejected, aggregate: Approval, consumers: [request, audit]}
+  - {name: approval.delegated, aggregate: Approval, consumers: [notifications, audit]}
+  - {name: approval.vetoed, aggregate: Approval, consumers: [request, audit]}
+  - {name: absence.planned, aggregate: Absence, consumers: [calendar]}
+  - {name: absence.activated, aggregate: Absence, consumers: [employee, calendar, notifications]}
+  - {name: absence.completed, aggregate: Absence, consumers: [employee, balance, calendar]}
+  - {name: absence.cancelled, aggregate: Absence, consumers: [balance, calendar]}
+  - {name: absence.coverage_alert_raised, aggregate: Absence, consumers: [notifications, coverage]}
+  - {name: decision.recorded, aggregate: DecisionTrace, consumers: [audit]}
+  - {name: requisition.opened, aggregate: Requisition, consumers: [notifications]}
+  - {name: candidate.applied, aggregate: Candidate, consumers: [notifications]}
+  - {name: candidate.interview_scheduled, aggregate: Candidate, consumers: [calendar, notifications]}
+  - {name: candidate.rejected, aggregate: Candidate, consumers: [notifications]}
+  - {name: candidate.hired, aggregate: Candidate, consumers: [employee, documents, audit]}
+  - {name: interview.scheduled, aggregate: Interview, consumers: [calendar, notifications]}
+  - {name: interview.completed, aggregate: Interview, consumers: [scorecard]}
+  - {name: scorecard.submitted, aggregate: Scorecard, consumers: [candidate, notifications]}
+  - {name: scorecard.revealed, aggregate: Scorecard, consumers: [notifications]}
+  - {name: offer.created, aggregate: Offer, consumers: [documents]}
+  - {name: offer.sent, aggregate: Offer, consumers: [notifications]}
+  - {name: offer.accepted, aggregate: Offer, consumers: [candidate, employee, documents, audit]}
+  - {name: offer.declined, aggregate: Offer, consumers: [candidate, notifications]}
+  - {name: offer.expired, aggregate: Offer, consumers: [candidate, notifications]}
+  - {name: offboarding.initiated, aggregate: OffboardingCase, consumers: [lifecycle_tasks, notifications, audit]}
+  - {name: offboarding.notice_started, aggregate: OffboardingCase, consumers: [calendar, notifications]}
+  - {name: offboarding.handover_started, aggregate: OffboardingCase, consumers: [lifecycle_tasks, notifications]}
+  - {name: offboarding.settled, aggregate: OffboardingCase, consumers: [documents, payroll]}
+  - {name: offboarding.terminated, aggregate: OffboardingCase, consumers: [employee, agent_tokens, notifications]}
+  - {name: offboarding.archived, aggregate: OffboardingCase, consumers: [employee, audit]}
+  - {name: task.created, aggregate: LifecycleTask, consumers: [notifications]}
+  - {name: task.completed, aggregate: LifecycleTask, consumers: [offboarding, audit]}
+  - {name: task.blocked, aggregate: LifecycleTask, consumers: [notifications]}
+  - {name: document.generated, aggregate: Document, consumers: [audit]}
+  - {name: document.voided, aggregate: Document, consumers: [audit]}
+  - {name: agent_token.issued, aggregate: AgentToken, consumers: [audit]}
+  - {name: agent_token.revoked, aggregate: AgentToken, consumers: [audit]}
+  - {name: outbox.published, aggregate: Event, consumers: [metrics]}
+  - {name: outbox.dead_lettered, aggregate: Event, consumers: [dlq, metrics, notifications]}
+
+invariants:
+  - {id: INV-SOD-01, area: security, rule: "No self approval: request.requested_by_user_id, request.subject_employee_id's user and approval.approver_user_id can never authorize the same request."}
+  - {id: INV-SOD-02, area: security, rule: "Separations of duty: manager cannot approve own request; director request routes to owner; HR own request routes to director; absent approver resolves delegate, then manager.manager, then director, then owner."}
+  - {id: INV-SOD-03, area: security, rule: "Owner has no day-to-day operational approval duty except director, HR and owner-level requests and policy override."}
+  - {id: INV-RBAC-01, area: security, rule: "Manager scope is the org-unit subtree; HR and director are company wide; accountant sees finance absences without medical details."}
+  - {id: INV-EMP-01, area: lifecycle, rule: "Employee status follows the employee state machine; no transition skips leaving to terminated without an offboarding case."}
+  - {id: INV-HIRE-01, area: hiring, rule: "Offer acceptance atomically creates Employee, CIM contract, schedule, probation, accrual start and onboarding checklist in one unit of work."}
+  - {id: INV-HIRE-02, area: hiring, rule: "Interview summary is readable only after two blind scorecards are submitted; dissent is preserved verbatim."}
+  - {id: INV-REQ-01, area: absences, rule: "Request status follows the request state machine; terminal statuses rejected, cancelled, vetoed and closed are immutable."}
+  - {id: INV-REQ-02, area: absences, rule: "Only approved or auto approved requests become materialized; materialization creates exactly one Absence per request."}
+  - {id: INV-REQ-03, area: absences, rule: "Every decision writes a DecisionTrace with policy id, policy version, facts snapshot and policy outcome before the status changes."}
+  - {id: INV-REQ-04, area: absences, rule: "The same Idempotency-Key with a different request hash is rejected with 409 and no state change."}
+  - {id: INV-BAL-01, area: absences, rule: "A request may not reserve more days than available = entitlement + carried over + adjustment - used - pending, unless an explicit policy exception is recorded."}
+  - {id: INV-BAL-02, area: absences, rule: "Balance changes are applied in the same transaction as request or absence state changes."}
+  - {id: INV-BAL-03, area: absences, rule: "Annual leave is charged in calendar days (art. 113(1)); working-day counts are informational only. 0.5 FTE does not halve the 28 calendar-day minimum unless prorate_by_fte is enabled by a W1 decision."}
+  - {id: INV-ABS-01, area: absences, rule: "Planned and active absences of one employee never overlap in time."}
+  - {id: INV-ABS-02, area: absences, rule: "Absence day counts use calendar dates inclusive; holidays are excluded only when the absence type says so."}
+  - {id: INV-SICK-01, area: legal, rule: "Sick leave requires no approval; first 5 calendar days per episode are employer paid, capped at 15 calendar days per calendar year, then CNAS."}
+  - {id: INV-SICK-02, area: legal, rule: "Sick leave produces a coverage alert and a payroll mapping row; it never consumes annual leave balance."}
+  - {id: INV-COV-01, area: absences, rule: "A hard coverage requirement blocks auto approval; a conflict routes to the manager with three ranked alternatives."}
+  - {id: INV-COV-02, area: absences, rule: "Coverage is evaluated per working day, per org unit and role, excluding the requester and employees with overlapping planned or active absences."}
+  - {id: INV-BLK-01, area: absences, rule: "A blackout period with blocks_auto_approval true forces human approval for affected absence types."}
+  - {id: INV-LEGAL-01, area: legal, rule: "Annual leave minimum is 28 calendar days; non-working holidays are excluded; first year eligibility starts after 6 months; one split part is at least 14 calendar days; leave is granted by employer order (arts. 113(1), 115(1), 115(5), 115(6))."}
+  - {id: INV-LEGAL-02, area: legal, rule: "Maternity is 126 calendar days (70 prenatal + 56 postnatal), 140 for complicated or twin birth and 182 for three or more fetuses or multiple birth (arts. 124, 126)."}
+  - {id: INV-LEGAL-03, area: legal, rule: "Unpaid leave is up to 120 calendar days with employer consent; at least 14 calendar days per year for parents with two or more children under 14 or a disabled child (art. 120)."}
+  - {id: INV-LEGAL-04, area: legal, rule: "Resignation notice is 14 calendar days general and one month for head of unit, deputies and chief accountant; withdrawal is possible within 7 calendar days (art. 85)."}
+  - {id: INV-LEGAL-05, area: legal, rule: "Probation is at most 6 months, at most 30 calendar days for unqualified workers, one probation per contract and sick leave is excluded (art. 60)."}
+  - {id: INV-LEGAL-06, area: legal, rule: "Probation failure is ordered before probation expires and carries no severance and no statutory notice (art. 63(2))."}
+  - {id: INV-LEGAL-07, area: legal, rule: "All unused annual leaves are compensated on termination; leave followed by termination is allowed; no two year cap (arts. 119(1), 119(2))."}
+  - {id: INV-LEGAL-08, area: legal, rule: "time_off is policy only; it is not presented anywhere as a statutory absence type."}
+  - {id: INV-LEGAL-09, area: legal, rule: "The 2028 reform to 22 working days is marked pending_reform and is not applied before its effective date; AC-15 switches it by data only."}
+  - {id: INV-DOC-01, area: documents, rule: "Every generated document stores template id, template version and template sha256 plus the artifact sha256."}
+  - {id: INV-DOC-02, area: documents, rule: "Generated documents are immutable; corrections create a new document and void the previous one with a reason."}
+  - {id: INV-DOC-03, area: documents, rule: "Dossier ZIP contains metadata.json, documents per family and locale, and audit.csv manifest; no document is generated from free form legal text."}
+  - {id: INV-OFF-01, area: offboarding, rule: "Access and agent tokens are revoked on the last working day; revocation tasks are due on or before it."}
+  - {id: INV-OFF-02, area: offboarding, rule: "Pending requests of a terminating employee are cancelled or reassigned before status terminated."}
+  - {id: INV-OFF-03, area: offboarding, rule: "Unused leave compensation is calculated for all unused annual leave balances in the same transaction as settlement."}
+  - {id: INV-AUDIT-01, area: platform, rule: "Audit log is append only with a sha256 hash chain; updates and deletes are rejected by trigger."}
+  - {id: INV-AUDIT-02, area: platform, rule: "AC-10 replay uses DecisionTrace facts snapshot plus the pinned policy version and reproduces the same policy outcome and request status."}
+  - {id: INV-OUTBOX-01, area: platform, rule: "Domain events are written to events and outbox_events in the same transaction as the aggregate change."}
+  - {id: INV-OUTBOX-02, area: platform, rule: "Outbox workers claim rows with FOR UPDATE SKIP LOCKED, retry at most max_attempts with jitter, then move the event to dead_letter_events."}
+  - {id: INV-DEMO-01, area: demo, rule: "Demo anchor: HR user is inactive, HR rights are delegated to the director, and AC-02, AC-03, AC-04, AC-05 still complete."}
+  - {id: INV-TENANT-01, area: platform, rule: "Every business row carries organization_id and is filtered by it; Tier-0 is single tenant but queries stay tenant scoped."}
+  - {id: INV-PII-01, area: privacy, rule: "Seed contains synthetic people only; logs and audit payloads never contain national id, medical details or tokens."}
+
+canonical_table_mapping:
+  - {entity: Organization, table: organizations}
+  - {entity: OrgUnit, table: org_units}
+  - {entity: Position, table: positions}
+  - {entity: Person, table: people}
+  - {entity: User, table: users}
+  - {entity: Employee, table: employees}
+  - {entity: EmploymentContract, table: employment_contracts}
+  - {entity: WorkSchedule, table: work_schedules}
+  - {entity: HolidayCalendar, table: holiday_calendars}
+  - {entity: AbsenceType, table: absence_types}
+  - {entity: LeaveBalance, table: leave_balances}
+  - {entity: AccrualRule, table: accrual_rules}
+  - {entity: CoverageRequirement, table: coverage_requirements}
+  - {entity: BlackoutPeriod, table: blackout_periods}
+  - {entity: ApprovalPolicy, table: approval_policies}
+  - {entity: PolicyRule, table: policy_rules}
+  - {entity: DelegationRule, table: delegation_rules}
+  - {entity: NoticeRule, table: notice_rules}
+  - {entity: CompensationRule, table: compensation_rules}
+  - {entity: Request, table: requests}
+  - {entity: Approval, table: approvals}
+  - {entity: Absence, table: absences}
+  - {entity: DecisionTrace, table: decision_traces}
+  - {entity: Requisition, table: requisitions}
+  - {entity: Candidate, table: candidates}
+  - {entity: Interview, table: interviews}
+  - {entity: Scorecard, table: scorecards}
+  - {entity: Offer, table: offers}
+  - {entity: OffboardingCase, table: offboarding_cases}
+  - {entity: LifecycleTask, table: lifecycle_tasks}
+  - {entity: Document, table: documents}
+  - {entity: DocumentTemplate, table: document_templates}
+  - {entity: Notification, table: notifications}
+  - {entity: Event, table: events}
+  - {entity: AuditLog, table: audit_logs}
+  - {entity: PayrollExportRow, table: payroll_export_rows}
+  - {entity: AgentToken, table: agent_tokens}
+  - {entity: DemoState, table: demo_state}
+  - {entity: IdempotencyKey, table: idempotency_keys}
+  - {entity: OutboxEvent, table: outbox_events}
+  - {entity: DeadLetterEvent, table: dead_letter_events}
+
+diagram: |
+  erDiagram
+    organizations ||--o{ org_units : contains
+    organizations ||--o{ people : employs
+    organizations ||--o{ users : accounts
+    people ||--|| users : login
+    people ||--o{ employees : employed_as
+    org_units ||--o{ org_units : parent_of
+    org_units ||--o{ positions : has
+    org_units ||--o{ employees : staffs
+    positions ||--o{ employees : fills
+    work_schedules ||--o{ employees : schedules
+    employees ||--o{ employment_contracts : signs
+    employees ||--o{ employees : manages
+    users ||--o{ delegation_rules : delegator
+    users ||--o{ delegation_rules : delegate
+    employees ||--o{ leave_balances : holds
+    absence_types ||--o{ leave_balances : typed_as
+    absence_types ||--o{ accrual_rules : accrues_by
+    absence_types ||--o{ absence_types : variants
+    org_units ||--o{ coverage_requirements : requires
+    org_units ||--o{ blackout_periods : blocks
+    approval_policies ||--o{ policy_rules : contains
+    approval_policies ||--o{ requests : evaluates
+    employees ||--o{ requests : subject_of
+    users ||--o{ requests : requests
+    requests ||--o{ approvals : needs
+    users ||--o{ approvals : decides
+    requests ||--o{ absences : materializes
+    employees ||--o{ absences : takes
+    absence_types ||--o{ absences : typed_as
+    requests ||--o{ decision_traces : traces
+    documents ||--o{ absences : evidence
+    document_templates ||--o{ documents : renders
+    employees ||--o{ documents : dossier
+    requests ||--o{ documents : produces
+    requisitions ||--o{ candidates : attracts
+    candidates ||--o{ interviews : attends
+    interviews ||--o{ scorecards : scored_by
+    candidates ||--o{ offers : receives
+    offers ||--o{ employees : converts_to
+    employees ||--o{ offboarding_cases : exits
+    offboarding_cases ||--o{ lifecycle_tasks : checklist
+    users ||--o{ lifecycle_tasks : assigned
+    employees ||--o{ payroll_export_rows : paid
+    users ||--o{ notifications : receives
+    users ||--o{ agent_tokens : owns
+    events ||--o| outbox_events : durably_published
+    outbox_events ||--o| dead_letter_events : fails_to
+    audit_logs }o--|| users : actor
+  note: "Full per-context ERDs are in docs/diagrams/erd.md"
+
+traceability:
+  - {ac: AC-01, entities: [Requisition, Candidate, Interview, Scorecard, Offer, Employee, EmploymentContract, Document, LifecycleTask], invariants: [INV-HIRE-01, INV-HIRE-02]}
+  - {ac: AC-02, entities: [Request, ApprovalPolicy, PolicyRule, LeaveBalance, CoverageRequirement, BlackoutPeriod, Absence, DecisionTrace], invariants: [INV-REQ-02, INV-BAL-01, INV-COV-01, INV-BLK-01]}
+  - {ac: AC-03, entities: [CoverageRequirement, Absence, Request, DecisionTrace], invariants: [INV-COV-01, INV-COV-02, INV-REQ-03]}
+  - {ac: AC-04, entities: [AbsenceType, Request, Absence, PayrollExportRow, Notification], invariants: [INV-SICK-01, INV-SICK-02]}
+  - {ac: AC-05, entities: [OffboardingCase, LifecycleTask, NoticeRule, CompensationRule, AgentToken, Request, Document], invariants: [INV-OFF-01, INV-OFF-02, INV-OFF-03, INV-LEGAL-04, INV-LEGAL-06, INV-LEGAL-07]}
+  - {ac: AC-06, entities: [User, DelegationRule, DemoState], invariants: [INV-DEMO-01, INV-SOD-02]}
+  - {ac: AC-07, entities: [Request, Candidate, Document, Notification], invariants: [INV-REQ-03]}
+  - {ac: AC-09, entities: [User, DelegationRule, Approval, OrgUnit], invariants: [INV-SOD-01, INV-SOD-02, INV-SOD-03, INV-RBAC-01]}
+  - {ac: AC-10, entities: [DecisionTrace, ApprovalPolicy, PolicyRule], invariants: [INV-AUDIT-02, INV-REQ-03]}
+  - {ac: AC-11, entities: [Document, DocumentTemplate], invariants: [INV-DOC-01, INV-DOC-02, INV-DOC-03]}
+  - {ac: AC-12, entities: [AgentToken, IdempotencyKey, AuditLog, DecisionTrace], invariants: [INV-REQ-04, INV-AUDIT-01]}
+  - {ac: AC-13, entities: [HolidayCalendar, WorkSchedule, AbsenceType], invariants: [INV-ABS-02, INV-LEGAL-01]}
+  - {ac: AC-14, entities: [AbsenceType, Absence, PayrollExportRow], invariants: [INV-SICK-01, INV-SICK-02]}
+  - {ac: AC-15, entities: [AccrualRule, ApprovalPolicy, DecisionTrace], invariants: [INV-LEGAL-09, INV-AUDIT-02]}
+  - {ac: AC-16, entities: [AbsenceType, AccrualRule, LeaveBalance, Request], invariants: [INV-LEGAL-01, INV-LEGAL-02, INV-LEGAL-03, INV-BAL-01]}
+
+open_questions:
+  - id: OQ-DOM-01
+    question: "Who signs a leave order in Tier-0 when the manager is the requester and the director is the fallback approver? Assumption: the director signs; owner only for director requests."
+    owner: W3
+  - id: OQ-DOM-02
+    question: "Should requests of type resignation exist as Request rows in addition to OffboardingCase? Assumption: yes for a single inbox, with request_type resignation and no absence_type."
+    owner: W3
+  - id: OQ-DOM-03
+    question: "Pay code vocabulary for pontaj and borderou is owned by W5. Seed intentionally contains no payroll rows to avoid duplicating that mapping."
+    owner: W5

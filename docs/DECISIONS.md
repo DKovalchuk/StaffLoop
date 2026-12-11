@@ -1,0 +1,71 @@
+# Журнал решений StaffLoop
+
+Статус: Phase 0. Здесь фиксируются только принятые решения и явные открытые вопросы.
+Архитектурные решения с последствиями вынесены в [`docs/adr/`](adr/).
+
+## 1. Принятые решения
+
+| # | Решение | Почему | Следствие |
+|---|---|---|---|
+| D-01 | Продукт — сквозной жизненный цикл сотрудника, а не три отдельных модуля | Ценность в связях: найм создаёт сотрудника, отпуск потребляет баланс, уход закрывает цикл | Один event bus, один availability engine, один аудит |
+| D-02 | Ядро детерминированное; LLM только на границах | Балансы, даты и юридические пороги нельзя доверять генерации | `DecisionTrace`, offline fallback, structured outputs |
+| D-03 | Python 3.12 + FastAPI + синхронный SQLAlchemy 2 + Alembic + Pydantic v2 + PostgreSQL 16 | Стек ближе заказчику, быстрее с агентами, чем React/Next | См. ADR-0001 |
+| D-04 | Jinja2 + HTMX + Tailwind/daisyUI, без SPA | За 2 дня быстрее и надёжнее; серверный рендеринг проще тестировать | Ассеты вендорятся локально; CSS собирается в образе |
+| D-05 | DDD-lite: модульный монолит, 5–6 контекстов, агрегаты/инварианты/события, без CQRS/ES | Дисциплина без церемоний, которые не окупаются за 2 дня | См. ADR-0008 и `docs/engineering/DDD.md` |
+| D-06 | Spec-first + исполняемые Gherkin-сценарии через pytest-bdd | Трассируемость AC → feature → task → тест | См. ADR-0009 и `docs/engineering/SPEC_FLOW.md` |
+| D-07 | Политики — данные с типизированным AST и версиями | Объяснимость, replay, effective dating, никакого `eval` | `ApprovalPolicy`, `PolicyRule`, `DecisionTrace`; см. ADR-0003 |
+| D-08 | Виртуальные часы `Clock.now()` и demo-режим | За 120 секунд показать preaviz, accrual и дедлайны | Запрет `datetime.now()`/`date.today()`; см. ADR-0004 |
+| D-09 | Offline-first: демо работает без LLM-ключей | Проверяющий должен запустить без секретов | `OFFLINE=1`, формы вместо NL, баннер деградации |
+| D-10 | Документы first-class: DOCX через docxtpl, 4 семейства × 3 локали, SHA-256 | HR-треки заканчиваются приказом/договором/справкой | Immutable storage, dossier ZIP; PDF — Tier-1 |
+| D-11 | i18n: JSON-каталоги + Babel plural categories, не Fluent | Меньше рантайм-риска, нет шага компиляции, CLDR-плюралы для RU/RO | См. ADR-0007 |
+| D-12 | Локальный production-like compose, без реального staging | Не нужен публичный деплой; проверяющий запускает локально | `compose.prod.yaml`, backup/restore, smoke, runbook |
+| D-13 | Observability Tier-0: JSON-логи, request/trace ID, `/metrics`, health | Достаточно для демо и CI; OTel/Grafana — Tier-1 | Audit log отдельно, hash chain |
+| D-14 | Надёжность: idempotency, retry только transient, circuit breaker для LLM/HTTP, outbox/DLQ | Требование заказчика и защита демо от сбоев | Fault-injection тесты; см. `docs/engineering/RELIABILITY.md` |
+| D-15 | Coverage gate: domain 90% branch, overall 80%, changed 85%, все AC | Качество не должно деградировать после сдачи | CI блокирует merge; ratchet |
+| D-16 | Trunk-based, короткие ветки, squash, защищённый `main` | Малые PR лучше для агентов и ревью | См. `docs/engineering/BRANCHING.md` |
+| D-17 | Private GitHub repo; license/IP отложены | Пока неизвестно, кому принадлежит код | Нет публичных open-source claim; см. ADR-0006 |
+| D-18 | Проверяющий: read-only collaborator + fine-grained PAT | Нужен доступ к коду и приватным GHCR-образам | `AGENT_RUN.md`, 7-дневный токен, revoke; fallback bundle |
+| D-19 | Юридические параметры — конфиг с источниками и датой сверки | Право меняется, ошибка в норме дороже | `verify: true`, `pending_reform`, disclaimer |
+| D-20 | Никаких авто-отказов кандидатам и авто-увольнений | Решения о людях остаются за людьми | Human-in-the-loop, аудит, подпись |
+
+## 2. Отменённые/уточнённые решения
+
+| Было | Стало | Причина |
+|---|---|---|
+| Публичный GitHub + PolyForm Noncommercial | Private repo; лицензия отложена | Владелец кода ещё не определён (D-17) |
+| Полный DDD + CQRS/event sourcing | DDD-lite без CQRS/ES | Риск не успеть к демо; ценность в границах, а не в инфраструктуре |
+| Fluent (.ftl) как основной i18n | JSON + Babel plural categories | Меньше зависимостей/риска; API `t()` остаётся тем же |
+| Реальный staging + CD | Локальный production-like compose | Нет публичного демо и сервера; staging — Tier-1 |
+| CodeQL и GitHub secret scanning в CI | gitleaks/bandit/semgrep/trivy + Dependabot | На private Free/Pro эти GitHub-функции недоступны |
+| «Отгул» как законный баланс-влияющий тип | Policy-only `time_off` | В Кодексе нет общего типа; не выдаём за норму |
+| `service_contract` как вид CIM | Вне скоупа | Гражданско-правовой договор — не трудовой |
+| Лимит компенсации 2 года | Все неиспользованные дни | Ст. 119(1) Codul muncii |
+| «3 дня» preaviz на испытательном | Ordin до окончания срока, без preaviz | Ст. 63(2) |
+
+## 3. Открытые вопросы
+
+| # | Вопрос | Кому | Влияние |
+|---|---|---|---|
+| Q-01 | Точный дедлайн и формат сдачи | заказчик | Планирование видео и объём Tier-1 |
+| Q-02 | Кому принадлежит код; публикация/лицензия | заказчик | Лицензия, public repo, README claims |
+| Q-03 | Подтвердить синтетические данные | заказчик | Seed и приватность |
+| Q-04 | Ограничения по стеку и LLM API | заказчик | AI-слой, egress, ключи |
+| Q-05 | Нативная проверка RO и их шаблоны | заказчик | Качество i18n/документов |
+| Q-06 | Язык видео/озвучки | заказчик | Монтаж и TTS |
+| Q-07 | Нужен ли публичный demo URL | заказчик | Delivery |
+| Q-08 | E-sign/API и число сотрудников | заказчик | Tier-1, KPI-модель |
+| Q-09 | GitHub org/имя репозитория | владелец | По умолчанию `DKovalchuk/StaffLoop` |
+| Q-10 | GitHub plan (Free/Pro/Team) | владелец | CodeQL, минуты Actions |
+
+## 4. ADR
+
+- [ADR-0001](adr/0001-python-fastapi-postgres.md) — Python/FastAPI/Postgres.
+- [ADR-0002](adr/0002-server-rendered-htmx.md) — Jinja/HTMX/Tailwind.
+- [ADR-0003](adr/0003-policy-as-data-trace.md) — политики как данные + trace.
+- [ADR-0004](adr/0004-virtual-clock-offline-demo.md) — виртуальные часы и offline.
+- [ADR-0005](adr/0005-documents-first-docx.md) — DOCX и immutable documents.
+- [ADR-0006](adr/0006-private-repo-license-deferred.md) — private repo, IP TBD.
+- [ADR-0007](adr/0007-i18n-json-babel.md) — JSON + Babel plural categories.
+- [ADR-0008](adr/0008-ddd-lite-modular-monolith.md) — DDD-lite.
+- [ADR-0009](adr/0009-spec-first-pytest-bdd.md) — spec-first и pytest-bdd.
+- [ADR-0010](adr/0010-quality-ci-reliability-observability.md) — quality gates, CI/CD, reliability, observability, prod harness.

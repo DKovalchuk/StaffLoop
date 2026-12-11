@@ -1,0 +1,3066 @@
+spec:
+  id: SPEC-03
+  title: Policies, absence types, legal defaults, approval policy v1
+  version: 1.0.0
+  status: normative
+  phase: 0
+  updated: 2026-12-11
+  owner: W1
+  jurisdiction: Republic of Moldova
+  language: en
+  normative_for:
+    - absence_types
+    - legal_defaults
+    - fact_vocabulary
+    - condition_dsl
+    - approval_policy_v1
+    - sick_flow
+    - evaluation_pipeline
+    - delegation
+    - coverage
+    - llm_policy_proposal
+  canonical_vocabulary:
+    absence_types: [annual, sick, unpaid, maternity, parental_paid, parental_unpaid, time_off]
+    absence_units: [calendar_days, working_days, hours]
+    request_statuses:
+      - draft
+      - submitted
+      - auto_approved
+      - pending_manager
+      - pending_director
+      - needs_doc
+      - approved
+      - rejected
+      - cancelled
+      - materialized
+      - recorded
+      - closed
+      - vetoed
+    approval_statuses: [pending, approved, rejected, delegated, vetoed]
+    roles: [employee, manager, director, hr, accountant, owner]
+  related_files:
+    - path: config/policies/leave_approval_v1.yaml
+      role: executable approval policy v1; normative for rule conditions, 03 is normative for IDs, order and outcomes
+    - path: config/calendars/md-2026.yaml
+      role: 2026 public holiday calendar used by annual leave and coverage
+    - path: SPEC/02_DOMAIN.yaml
+      role: aggregates, invariants, status machines, table names
+    - path: SPEC/06_SEED.yaml
+      role: synthetic org, personas, balances, delegation anchor
+    - path: SPEC/14_AVAILABILITY.md
+      role: schedule, FTE, holiday exclusion, coverage and alternatives algorithms
+    - path: SPEC/15_POLICY_ENGINE.md
+      role: typed AST schema, evaluation order, DecisionTrace detail, golden vectors
+    - path: SPEC/04_API.yaml
+      role: request/decision routes and RFC 7807 errors
+    - path: SPEC/13_RBAC_MATRIX.md
+      role: roles, ABAC scopes, SoD, delegation endpoints
+    - path: docs/legal/md-labor-code-notes.md
+      role: human-readable article notes and open legal questions
+    - path: docs/legal/sources.md
+      role: source register, access date, source version
+
+# ---------------------------------------------------------------------------
+# Legal basis and source register
+# ---------------------------------------------------------------------------
+
+legal_basis:
+  jurisdiction:
+    code: MD
+    name: Republic of Moldova
+    timezone: Europe/Chisinau
+    default_locale: ro
+  acts:
+    - id: codul_muncii
+      title_ro: "Codul muncii al Republicii Moldova, nr. 154/2003"
+      title_en: Labour Code of the Republic of Moldova
+      adopted: 2003-03-28
+      published: "Monitorul Oficial al Republicii Moldova nr. 159-162/648, 2003-07-29"
+      official_source: "https://www.legis.md/cautare/getResults?doc_id=155518&lang=ro"
+      official_pdf: "https://www.legis.md/cautare/downloadpdf/155518"
+      consolidation_used: e-Lex
+      consolidation_version: "2026-10-28"
+      consolidation_url: "https://e-lex.md/eli/md/cod/2003/154/ro@2026-10-28"
+      consolidation_legal_value: unofficial
+      canonical_source_note: >-
+        e-Lex describes itself as a demo/unofficial consolidation and points to legis.md
+        and Monitorul Oficial as the canonical source. The Phase 0 locked decisions pin
+        the e-Lex 2026-10-28 version. Article-level links below are pinned to that version.
+      verified_on: 2026-12-11
+  verification:
+    verified_on: 2026-12-11
+    source_version: "e-Lex 2026-10-28"
+    performed_by: "W1 transcribed the locked values from SPEC/00_INDEX.md section 6 and this specification without adding new norms"
+    scope: >-
+      SPEC/00_INDEX.md section 6 and this specification are the locked source for
+      legal values. W1 did not re-derive legal values from other sources. The e-Lex
+      article page for art. 111 was additionally checked; other articles were not
+      re-read line by line in W1.
+    pending_reform: "Annual leave reform: 22 working days, staged from 2028; not in force in 2026."
+  disclaimer: >-
+    These are configuration defaults and engineering specifications, not legal advice.
+    Every Tier-0 default cites an article and a source. Values marked verify: true
+    require confirmation before production use. Pending reform is marked separately
+    and must not be treated as in force in 2026.
+
+sources:
+  - id: SRC-BRIEF
+    title: StaffLoop internal Phase 0 brief (not committed)
+    type: internal
+    url: null
+    version: "2026-12-11"
+    accessed_on: 2026-12-11
+    committed: false
+    note: >-
+      Internal Phase 0 brief, not committed. Locked values are mirrored in
+      SPEC/00_INDEX.md and SPEC/03_POLICIES.yaml; the brief is provenance only, not
+      a public source.
+  - id: SRC-PRODUCT-POLICY
+    title: StaffLoop product policy decision (not statutory)
+    type: internal
+    url: null
+    version: "2026-12-11"
+    accessed_on: 2026-12-11
+    committed: false
+    note: "Used only for product defaults such as thresholds and quotas; never cited as law."
+  - id: SRC-CM-ACT
+    title: "Codul muncii al Republicii Moldova, nr. 154/2003 - act record"
+    type: official
+    url: "https://www.legis.md/cautare/getResults?doc_id=155518&lang=ro"
+    pdf_url: "https://www.legis.md/cautare/downloadpdf/155518"
+    version: "e-Lex 2026-10-28"
+    accessed_on: 2026-12-11
+    note: >-
+      Official portal. Automated fetch returned HTTP 403 on 2026-12-11; the URL is
+      recorded from the e-Lex metadata (official legal value). Manual review required.
+  - id: SRC-ELI
+    title: "e-Lex consolidation, Codul muncii, version 2026-10-28"
+    type: unofficial_consolidation
+    url: "https://e-lex.md/eli/md/cod/2003/154/ro@2026-10-28"
+    version: "2026-10-28"
+    accessed_on: 2026-12-11
+    note: >-
+      e-Lex is a demo/unofficial consolidation (CC0 metadata). It lists a newer
+      2026-12-09 version in force; the brief pins 2026-10-28 and W1 did not review
+      the diff. See OQ-LEGAL-13.
+  - id: SRC-CM-60
+    title: "Codul muncii art. 60 - Perioada de proba"
+    type: unofficial_consolidation
+    url: "https://e-lex.md/eli/md/cod/2003/154/ro@2026-10-28#tit_III__chp_2__art_60"
+    article_page: "https://e-lex.md/eli/md/cod/2003/154/ro/tit_III__chp_2__art_60"
+    version: "2026-10-28"
+    accessed_on: 2026-12-11
+  - id: SRC-CM-63
+    title: "Codul muncii art. 63 - Rezultatul perioadei de proba"
+    type: unofficial_consolidation
+    url: "https://e-lex.md/eli/md/cod/2003/154/ro@2026-10-28#tit_III__chp_2__art_63"
+    article_page: "https://e-lex.md/eli/md/cod/2003/154/ro/tit_III__chp_2__art_63"
+    version: "2026-10-28"
+    accessed_on: 2026-12-11
+  - id: SRC-CM-85
+    title: "Codul muncii art. 85 - Demisia"
+    type: unofficial_consolidation
+    url: "https://e-lex.md/eli/md/cod/2003/154/ro@2026-10-28#tit_III__chp_5__art_85"
+    article_page: "https://e-lex.md/eli/md/cod/2003/154/ro/tit_III__chp_5__art_85"
+    version: "2026-10-28"
+    accessed_on: 2026-12-11
+  - id: SRC-CM-111
+    title: "Codul muncii art. 111 - Zilele de sarbatoare nelucratoare"
+    type: unofficial_consolidation
+    url: "https://e-lex.md/eli/md/cod/2003/154/ro@2026-10-28#tit_IV__chp_2__art_111"
+    article_page: "https://e-lex.md/eli/md/cod/2003/154/ro/tit_IV__chp_2__art_111"
+    version: "2026-10-28"
+    accessed_on: 2026-12-11
+    checked_content_on: 2026-12-11
+  - id: SRC-CM-113
+    title: "Codul muncii art. 113 - Durata concediului de odihna anual"
+    type: unofficial_consolidation
+    url: "https://e-lex.md/eli/md/cod/2003/154/ro@2026-10-28#tit_IV__chp_3__art_113"
+    article_page: "https://e-lex.md/eli/md/cod/2003/154/ro/tit_IV__chp_3__art_113"
+    version: "2026-10-28"
+    accessed_on: 2026-12-11
+  - id: SRC-CM-115
+    title: "Codul muncii art. 115 - Modul de acordare a concediului de odihna anual"
+    type: unofficial_consolidation
+    url: "https://e-lex.md/eli/md/cod/2003/154/ro@2026-10-28#tit_IV__chp_3__art_115"
+    article_page: "https://e-lex.md/eli/md/cod/2003/154/ro/tit_IV__chp_3__art_115"
+    version: "2026-10-28"
+    accessed_on: 2026-12-11
+  - id: SRC-CM-119
+    title: "Codul muncii art. 119 - Compensarea concediilor de odihna anuale nefolosite"
+    type: unofficial_consolidation
+    url: "https://e-lex.md/eli/md/cod/2003/154/ro@2026-10-28#tit_IV__chp_3__art_119"
+    article_page: "https://e-lex.md/eli/md/cod/2003/154/ro/tit_IV__chp_3__art_119"
+    version: "2026-10-28"
+    accessed_on: 2026-12-11
+  - id: SRC-CM-120
+    title: "Codul muncii art. 120 - Concediul neplatit"
+    type: unofficial_consolidation
+    url: "https://e-lex.md/eli/md/cod/2003/154/ro@2026-10-28#tit_IV__chp_3__art_120"
+    article_page: "https://e-lex.md/eli/md/cod/2003/154/ro/tit_IV__chp_3__art_120"
+    version: "2026-10-28"
+    accessed_on: 2026-12-11
+  - id: SRC-CM-124
+    title: "Codul muncii art. 124 - Concediul de maternitate si concediul pentru cresterea copilului"
+    type: unofficial_consolidation
+    url: "https://e-lex.md/eli/md/cod/2003/154/ro@2026-10-28#tit_IV__chp_4__art_124"
+    article_page: "https://e-lex.md/eli/md/cod/2003/154/ro/tit_IV__chp_4__art_124"
+    version: "2026-10-28"
+    accessed_on: 2026-12-11
+  - id: SRC-CM-126
+    title: "Codul muncii art. 126 - Concediul suplimentar neplatit pentru ingrijirea copilului"
+    type: unofficial_consolidation
+    url: "https://e-lex.md/eli/md/cod/2003/154/ro@2026-10-28#tit_IV__chp_4__art_126"
+    article_page: "https://e-lex.md/eli/md/cod/2003/154/ro/tit_IV__chp_4__art_126"
+    version: "2026-10-28"
+    accessed_on: 2026-12-11
+  - id: SRC-CNAS-SICK
+    title: "CNAS - Indemnizatia pentru incapacitatea temporara de munca (service page)"
+    type: official
+    url: "https://cnas.gov.md/ro/servicii/servicii/indemnizatii/indemnizatie-pentru-incapacitate-temporara-de-munc%C4%83"
+    publisher: Casa Nationala de Asigurari Sociale
+    accessed_on: 2026-12-11
+    note: >-
+      Snippet confirms employer pays the first five calendar days of temporary
+      incapacity, but not more than the annual cap; the exact cap and article are
+      to be confirmed. Used for the sick split default.
+  - id: SRC-CNAS-FAQ
+    title: "CNAS - Indemnizatia pentru incapacitatea temporara de munca (FAQ)"
+    type: official
+    url: "https://cnas.gov.md/ro/media/intrebari-frecvente/indemnizatia-pentru-incapacitatea-temporara-de-munca"
+    publisher: Casa Nationala de Asigurari Sociale
+    accessed_on: 2026-12-11
+    note: Used as a secondary CNAS source for the sick split.
+  - id: SRC-REFORM-TV8
+    title: "Guvernul a aprobat proiectul de lege: concediile in zile lucratoare din 2028"
+    type: news
+    url: "https://tv8.md/2026/12/07/video-concediile-ar-urma-sa-fie-calculate-in-zile-lucratoare-incepand-cu-2028-guvernul-a-aprobat-proiectul-de-lege/313953"
+    publisher: TV8 Moldova
+    published: 2026-12-07
+    accessed_on: 2026-12-11
+    note: "News report on the Government-approved draft; not law."
+  - id: SRC-REFORM-FISC
+    title: "Concediul de odihna anual in zile lucratoare: modificarile vor intra in vigoare din 1 ianuarie 2028"
+    type: news
+    url: "https://monitorul.fisc.md/concediul-de-odihna-anual-in-zile-lucratoare-modificarile-corespunzatoare-la-codul-muncii-vor-intra-in-vigoare-din-1-ianuarie-2028/"
+    publisher: Monitorul Fiscal
+    accessed_on: 2026-12-11
+    note: "News/analysis on the draft; not law."
+  - id: SRC-REFORM-PARTICIP
+    title: "Nota de fundamentare - proiect de lege pentru modificarea unor acte normative"
+    type: official_draft
+    url: "https://particip.gov.md/ro/download_attachment/46198"
+    publisher: Government of the Republic of Moldova (particip.gov.md)
+    accessed_on: 2026-12-11
+    note: >-
+      Official draft rationale: minimum 22 working days from 2028. The same draft
+      mentions other changes not adopted by the Phase 0 brief; those are out of scope.
+  - id: SRC-CLIENT-EXAMPLE
+    title: "Acme Demo - Romanian citizenship / dossier services"
+    type: client
+    url: "https://example.org/"
+    about_url: "https://example.org/about/"
+    accessed_on: 2026-12-11
+    note: "Client context only; no legal weight."
+  - id: SRC-MONITORUL
+    title: "Monitorul Oficial al Republicii Moldova"
+    type: official
+    url: "https://monitorul.gov.md/"
+    accessed_on: 2026-12-11
+    note: Canonical publication source named by e-Lex.
+
+# ---------------------------------------------------------------------------
+# Principles
+# ---------------------------------------------------------------------------
+
+principles:
+  - id: P1
+    statement: Legal values are configuration, not code.
+    consequence: Every Tier-0 legal value is declared in this file with an article and a source.
+  - id: P2
+    statement: The machine validates, calculates, drafts and routes; humans decide.
+    consequence: Policy outcomes are deterministic; no LLM may evaluate an approval, balance, notice, compensation or eligibility rule.
+  - id: P3
+    statement: No self-approval and no silent delegation.
+    consequence: The approval resolver skips the requester and records delegation or fallback in the trace.
+  - id: P4
+    statement: Every decision is reproducible from its facts snapshot and policy version.
+    consequence: DecisionTrace stores facts_hash, policy_id, policy_version, matched_rule_id and evaluator_version.
+  - id: P5
+    statement: Fail closed, never auto-approve on error.
+    consequence: Missing facts, invalid AST, unknown policy or evaluation timeout produce require_manager with EVALUATION_ERROR.
+  - id: P6
+    statement: Effective-dated versions, never silent edits.
+    consequence: A policy change creates a new version with effective_from; historical traces keep the old version.
+  - id: P7
+    statement: Pending reform is not in force.
+    consequence: The 2028 annual leave reform is a fixture, not a 2026 default.
+  - id: P8
+    statement: No invented legal values.
+    consequence: Values not present in the Phase 0 brief are either omitted, marked verify true with a source, or listed as open questions.
+
+# ---------------------------------------------------------------------------
+# Units
+# ---------------------------------------------------------------------------
+
+units:
+  calendar_days:
+    description: Calendar days, including weekends and public holidays unless the absence type says holidays are excluded.
+    used_by: [annual_v1, sick, unpaid, maternity, parental_paid, parental_unpaid]
+  working_days:
+    description: Days that are working days for the employee's schedule, excluding weekends and public holidays.
+    used_by: [annual_v2_fixture, notice]
+  hours:
+    description: Clock hours; used for hourly schedules and time_off.
+    used_by: [time_off, hourly_schedules]
+  calendar_month:
+    description: A calendar month added with add_months(date, n); used for management resignation notice only.
+    used_by: [notice_management]
+  rules:
+    - decimal_scale: 4
+    - no_implicit_unit_conversion: true
+    - mixed_unit_comparison: error
+    - rounding: half_up_at_scale_4
+
+# ---------------------------------------------------------------------------
+# Fact vocabulary
+# ---------------------------------------------------------------------------
+
+fact_vocabulary:
+  version: 1
+  namespace_rule: "dot-separated snake_case; namespace is the fact owner, not the UI module"
+  facts:
+    - id: request.absence_type
+      type: enum
+      values: [annual, sick, unpaid, maternity, parental_paid, parental_unpaid, time_off]
+      nullable: false
+      unit: null
+      source: request
+      tier: 0
+      description: Canonical absence type of the request.
+    - id: request.subtype
+      type: enum
+      values: [standard, complicated, twins, multiple_3_plus, paid_until_3, unpaid_3_4]
+      nullable: true
+      unit: null
+      source: request
+      tier: 0
+      description: Variant for maternity or parental requests; null for other types.
+    - id: request.charged_amount
+      type: decimal
+      nullable: false
+      unit: request.charged_unit
+      source: request
+      tier: 0
+      description: Duration charged in the absence type accounting unit (days or hours).
+    - id: request.charged_unit
+      type: enum
+      values: [calendar_days, working_days, hours]
+      nullable: false
+      unit: null
+      source: request
+      tier: 0
+      description: Accounting unit of request.charged_amount.
+    - id: request.calendar_days
+      type: decimal
+      nullable: true
+      unit: calendar_days
+      source: request
+      tier: 0
+      description: Calendar-day duration; null when the absence type is not calendar-day based.
+    - id: request.working_days
+      type: decimal
+      nullable: true
+      unit: working_days
+      source: request
+      tier: 0
+      description: Working-day duration; null when the absence type is not working-day based.
+    - id: request.hours
+      type: decimal
+      nullable: true
+      unit: hours
+      source: request
+      tier: 0
+      description: Hour duration; null when the absence type is not hourly.
+    - id: request.starts_on
+      type: date
+      nullable: false
+      unit: null
+      source: request
+      tier: 0
+      description: First day of the requested absence.
+    - id: request.ends_on
+      type: date
+      nullable: false
+      unit: null
+      source: request
+      tier: 0
+      description: Last day of the requested absence; inclusive.
+    - id: request.submitted_at
+      type: timestamp
+      nullable: false
+      unit: null
+      source: request
+      tier: 0
+      description: Submission instant in the org timezone; used for effective-dated policy selection.
+    - id: request.is_retroactive
+      type: bool
+      nullable: false
+      unit: null
+      source: computed
+      tier: 1
+      description: True when the request is submitted after starts_on.
+    - id: balance.bucket
+      type: enum
+      values: [annual, time_off_quota, none]
+      nullable: false
+      unit: null
+      source: balance
+      tier: 0
+      description: Balance bucket charged by this absence type.
+    - id: balance.remaining_amount
+      type: decimal
+      nullable: false
+      unit: balance.unit
+      source: balance
+      tier: 0
+      description: Available balance before the request, in the bucket unit.
+    - id: balance.unit
+      type: enum
+      values: [calendar_days, working_days, hours]
+      nullable: false
+      unit: null
+      source: balance
+      tier: 0
+      description: Unit of the balance bucket.
+    - id: balance.covers_request
+      type: bool
+      nullable: false
+      unit: null
+      source: computed
+      tier: 0
+      description: True when balance.remaining_amount is greater than or equal to request.charged_amount.
+    - id: balance.shortfall_amount
+      type: decimal
+      nullable: false
+      unit: balance.unit
+      source: computed
+      tier: 0
+      description: max(0, request.charged_amount - balance.remaining_amount).
+    - id: coverage.requirement_configured
+      type: bool
+      nullable: false
+      unit: null
+      source: coverage
+      tier: 0
+      description: True when a CoverageRequirement applies to the requester's unit and period.
+    - id: coverage.ok
+      type: bool
+      nullable: false
+      unit: null
+      source: coverage
+      tier: 0
+      description: True when every evaluated day or hour keeps present_staff at or above required_staff.
+    - id: coverage.required_staff
+      type: int
+      nullable: false
+      unit: null
+      source: coverage
+      tier: 0
+      description: Minimum staff required on the tightest day or hour of the range.
+    - id: coverage.present_staff
+      type: int
+      nullable: false
+      unit: null
+      source: coverage
+      tier: 0
+      description: Present staff on the tightest day or hour after the request.
+    - id: coverage.shortfall
+      type: int
+      nullable: false
+      unit: null
+      source: coverage
+      tier: 0
+      description: max(0, required_staff - present_staff).
+    - id: coverage.affected_units
+      type: list<string>
+      nullable: false
+      unit: null
+      source: coverage
+      tier: 1
+      description: Org unit IDs whose requirement would be breached.
+    - id: blackout.active
+      type: bool
+      nullable: false
+      unit: null
+      source: blackout
+      tier: 0
+      description: True when the range intersects an active BlackoutPeriod for the unit or role.
+    - id: blackout.ids
+      type: list<string>
+      nullable: false
+      unit: null
+      source: blackout
+      tier: 1
+      description: BlackoutPeriod IDs intersected by the range.
+    - id: document.required
+      type: bool
+      nullable: false
+      unit: null
+      source: absence_type
+      tier: 0
+      description: True when the absence type requires at least one document before approval.
+    - id: document.present
+      type: bool
+      nullable: false
+      unit: null
+      source: documents
+      tier: 0
+      description: True when all required document types are attached and accepted.
+    - id: document.pending
+      type: bool
+      nullable: false
+      unit: null
+      source: documents
+      tier: 0
+      description: True when a document is required but missing and the flow allows post-recording tracking (sick only).
+    - id: document.types
+      type: list<string>
+      nullable: false
+      unit: null
+      source: absence_type
+      tier: 1
+      description: Required document type keys.
+    - id: document.missing_types
+      type: list<string>
+      nullable: false
+      unit: null
+      source: documents
+      tier: 1
+      description: Required document type keys not yet present.
+    - id: notice.actual_days
+      type: int
+      nullable: false
+      unit: notice.unit
+      source: computed
+      tier: 0
+      description: Notice actually given before starts_on, in the applicable notice unit.
+    - id: notice.required_days
+      type: int
+      nullable: true
+      unit: notice.unit
+      source: policy
+      tier: 0
+      description: Required notice for this absence type and policy; null when no notice rule applies.
+    - id: notice.unit
+      type: enum
+      values: [calendar_days, working_days]
+      nullable: false
+      unit: null
+      source: policy
+      tier: 0
+      description: Unit of notice.actual_days and notice.required_days.
+    - id: notice.satisfied
+      type: bool
+      nullable: false
+      unit: null
+      source: computed
+      tier: 0
+      description: True when required_days is null or actual_days is greater than or equal to required_days.
+    - id: notice.shortfall_days
+      type: int
+      nullable: false
+      unit: notice.unit
+      source: computed
+      tier: 1
+      description: max(0, required_days - actual_days).
+    - id: approval.is_self
+      type: bool
+      nullable: false
+      unit: null
+      source: approval
+      tier: 0
+      description: True when the resolved first approver is the requester. Must be false after the SoD resolver.
+    - id: approval.required_role
+      type: enum
+      values: [manager, director, owner, none]
+      nullable: false
+      unit: null
+      source: approval
+      tier: 0
+      description: Role required to decide the request.
+    - id: approval.chain
+      type: list<string>
+      nullable: false
+      unit: null
+      source: approval
+      tier: 1
+      description: Ordered approver employee IDs after SoD and delegation resolution.
+    - id: approval.current_approver_id
+      type: string
+      nullable: true
+      unit: null
+      source: approval
+      tier: 0
+      description: Employee ID of the current approver; null for record_only and auto_approve.
+    - id: approval.resolved_by
+      type: enum
+      values: [direct, delegation, fallback]
+      nullable: false
+      unit: null
+      source: approval
+      tier: 0
+      description: How the approver was resolved.
+    - id: requester.employee_id
+      type: string
+      nullable: false
+      unit: null
+      source: hr_data
+      tier: 0
+      description: Canonical employee ID.
+    - id: requester.role
+      type: enum
+      values: [employee, manager, director, hr, accountant, owner]
+      nullable: false
+      unit: null
+      source: hr_data
+      tier: 0
+      description: Primary role of the requester.
+    - id: requester.org_unit_id
+      type: string
+      nullable: false
+      unit: null
+      source: hr_data
+      tier: 0
+      description: Org unit of the requester.
+    - id: requester.is_manager
+      type: bool
+      nullable: false
+      unit: null
+      source: hr_data
+      tier: 0
+      description: True when the requester has direct reports.
+    - id: requester.fte
+      type: decimal
+      nullable: false
+      unit: null
+      source: hr_data
+      tier: 0
+      description: FTE fraction, 0.1 to 1.0.
+    - id: requester.hire_date
+      type: date
+      nullable: false
+      unit: null
+      source: hr_data
+      tier: 0
+      description: Employment start date.
+    - id: requester.tenure_months
+      type: int
+      nullable: false
+      unit: null
+      source: computed
+      tier: 0
+      description: Completed months of continuous employment at starts_on.
+    - id: requester.probation_active
+      type: bool
+      nullable: false
+      unit: null
+      source: hr_data
+      tier: 1
+      description: True when starts_on falls inside the probation period.
+    - id: annual.first_year_eligible
+      type: bool
+      nullable: false
+      unit: null
+      source: computed
+      tier: 0
+      description: True when annual leave may be granted in the first year (six months of work completed).
+    - id: annual.parts_count
+      type: int
+      nullable: false
+      unit: null
+      source: computed
+      tier: 0
+      description: Number of annual leave parts planned or taken in the same leave year, including this request.
+    - id: annual.longest_part_days
+      type: decimal
+      nullable: true
+      unit: request.charged_unit
+      source: computed
+      tier: 0
+      description: Longest annual leave part in the same leave year; null when no parts exist.
+    - id: annual.split_plan_valid
+      type: bool
+      nullable: false
+      unit: null
+      source: computed
+      tier: 0
+      description: True when parts_count is below two or the longest part meets the split minimum.
+    - id: annual.entitlement_days
+      type: decimal
+      nullable: false
+      unit: request.charged_unit
+      source: policy
+      tier: 0
+      description: Entitlement per leave year under the effective policy version (28 calendar days in v1; 22 working days in the 2028 fixture).
+    - id: sick.episode_days
+      type: decimal
+      nullable: false
+      unit: calendar_days
+      source: request
+      tier: 0
+      description: Calendar days in the sick episode.
+    - id: sick.employer_days_used
+      type: decimal
+      nullable: false
+      unit: calendar_days
+      source: computed
+      tier: 0
+      description: Employer-paid sick calendar days already used in the calendar year of the episode start before this episode.
+    - id: sick.employer_days_used_by_year
+      type: object
+      key_type: integer
+      additional_properties:
+        type: decimal
+      nullable: false
+      unit: calendar_days
+      source: computed
+      tier: 0
+      description: >-
+        Employer-paid sick days already used per calendar year, keyed by ISO year,
+        before this episode. Required for episodes that cross 1 January; AC-14
+        allocates each day to its calendar year and resets the cap on 1 January.
+    - id: sick.cap_days
+      type: int
+      nullable: false
+      unit: calendar_days
+      source: policy
+      tier: 0
+      description: Employer-paid cap per calendar year (15).
+    - id: sick.episode_employer_days
+      type: decimal
+      nullable: false
+      unit: calendar_days
+      source: computed
+      tier: 0
+      description: Employer-paid days for this episode after applying the per-episode and annual caps.
+    - id: sick.cnas_days
+      type: decimal
+      nullable: false
+      unit: calendar_days
+      source: computed
+      tier: 0
+      description: CNAS-paid days for this episode.
+    - id: schedule.kind
+      type: enum
+      values: [weekly, rotation_2_2, hourly]
+      nullable: false
+      unit: null
+      source: schedule
+      tier: 0
+      description: Schedule pattern kind.
+    - id: schedule.weekly_hours
+      type: decimal
+      nullable: false
+      unit: hours
+      source: schedule
+      tier: 1
+      description: Contracted weekly hours.
+    - id: schedule.compatible
+      type: bool
+      nullable: false
+      unit: null
+      source: computed
+      tier: 0
+      description: >-
+        True when the employee's schedule covers the requested range, the charged
+        amount fits the scheduled capacity for the FTE, and the range contains at
+        least one working day. Same-employee overlap is NOT this fact; overlap is
+        rejected in E2_DOMAIN_VALIDATE before policy evaluation.
+    - id: maternity.entitlement_days
+      type: decimal
+      nullable: false
+      unit: calendar_days
+      source: policy
+      tier: 0
+      description: Statutory maternity entitlement for the variant (126, 140 or 182).
+    - id: maternity.within_entitlement
+      type: bool
+      nullable: false
+      unit: null
+      source: computed
+      tier: 0
+      description: True when requested calendar days do not exceed maternity.entitlement_days.
+    - id: parental.within_age_limit
+      type: bool
+      nullable: false
+      unit: null
+      source: computed
+      tier: 0
+      description: True when the child age is inside the limit for the requested parental type.
+    - id: parental.max_age_months
+      type: int
+      nullable: false
+      unit: null
+      source: policy
+      tier: 1
+      description: 36 for parental_paid, 48 for parental_unpaid.
+    - id: unpaid.parental_guarantee_applies
+      type: bool
+      nullable: false
+      unit: null
+      source: computed
+      tier: 0
+      description: True for parents with two or more children under 14 or a disabled child, for the guaranteed 14 calendar days per year.
+    - id: delegation.active
+      type: bool
+      nullable: false
+      unit: null
+      source: delegation
+      tier: 0
+      description: True when an effective delegation covers the approver.
+    - id: delegation.to_employee_id
+      type: string
+      nullable: true
+      unit: null
+      source: delegation
+      tier: 0
+      description: Delegate employee ID.
+    - id: delegation.depth
+      type: int
+      nullable: false
+      unit: null
+      source: delegation
+      tier: 1
+      description: Number of delegation hops used by the resolver.
+    - id: policy.version
+      type: int
+      nullable: false
+      unit: null
+      source: policy
+      tier: 0
+      description: Effective policy version selected for the request.
+    - id: policy.effective_from
+      type: date
+      nullable: false
+      unit: null
+      source: policy
+      tier: 0
+      description: Effective date of the selected policy version.
+    - id: calendar.holiday_count
+      type: int
+      nullable: false
+      unit: null
+      source: calendar
+      tier: 1
+      description: Public holidays inside the requested range (excluding the local hram when unresolved).
+    - id: calendar.holiday_dates
+      type: list<date>
+      nullable: false
+      unit: null
+      source: calendar
+      tier: 1
+      description: Public holiday dates inside the requested range.
+
+# ---------------------------------------------------------------------------
+# Condition DSL
+# ---------------------------------------------------------------------------
+
+condition_dsl:
+  version: 1
+  goals:
+    - typed and total: every leaf type-checks against the fact vocabulary
+    - side-effect free and deterministic
+    - no eval, no arithmetic, no functions, no regex, no network
+    - serializable to JSON and hashable
+  node_forms:
+    leaf:
+      required: [fact, op]
+      optional: [value]
+      example:
+        fact: request.absence_type
+        op: eq
+        value: annual
+    all:
+      required: [all]
+      shape: "list of 1..32 nodes; true only when every child is true"
+    any:
+      required: [any]
+      shape: "list of 1..32 nodes; true when at least one child is true"
+    not:
+      required: [not]
+      shape: "exactly one node"
+  operators:
+    eq:
+      value_arity: 1
+      allowed_types: [bool, int, decimal, string, enum, date]
+    ne:
+      value_arity: 1
+      allowed_types: [bool, int, decimal, string, enum, date]
+    lt:
+      value_arity: 1
+      allowed_types: [int, decimal, date]
+    lte:
+      value_arity: 1
+      allowed_types: [int, decimal, date]
+    gt:
+      value_arity: 1
+      allowed_types: [int, decimal, date]
+    gte:
+      value_arity: 1
+      allowed_types: [int, decimal, date]
+    in:
+      value_arity: 1
+      value_type: list
+      allowed_types: [string, enum]
+      semantics: "fact value is a member of the literal list"
+    not_in:
+      value_arity: 1
+      value_type: list
+      allowed_types: [string, enum]
+      semantics: "fact value is not a member of the literal list"
+    between:
+      value_arity: 2
+      allowed_types: [int, decimal, date]
+      semantics: "inclusive low <= fact <= high"
+    is_null:
+      value_arity: 0
+      allowed_types: [any_nullable]
+    is_not_null:
+      value_arity: 0
+      allowed_types: [any_nullable]
+    contains:
+      value_arity: 1
+      allowed_fact_types: [list<string>, list<date>]
+      value_type: scalar_matching_element_type
+      semantics: "list fact contains the literal"
+  type_rules:
+    - Literal values must match the fact's declared type; no implicit string-to-number or string-to-date coercion.
+    - Decimal comparison uses scale 4; both sides are normalized to decimal before comparison.
+    - Dates are ISO 8601 calendar dates. Timestamps are ISO 8601 instants with offset.
+    - Enums are compared by exact canonical value; unknown enum literal is a validation error.
+    - A nullable fact may be used with is_null or is_not_null; any other operator requires a preceding non-null guard in an all node, or the evaluation fails closed.
+    - Lists are compared only with contains, is_null or is_not_null; list equality is not supported.
+    - Mixed units are a validation error; a decimal fact and a literal must carry the same unit semantics.
+  limits:
+    max_depth: 8
+    max_leaves_per_rule: 64
+    max_rules_per_policy: 64
+    max_alternatives: 3
+  evaluation:
+    missing_fact: error
+    unknown_fact: validation_error
+    type_mismatch: validation_error
+    null_in_comparison: error
+    error_outcome: require_manager
+    error_reason_code: EVALUATION_ERROR
+    auto_approve_on_error: false
+  canonical_serialization:
+    sort_keys: true
+    separators: [",", ":"]
+    encoding: UTF-8
+    hash: SHA-256
+  examples:
+    - id: DSL-EXAMPLE-1
+      description: Annual leave of three charged days or fewer.
+      node:
+        all:
+          - fact: request.absence_type
+            op: eq
+            value: annual
+          - fact: request.charged_amount
+            op: lte
+            value: 3
+    - id: DSL-EXAMPLE-2
+      description: Coverage conflict for annual or time-off.
+      node:
+        all:
+          - fact: request.absence_type
+            op: in
+            value: [annual, time_off]
+          - fact: coverage.ok
+            op: eq
+            value: false
+
+# ---------------------------------------------------------------------------
+# Outcomes and status mapping
+# ---------------------------------------------------------------------------
+
+outcomes:
+  version: 1
+  definitions:
+    - id: auto_approve
+      request_status: auto_approved
+      description: Deterministic approval by policy; no human decision before materialization.
+      auto_materialize: true
+      veto_eligible: true
+      required_role: none
+    - id: require_manager
+      request_status: pending_manager
+      description: Manager decision required.
+      auto_materialize: false
+      veto_eligible: false
+      required_role: manager
+    - id: require_director
+      request_status: pending_director
+      description: Director decision required.
+      auto_materialize: false
+      veto_eligible: false
+      required_role: director
+    - id: require_owner
+      request_status: pending_director
+      description: Owner decision required. Canonical Request statuses have no pending_owner; the request uses pending_director with approval.required_role=owner.
+      auto_materialize: false
+      veto_eligible: false
+      required_role: owner
+    - id: needs_documents
+      request_status: needs_doc
+      description: Required documents are missing; evaluation resumes after documents are accepted.
+      auto_materialize: false
+      veto_eligible: false
+      required_role: none
+    - id: record_only
+      request_status: recorded
+      description: Recorded without approval (sick leave only); absence is materialized and coverage alert is emitted.
+      auto_materialize: true
+      veto_eligible: false
+      required_role: none
+    - id: reject
+      request_status: rejected
+      description: Deterministic rejection; the requester receives the reason and, when applicable, alternatives.
+      auto_materialize: false
+      veto_eligible: false
+      required_role: none
+  transitions:
+    submitted: "policy evaluation starts"
+    auto_approved: "materialize creates Absence and reserves balance; status becomes materialized"
+    pending_manager: "manager decides; approved -> approved then materialized; rejected -> rejected"
+    pending_director: "director or owner decides; approved -> approved then materialized; rejected -> rejected"
+    needs_doc: "document accepted -> re-evaluate; cancelled -> cancelled"
+    recorded: "sick absence exists; no approval; may later be closed"
+    rejected: "terminal unless a new request is created"
+    vetoed: "auto_approved request vetoed inside the veto window; balance reservation released"
+  invariants:
+    - The policy never emits approved; approved is a human transition.
+    - require_owner maps to pending_director because pending_owner is not a canonical status.
+    - auto_approve is allowed only when every guard fact is present and no fail-closed condition is active.
+    - record_only is allowed only for sick.
+    - needs_documents is never used for sick; sick documents are tracked after recording.
+
+# ---------------------------------------------------------------------------
+# Absence types
+# ---------------------------------------------------------------------------
+
+absence_types:
+  version: 1
+  schema:
+    fields:
+      - id
+      - label_key
+      - statutory
+      - legal_refs
+      - unit
+      - balance_affecting
+      - balance_bucket
+      - approval
+      - document_required
+      - document_types
+      - document_gate
+      - document_gate_stage
+      - coverage_alert
+      - payroll_keys
+      - max_duration
+      - conditions
+      - verify
+      - source_id
+      - notes
+  types:
+    - id: annual
+      label_key: absence.annual
+      statutory: true
+      legal_refs: ["art. 113(1)", "art. 115"]
+      unit: calendar_days
+      balance_affecting: true
+      balance_bucket: annual
+      approval: policy_routed
+      document_required: false
+      document_types: []
+      document_gate: false
+      coverage_alert: false
+      payroll_keys: [annual_leave]
+      max_duration: null
+      conditions:
+        min_entitlement: 28
+        entitlement_unit: calendar_days
+        prorate_by_fte: false
+        holidays_excluded: true
+        first_year_after_months: 6
+        split_min_longest_part_days: 14
+        grant_by_order: true
+      verify: false
+      source_id: SRC-CM-113
+      notes: >-
+        v1 accounting unit is calendar days. The 2028 fixture changes the unit to
+        working days and the entitlement to 22 working days; see policy_versions.
+    - id: sick
+      label_key: absence.sick
+      statutory: true
+      legal_refs: []
+      unit: calendar_days
+      balance_affecting: false
+      balance_bucket: none
+      approval: record_only
+      document_required: true
+      document_types: [medical_certificate]
+      document_gate: true
+      document_gate_stage: before_recording
+      coverage_alert: true
+      payroll_keys: [sick_employer, sick_cnas]
+      max_duration: null
+      conditions:
+        employer_first_calendar_days_per_episode: 5
+        employer_max_calendar_days_per_year: 15
+        payer_after_cap: CNAS
+        certificate_required: true
+        certificate_due_days: null
+      verify: true
+      source_id: SRC-CNAS-SICK
+      notes: >-
+        No approval. The Phase 0 brief does not identify a Codul muncii article for
+        the sick pay split; CNAS is the source. See OQ-LEGAL-01.
+    - id: unpaid
+      label_key: absence.unpaid
+      statutory: true
+      legal_refs: ["art. 120"]
+      unit: calendar_days
+      balance_affecting: false
+      balance_bucket: none
+      approval: policy_routed
+      document_required: false
+      document_types: []
+      document_gate: false
+      coverage_alert: false
+      payroll_keys: [unpaid_leave]
+      max_duration:
+        value: 120
+        unit: calendar_days
+        scope: per_calendar_year
+      conditions:
+        consent_required: true
+        parental_guarantee_days_per_year: 14
+        parental_guarantee_conditions: "two or more children under 14, or a disabled child"
+      verify: false
+      source_id: SRC-CM-120
+      notes: Employer consent is required; long requests route to the director.
+    - id: maternity
+      label_key: absence.maternity
+      statutory: true
+      legal_refs: ["art. 124"]
+      unit: calendar_days
+      balance_affecting: false
+      balance_bucket: none
+      approval: policy_routed
+      document_required: true
+      document_types: [medical_certificate]
+      document_gate: true
+      document_gate_stage: before_approval
+      coverage_alert: true
+      payroll_keys: [maternity]
+      max_duration:
+        value: 182
+        unit: calendar_days
+      conditions:
+        standard_days: 126
+        standard_split: "70 prenatal + 56 postnatal"
+        complicated_or_twins_days: 140
+        three_plus_or_multiple_days: 182
+        return_notice_working_days: 15
+        variants: [standard, complicated, twins, multiple_3_plus]
+      verify: true
+      source_id: SRC-CM-124
+      notes: >-
+        Days are locked by the brief. The exact triggers for complicated/twins
+        versus 3+ fetuses/multiple are not separated in the brief; see OQ-LEGAL-02.
+    - id: parental_paid
+      label_key: absence.parental_paid
+      statutory: true
+      legal_refs: ["art. 126"]
+      unit: calendar_days
+      balance_affecting: false
+      balance_bucket: none
+      approval: policy_routed
+      document_required: true
+      document_types: [birth_certificate]
+      document_gate: true
+      document_gate_stage: before_approval
+      coverage_alert: true
+      payroll_keys: [parental_paid]
+      max_duration:
+        value: 36
+        unit: months
+        child_age_basis: true
+      conditions:
+        paid_until_child_age_years: 3
+        return_notice_working_days: 15
+      verify: true
+      source_id: SRC-CM-126
+      notes: Partially paid until the child is 3. Payer agency is not specified in the brief.
+    - id: parental_unpaid
+      label_key: absence.parental_unpaid
+      statutory: true
+      legal_refs: ["art. 126"]
+      unit: calendar_days
+      balance_affecting: false
+      balance_bucket: none
+      approval: policy_routed
+      document_required: true
+      document_types: [birth_certificate]
+      document_gate: true
+      document_gate_stage: before_approval
+      coverage_alert: true
+      payroll_keys: [parental_unpaid]
+      max_duration:
+        value: 48
+        unit: months
+        child_age_basis: true
+      conditions:
+        from_child_age_years: 3
+        to_child_age_years: 4
+        return_notice_working_days: 15
+      verify: true
+      source_id: SRC-CM-126
+      notes: Unpaid parental leave from age 3 to 4.
+    - id: time_off
+      label_key: absence.time_off
+      statutory: false
+      legal_refs: []
+      unit: hours
+      balance_affecting: true
+      balance_bucket: time_off_quota
+      approval: policy_routed
+      document_required: false
+      document_types: []
+      document_gate: false
+      coverage_alert: false
+      payroll_keys: [time_off]
+      max_duration: null
+      conditions:
+        quota_hours_per_year: 16
+        paid: true
+        do_not_claim_statutory: true
+      verify: false
+      source_id: SRC-BRIEF
+      notes: >-
+        Policy-only type. The Phase 0 brief states there is no general statutory
+        time-off type; it must not be presented as statutory.
+  unit_overrides:
+    - absence_type: annual
+      policy_version: 2
+      effective_from: 2028-01-01
+      unit: working_days
+      reason: "2028 reform fixture; 22 working days."
+      verify: true
+      source_id: SRC-REFORM-TV8
+
+# ---------------------------------------------------------------------------
+# Legal defaults
+# ---------------------------------------------------------------------------
+
+legal_defaults:
+  version: 1
+  schema:
+    fields:
+      - id
+      - value
+      - unit
+      - scope
+      - legal_ref
+      - source_id
+      - status
+      - verify
+      - note
+  annual_leave:
+    - id: annual_min_days
+      value: 28
+      unit: calendar_days
+      scope: per_leave_year
+      legal_ref: "art. 113(1)"
+      source_id: SRC-CM-113
+      status: in_force
+      verify: false
+      note: Minimum annual leave; holidays are excluded from the count.
+    - id: annual_fte_proration
+      value: false
+      unit: bool
+      scope: all_employees
+      legal_ref: "art. 113(1)"
+      source_id: SRC-CM-113
+      status: in_force
+      verify: false
+      note: >-
+        The locked minimum is 28 calendar days and the Phase 0 brief gives no
+        part-time pro-rating. Do not reduce the entitlement below 28 for a 0.5 FTE
+        employee without a legal source. Part-time payroll treatment is separate
+        and out of scope.
+    - id: annual_holidays_excluded
+      value: true
+      unit: bool
+      scope: annual_leave_days
+      legal_ref: "art. 113(1); art. 115"
+      source_id: SRC-CM-113
+      status: in_force
+      verify: false
+      note: >-
+        Non-working public holidays do not consume annual leave days. The brief
+        groups the citation as art. 113(1), 115(1), 115(5), 115(6); paragraph-level
+        attribution is not separated in the brief.
+    - id: annual_first_year_after_months
+      value: 6
+      unit: months
+      scope: first_year_of_employment
+      legal_ref: "art. 115(1)"
+      source_id: SRC-CM-115
+      status: in_force
+      verify: false
+      note: Annual leave in the first year is granted after six months of work.
+    - id: annual_split_min_longest_part_days
+      value: 14
+      unit: calendar_days
+      scope: per_leave_year_when_split
+      legal_ref: "art. 115(5)"
+      source_id: SRC-CM-115
+      status: in_force
+      verify: false
+      note: When annual leave is split, at least one part must be at least 14 calendar days.
+    - id: annual_grant_by_order
+      value: true
+      unit: bool
+      scope: every_annual_leave
+      legal_ref: "art. 115(6)"
+      source_id: SRC-CM-115
+      status: in_force
+      verify: false
+      note: Leave is granted by employer order (ordin).
+    - id: annual_reform_min_days
+      value: 22
+      unit: working_days
+      scope: per_leave_year
+      legal_ref: null
+      source_id: SRC-REFORM-TV8
+      status: pending_reform
+      verify: true
+      note: >-
+        Government-approved draft, staged from 2028; not in force in 2026. The
+        Phase 0 brief locks 2028; exact staged application and split rules are not
+        specified. See OQ-LEGAL-12 and OQ-LEGAL-14.
+  sick_leave:
+    - id: sick_no_approval
+      value: true
+      unit: bool
+      scope: every_sick_episode
+      legal_ref: null
+      source_id: SRC-BRIEF
+      status: in_force
+      verify: false
+      note: Sick leave is recorded, not approved.
+    - id: sick_employer_first_days_per_episode
+      value: 5
+      unit: calendar_days
+      scope: per_episode
+      legal_ref: null
+      source_id: SRC-CNAS-SICK
+      status: in_force
+      verify: true
+      note: >-
+        Employer pays the first five calendar days per episode. The brief does not
+        identify a Codul muncii article for this split; CNAS is the source.
+    - id: sick_employer_max_days_per_year
+      value: 15
+      unit: calendar_days
+      scope: per_calendar_year
+      legal_ref: null
+      source_id: SRC-CNAS-SICK
+      status: in_force
+      verify: true
+      note: Employer-paid sick days are capped at 15 calendar days per calendar year; the rest is CNAS.
+    - id: sick_payer_after_cap
+      value: CNAS
+      unit: enum
+      scope: after_employer_cap
+      legal_ref: null
+      source_id: SRC-CNAS-SICK
+      status: in_force
+      verify: true
+      note: CNAS pays after the employer cap.
+    - id: sick_certificate_required
+      value: true
+      unit: bool
+      scope: every_sick_episode
+      legal_ref: null
+      source_id: SRC-BRIEF
+      status: in_force
+      verify: false
+      note: A medical certificate is required; the due date is not specified in the brief.
+    - id: sick_certificate_due_days
+      value: null
+      unit: calendar_days
+      scope: after_reporting
+      legal_ref: null
+      source_id: SRC-BRIEF
+      status: open
+      verify: true
+      note: Not specified in the Phase 0 brief; see OQ-LEGAL-06.
+  unpaid_leave:
+    - id: unpaid_max_days_per_year
+      value: 120
+      unit: calendar_days
+      scope: per_calendar_year
+      legal_ref: "art. 120"
+      source_id: SRC-CM-120
+      status: in_force
+      verify: false
+      note: Up to 120 calendar days with employer consent.
+    - id: unpaid_parental_guarantee_days
+      value: 14
+      unit: calendar_days
+      scope: per_calendar_year
+      legal_ref: "art. 120"
+      source_id: SRC-CM-120
+      status: in_force
+      verify: false
+      note: >-
+        At least 14 calendar days per year for parents with two or more children
+        under 14 or a disabled child. The exact procedural effect is not specified
+        in the brief; see OQ-LEGAL-15.
+  maternity_and_parental:
+    - id: maternity_standard_days
+      value: 126
+      unit: calendar_days
+      scope: per_pregnancy
+      legal_ref: "art. 124"
+      source_id: SRC-CM-124
+      status: in_force
+      verify: false
+      note: "70 prenatal + 56 postnatal."
+    - id: maternity_complicated_or_twins_days
+      value: 140
+      unit: calendar_days
+      scope: per_pregnancy
+      legal_ref: "art. 124"
+      source_id: SRC-CM-124
+      status: in_force
+      verify: true
+      note: >-
+        Brief says 140 for complicated/twins; the exact trigger boundary against
+        182 is not separated. See OQ-LEGAL-02.
+    - id: maternity_three_plus_or_multiple_days
+      value: 182
+      unit: calendar_days
+      scope: per_pregnancy
+      legal_ref: "art. 124"
+      source_id: SRC-CM-124
+      status: in_force
+      verify: true
+      note: >-
+        Brief says 182 for 3+ fetuses/multiple; exact trigger boundary against 140
+        is not separated. See OQ-LEGAL-02.
+    - id: parental_paid_until_child_age
+      value: 3
+      unit: years
+      scope: child_age
+      legal_ref: "art. 126"
+      source_id: SRC-CM-126
+      status: in_force
+      verify: false
+      note: Partially paid parental leave until the child is 3.
+    - id: parental_unpaid_from_age
+      value: 3
+      unit: years
+      scope: child_age
+      legal_ref: "art. 126"
+      source_id: SRC-CM-126
+      status: in_force
+      verify: false
+      note: Unpaid parental leave starts at child age 3.
+    - id: parental_unpaid_to_age
+      value: 4
+      unit: years
+      scope: child_age
+      legal_ref: "art. 126"
+      source_id: SRC-CM-126
+      status: in_force
+      verify: false
+      note: Unpaid parental leave runs to child age 4.
+    - id: parental_return_notice
+      value: 15
+      unit: working_days
+      scope: before_return
+      legal_ref: "art. 124; art. 126"
+      source_id: SRC-CM-124
+      status: in_force
+      verify: true
+      note: >-
+        Brief locks 15 working days; the paragraph-level attribution between
+        art. 124 and art. 126 is not given. See OQ-LEGAL-02.
+    - id: maternity_pay_payer
+      value: null
+      unit: enum
+      scope: maternity_pay
+      legal_ref: "art. 124"
+      source_id: SRC-BRIEF
+      status: open
+      verify: true
+      note: Payer is not specified in the Phase 0 brief; see OQ-LEGAL-09.
+  notice:
+    - id: notice_resignation_days
+      value: 14
+      unit: calendar_days
+      scope: resignation_general
+      legal_ref: "art. 85"
+      source_id: SRC-CM-85
+      status: in_force
+      verify: false
+      note: General resignation notice.
+    - id: notice_resignation_management
+      value: 1
+      unit: calendar_month
+      scope: "head of unit, deputies, chief accountant"
+      legal_ref: "art. 85"
+      source_id: SRC-CM-85
+      status: in_force
+      verify: false
+      note: One calendar month for the listed management roles.
+    - id: notice_withdrawal_days
+      value: 7
+      unit: calendar_days
+      scope: after_resignation
+      legal_ref: "art. 85"
+      source_id: SRC-CM-85
+      status: in_force
+      verify: false
+      note: Seven calendar days to withdraw a resignation.
+    - id: notice_art_85_2_reduced
+      value: null
+      unit: calendar_days
+      scope: art_85_2_grounds
+      legal_ref: "art. 85(2)"
+      source_id: SRC-CM-85
+      status: open
+      verify: true
+      note: >-
+        Reduced terms for art. 85(2) grounds are mentioned in the brief but the
+        grounds and durations are not enumerated. See OQ-LEGAL-03.
+    - id: notice_counting_convention
+      value: start_next_day_inclusive
+      unit: null
+      scope: all_notice
+      legal_ref: "art. 85"
+      source_id: SRC-CM-85
+      status: engine_default_verify
+      verify: true
+      note: >-
+        Engine default used by SPEC/15_POLICY_ENGINE.md §16.3: start counting the day
+        after registration; 14 calendar days include both ends (submitted 2026-03-09 →
+        last calendar day 2026-03-22). This is an engineering convention, not a legal
+        claim; confirm in OQ-LEGAL-04. art. 85(2) reduced durations remain unconfigured
+        and the engine refuses to guess.
+  probation:
+    - id: probation_max_months
+      value: 6
+      unit: months
+      scope: per_contract
+      legal_ref: "art. 60"
+      source_id: SRC-CM-60
+      status: in_force
+      verify: false
+      note: Maximum probation period.
+    - id: probation_unqualified_max_days
+      value: 30
+      unit: calendar_days
+      scope: unqualified_workers
+      legal_ref: "art. 60"
+      source_id: SRC-CM-60
+      status: in_force
+      verify: false
+      note: Maximum probation for unqualified workers.
+    - id: probation_sick_leave_excluded
+      value: true
+      unit: bool
+      scope: probation_duration
+      legal_ref: "art. 60"
+      source_id: SRC-CM-60
+      status: in_force
+      verify: false
+      note: Sick leave is excluded from the probation duration.
+    - id: probation_one_per_contract
+      value: true
+      unit: bool
+      scope: per_contract
+      legal_ref: "art. 60"
+      source_id: SRC-CM-60
+      status: in_force
+      verify: false
+      note: Only one probation per employment contract.
+    - id: probation_clause_required
+      value: true
+      unit: bool
+      scope: contract
+      legal_ref: "art. 60"
+      source_id: SRC-CM-60
+      status: in_force
+      verify: false
+      note: The probation clause must be in the individual employment contract.
+    - id: probation_seed_default_months
+      value: 3
+      unit: months
+      scope: seed_only
+      legal_ref: null
+      source_id: SRC-BRIEF
+      status: seed_default
+      verify: false
+      note: Default probation in the synthetic seed; not a legal maximum.
+    - id: probation_fail_order_before_expiry
+      value: true
+      unit: bool
+      scope: probation_fail
+      legal_ref: "art. 63(2)"
+      source_id: SRC-CM-63
+      status: in_force
+      verify: false
+      note: Employer order must be issued before probation expires.
+    - id: probation_fail_severance
+      value: none
+      unit: enum
+      scope: probation_fail
+      legal_ref: "art. 63(2)"
+      source_id: SRC-CM-63
+      status: in_force
+      verify: false
+      note: No severance on probation failure.
+    - id: probation_fail_notice
+      value: none
+      unit: enum
+      scope: probation_fail
+      legal_ref: "art. 63(2)"
+      source_id: SRC-CM-63
+      status: in_force
+      verify: false
+      note: No statutory notice on probation failure.
+    - id: probation_fail_motivation_required
+      value: false
+      unit: bool
+      scope: probation_fail
+      legal_ref: "art. 63(2)"
+      source_id: SRC-CM-63
+      status: in_force
+      verify: false
+      note: No obligation to motivate the probation failure.
+  compensation:
+    - id: compensation_all_unused_annual
+      value: true
+      unit: bool
+      scope: termination
+      legal_ref: "art. 119(1)"
+      source_id: SRC-CM-119
+      status: in_force
+      verify: false
+      note: All unused annual leaves are compensated on termination.
+    - id: compensation_cap_years
+      value: null
+      unit: years
+      scope: termination
+      legal_ref: "art. 119(2)"
+      source_id: SRC-CM-119
+      status: in_force
+      verify: false
+      note: No two-year cap.
+    - id: compensation_leave_with_termination
+      value: allowed
+      unit: enum
+      scope: termination
+      legal_ref: "art. 119(2)"
+      source_id: SRC-CM-119
+      status: in_force
+      verify: false
+      note: Leave with subsequent termination is allowed.
+    - id: compensation_monetary_calculation
+      value: out_of_scope
+      unit: enum
+      scope: payroll
+      legal_ref: null
+      source_id: SRC-BRIEF
+      status: in_force
+      verify: false
+      note: Payroll calculation is a non-goal; StaffLoop computes days, not money.
+  time_off:
+    - id: time_off_statutory
+      value: false
+      unit: bool
+      scope: all
+      legal_ref: null
+      source_id: SRC-BRIEF
+      status: in_force
+      verify: false
+      note: There is no general statutory time-off type; model as policy-only.
+    - id: time_off_quota_hours
+      value: 16
+      unit: hours
+      scope: per_calendar_year
+      legal_ref: null
+      source_id: SRC-PRODUCT-POLICY
+      status: product_default
+      verify: false
+      note: Product quota, not law.
+  service_contract:
+    - id: service_contract_out_of_scope
+      value: true
+      unit: bool
+      scope: all
+      legal_ref: null
+      source_id: SRC-BRIEF
+      status: in_force
+      verify: false
+      note: Civil service contracts are out of scope; only CIM is modeled.
+
+# ---------------------------------------------------------------------------
+# Product defaults (explicitly not legal)
+# ---------------------------------------------------------------------------
+
+product_defaults:
+  - id: annual_accrual_method
+    value: cumulative_completed_months
+    formula: "round_half_up(annual_entitlement_days * completed_months / 12, 2)"
+    detail: >-
+      Completed months from the hire date within the leave year, capped at 12.
+      Six completed months -> 14.00 of 28; twelve -> 28.00. Use the entitlement of
+      the effective policy version (28 calendar days v1; 22 working days v2).
+      Do not sum monthly rounded accruals: 2.33 * 12 = 27.96 contradicts the
+      28-day entitlement.
+    source_id: SRC-PRODUCT-POLICY
+    verify: false
+    note: >-
+      Legal accrual mechanics are not specified in the Phase 0 brief; this is an
+      implementation choice. The entitlement is not pro-rated by FTE
+      (annual_fte_proration: false).
+  - id: annual_auto_approve_max_charged_days
+    value: 3
+    source_id: SRC-BRIEF
+    verify: false
+    note: AC-02 threshold.
+  - id: unpaid_manager_max_calendar_days
+    value: 14
+    source_id: SRC-PRODUCT-POLICY
+    verify: false
+    note: Product routing threshold; longer unpaid leave routes to the director.
+  - id: time_off_auto_approve_max_hours
+    value: 8
+    source_id: SRC-PRODUCT-POLICY
+    verify: false
+    note: Product threshold; longer time-off routes to the manager even if quota exists.
+  - id: time_off_quota_hours_per_year
+    value: 16
+    source_id: SRC-PRODUCT-POLICY
+    verify: false
+  - id: leave_notice_annual_days
+    value: 3
+    unit: calendar_days
+    source_id: SRC-PRODUCT-POLICY
+    verify: false
+    note: Product notice policy; not statutory. Short notice routes to the manager.
+  - id: leave_notice_unpaid_days
+    value: 7
+    unit: calendar_days
+    source_id: SRC-PRODUCT-POLICY
+    verify: false
+    note: Product notice policy; not statutory.
+  - id: leave_notice_time_off_days
+    value: 1
+    unit: working_days
+    source_id: SRC-PRODUCT-POLICY
+    verify: false
+    note: Product notice policy; not statutory.
+  - id: veto_window_hours
+    value: 24
+    source_id: SRC-PRODUCT-POLICY
+    verify: false
+    note: Window in which a manager or director may veto an auto-approved leave before it starts.
+  - id: alternatives_count
+    value: 3
+    source_id: SRC-BRIEF
+    verify: false
+    note: AC-03 requires three ranked alternatives when a conflict exists.
+  - id: alternatives_min
+    value: 1
+    source_id: SRC-PRODUCT-POLICY
+    verify: false
+    note: If fewer than three valid alternatives exist, return the valid ones with a reason; never invent invalid dates.
+  - id: owner_self_approval
+    value: null
+    source_id: SRC-PRODUCT-POLICY
+    verify: true
+    note: The brief does not define who approves an owner's own request. Fail closed; see OQ-LEGAL-11.
+  - id: annual_carryover
+    value: null
+    source_id: SRC-PRODUCT-POLICY
+    verify: true
+    note: The brief does not specify annual leave carryover; only compensation of all unused leave is locked. See OQ-LEGAL-10.
+
+# ---------------------------------------------------------------------------
+# Approval policy v1
+# ---------------------------------------------------------------------------
+
+approval_policy_v1:
+  id: leave_approval
+  version: 1
+  name: Leave approval policy v1
+  description: >-
+    Deterministic routing for annual, unpaid, maternity, parental and time-off
+    requests. Sick leave is recorded without approval. The executable rule
+    conditions live in config/policies/leave_approval_v1.yaml; this section fixes
+    the policy identity, rule IDs, priorities, outcomes and reason codes.
+  status: active
+  effective_from: 2026-01-01
+  effective_to: null
+  owner_role: director
+  approved_by: null
+  approved_on: 2026-12-11
+  config_file: config/policies/leave_approval_v1.yaml
+  applies_to_types: [annual, sick, unpaid, maternity, parental_paid, parental_unpaid, time_off]
+  approval_excluded_types: [sick]
+  evaluation:
+    strategy: first_match_wins
+    priority_order: ascending_then_rule_id
+    duplicate_priorities: validation_error
+    default_outcome: require_manager
+    default_reason_code: FALLBACK_MANAGER
+    fail_closed: true
+    missing_fact_outcome: require_manager
+    missing_fact_reason_code: EVALUATION_ERROR
+    max_rules: 64
+    max_alternatives: 3
+  constants:
+    auto_approve_max_charged_days: 3
+    annual_min_days: 28
+    annual_prorate_by_fte: false
+    annual_split_min_longest_part_days: 14
+    annual_first_year_after_months: 6
+    unpaid_manager_max_calendar_days: 14
+    unpaid_max_calendar_days: 120
+    time_off_auto_approve_max_hours: 8
+    time_off_quota_hours_per_year: 16
+    sick_employer_first_calendar_days_per_episode: 5
+    sick_employer_max_calendar_days_per_year: 15
+    veto_window_hours: 24
+  rule_contract:
+    - id: sick_documents
+      priority: 90
+      outcome: needs_documents
+      reason_code: DOCUMENTS_REQUIRED
+      applies_to: [sick]
+      alternatives_when_possible: false
+    - id: sick_record
+      priority: 100
+      outcome: record_only
+      reason_code: SICK_NO_APPROVAL
+      applies_to: [sick]
+      alternatives_when_possible: false
+    - id: annual_first_year
+      priority: 200
+      outcome: reject
+      reason_code: FIRST_YEAR_NOT_ELIGIBLE
+      applies_to: [annual]
+      alternatives_when_possible: false
+    - id: annual_split_part
+      priority: 210
+      outcome: reject
+      reason_code: SPLIT_PART_MIN_14
+      applies_to: [annual]
+      alternatives_when_possible: false
+    - id: unpaid_over_limit
+      priority: 300
+      outcome: reject
+      reason_code: UNPAID_LIMIT_EXCEEDED
+      applies_to: [unpaid]
+      alternatives_when_possible: false
+    - id: maternity_documents
+      priority: 400
+      outcome: needs_documents
+      reason_code: DOCUMENTS_REQUIRED
+      applies_to: [maternity]
+      alternatives_when_possible: false
+    - id: parental_documents
+      priority: 410
+      outcome: needs_documents
+      reason_code: DOCUMENTS_REQUIRED
+      applies_to: [parental_paid, parental_unpaid]
+      alternatives_when_possible: false
+    - id: maternity_entitlement
+      priority: 420
+      outcome: reject
+      reason_code: MATERNITY_EXCEEDS_ENTITLEMENT
+      applies_to: [maternity]
+      alternatives_when_possible: false
+    - id: maternity_route
+      priority: 430
+      outcome: require_director
+      reason_code: MATERNITY_ORDER
+      applies_to: [maternity]
+      alternatives_when_possible: false
+    - id: parental_age_limit
+      priority: 440
+      outcome: reject
+      reason_code: PARENTAL_AGE_LIMIT
+      applies_to: [parental_paid, parental_unpaid]
+      alternatives_when_possible: false
+    - id: parental_route
+      priority: 450
+      outcome: require_director
+      reason_code: PARENTAL_ORDER
+      applies_to: [parental_paid, parental_unpaid]
+      alternatives_when_possible: false
+    - id: unpaid_parental_guarantee
+      priority: 500
+      outcome: require_manager
+      reason_code: UNPAID_PARENTAL_GUARANTEE
+      applies_to: [unpaid]
+      alternatives_when_possible: true
+      statutory_guarantee: true
+    - id: unpaid_director
+      priority: 510
+      outcome: require_director
+      reason_code: UNPAID_LONG
+      applies_to: [unpaid]
+      alternatives_when_possible: true
+    - id: unpaid_manager
+      priority: 520
+      outcome: require_manager
+      reason_code: UNPAID_CONSENT
+      applies_to: [unpaid]
+      alternatives_when_possible: true
+    - id: balance
+      priority: 680
+      outcome: reject
+      reason_code: BALANCE_INSUFFICIENT
+      applies_to: [annual, time_off]
+      alternatives_when_possible: true
+    - id: conflict_blackout
+      priority: 700
+      outcome: require_manager
+      reason_code: BLACKOUT_CONFLICT
+      applies_to: [annual, time_off]
+      alternatives_when_possible: true
+    - id: conflict_coverage
+      priority: 710
+      outcome: require_manager
+      reason_code: COVERAGE_CONFLICT
+      applies_to: [annual, time_off]
+      alternatives_when_possible: true
+    - id: conflict_notice
+      priority: 720
+      outcome: require_manager
+      reason_code: NOTICE_SHORTFALL
+      applies_to: [annual, time_off]
+      alternatives_when_possible: true
+    - id: conflict_schedule
+      priority: 730
+      outcome: require_manager
+      reason_code: SCHEDULE_CONFLICT
+      applies_to: [annual, time_off]
+      alternatives_when_possible: true
+    - id: retroactive
+      priority: 740
+      outcome: require_manager
+      reason_code: RETROACTIVE_REQUEST
+      applies_to: [annual, time_off]
+      alternatives_when_possible: true
+    - id: annual_auto
+      priority: 900
+      outcome: auto_approve
+      reason_code: AUTO_APPROVED_ANNUAL
+      applies_to: [annual]
+      alternatives_when_possible: false
+    - id: annual_manager
+      priority: 910
+      outcome: require_manager
+      reason_code: ANNUAL_REQUIRES_MANAGER
+      applies_to: [annual]
+      alternatives_when_possible: true
+    - id: time_off_auto
+      priority: 920
+      outcome: auto_approve
+      reason_code: AUTO_APPROVED_TIME_OFF
+      applies_to: [time_off]
+      alternatives_when_possible: false
+    - id: time_off_manager
+      priority: 930
+      outcome: require_manager
+      reason_code: TIME_OFF_REQUIRES_MANAGER
+      applies_to: [time_off]
+      alternatives_when_possible: true
+    - id: fallback
+      priority: 999
+      outcome: require_manager
+      reason_code: FALLBACK_MANAGER
+      applies_to: [annual, unpaid, maternity, parental_paid, parental_unpaid, time_off]
+      alternatives_when_possible: true
+  effective_dating:
+    selection: >-
+      Choose the highest policy version whose effective_from is less than or equal
+      to request.submitted_at in Europe/Chisinau, and whose effective_to is null or
+      greater than request.submitted_at.
+    version_in_trace: true
+    retroactive_recalculation: never
+    historical_trace_immutable: true
+  policy_versions:
+    - id: leave_approval@1
+      version: 1
+      effective_from: 2026-01-01
+      effective_to: null
+      status: active
+      annual_entitlement:
+        value: 28
+        unit: calendar_days
+      prorate_by_fte: false
+      annual_split_min:
+        value: 14
+        unit: calendar_days
+      source_id: SRC-CM-113
+      legal_ref: ["art. 113(1)", "art. 115(5)"]
+    - id: leave_approval@2
+      version: 2
+      effective_from: 2028-01-01
+      effective_to: null
+      status: fixture
+      fixture_for: AC-15
+      annual_entitlement:
+        value: 22
+        unit: working_days
+      prorate_by_fte: false
+      annual_split_min:
+        value: null
+        unit: working_days
+        verify: true
+        source_id: SRC-REFORM-TV8
+        note: "The brief does not specify the 2028 split rule; disabled in the fixture."
+      inherited_rules: all_v1_rules
+      legal_ref: null
+      source_id: SRC-REFORM-TV8
+      verify: true
+      note: >-
+        Synthetic effective-dating fixture, not a legal prediction. Only the
+        entitlement and unit change; the split rule is disabled. See OQ-LEGAL-12.
+  guards:
+    - id: G_POLICY_VERSION
+      stage: before_rules
+      check: "exactly one effective policy version selected"
+      on_failure: reject
+      reason_code: POLICY_VERSION_NOT_FOUND
+    - id: G_FACTS_COMPLETE
+      stage: before_rules
+      check: "every fact referenced by the selected policy is present and type-correct"
+      on_failure: require_manager
+      reason_code: EVALUATION_ERROR
+    - id: G_SOD
+      stage: before_rules
+      check: "approval.is_self is false and approval.chain contains a non-requester approver"
+      on_failure: reject
+      reason_code: NO_NON_SELF_APPROVER
+    - id: G_DELEGATION
+      stage: before_rules
+      check: "delegation is effective, in scope and at most max_depth hops"
+      on_failure: use_fallback_chain
+      reason_code: DELEGATION_FALLBACK
+    - id: G_OUTCOME
+      stage: after_rules
+      check: "outcome is a declared outcome and maps to a canonical request status"
+      on_failure: require_manager
+      reason_code: EVALUATION_ERROR
+  scope_notes:
+    - id: NOTE-PROBATION
+      text: >-
+        The Phase 0 brief does not make probation a leave-eligibility blocker.
+        requester.probation_active is available for trace and UI, but no v1 rule
+        uses it. AC-16 mentions probation; if a restriction is required, add a new
+        policy version with a legal source.
+      status: open
+      owner: lead
+  veto:
+    enabled: true
+    window_hours: 24
+    eligible_roles: [manager, director]
+    eligible_statuses: [auto_approved, materialized]
+    not_after_start: true
+    reason_required: true
+    release_balance_reservation: true
+    status_on_veto: vetoed
+    audit: true
+    source_id: SRC-PRODUCT-POLICY
+  reason_codes:
+    - id: AUTO_APPROVED_ANNUAL
+      outcome: auto_approve
+      i18n_key: policy.reason.auto_approved_annual
+      params: [charged_amount, charged_unit, balance_after]
+      en_template: "Approved automatically: {charged_amount} {charged_unit}, balance sufficient, coverage maintained, no blackout."
+    - id: AUTO_APPROVED_TIME_OFF
+      outcome: auto_approve
+      i18n_key: policy.reason.auto_approved_time_off
+      params: [hours, quota_after]
+      en_template: "Approved automatically within the time-off quota: {hours} hours."
+    - id: SICK_NO_APPROVAL
+      outcome: record_only
+      i18n_key: policy.reason.sick_no_approval
+      params: [episode_days, employer_days, cnas_days, coverage_alert]
+      en_template: "Recorded without approval. Employer-paid days: {employer_days}; CNAS days: {cnas_days}. Coverage alert: {coverage_alert}."
+    - id: DOCUMENTS_REQUIRED
+      outcome: needs_documents
+      i18n_key: policy.reason.documents_required
+      params: [document_types]
+      en_template: "Documents required before approval: {document_types}."
+    - id: FIRST_YEAR_NOT_ELIGIBLE
+      outcome: reject
+      i18n_key: policy.reason.first_year_not_eligible
+      params: [hire_date, eligible_on]
+      en_template: "Annual leave in the first year is available after six months of work. Eligible from {eligible_on}."
+    - id: SPLIT_PART_MIN_14
+      outcome: reject
+      i18n_key: policy.reason.split_part_min_14
+      params: [longest_part_days, minimum_days]
+      en_template: "When annual leave is split, at least one part must be at least {minimum_days} calendar days."
+    - id: UNPAID_LIMIT_EXCEEDED
+      outcome: reject
+      i18n_key: policy.reason.unpaid_limit_exceeded
+      params: [requested_days, maximum_days]
+      en_template: "Unpaid leave cannot exceed {maximum_days} calendar days per year; requested {requested_days}."
+    - id: UNPAID_PARENTAL_GUARANTEE
+      outcome: require_manager
+      i18n_key: policy.reason.unpaid_parental_guarantee
+      params: [guaranteed_days]
+      en_template: "Manager scheduling decision. This request is within the statutory parental guarantee of at least {guaranteed_days} calendar days."
+    - id: UNPAID_LONG
+      outcome: require_director
+      i18n_key: policy.reason.unpaid_long
+      params: [requested_days, threshold_days]
+      en_template: "Unpaid leave over {threshold_days} calendar days requires director approval."
+    - id: UNPAID_CONSENT
+      outcome: require_manager
+      i18n_key: policy.reason.unpaid_consent
+      params: [requested_days]
+      en_template: "Unpaid leave requires employer consent. Manager decision required."
+    - id: MATERNITY_ORDER
+      outcome: require_director
+      i18n_key: policy.reason.maternity_order
+      params: [entitlement_days, variant]
+      en_template: "Maternity leave ({entitlement_days} calendar days, {variant}) requires an employer order signed by the director."
+    - id: MATERNITY_EXCEEDS_ENTITLEMENT
+      outcome: reject
+      i18n_key: policy.reason.maternity_exceeds_entitlement
+      params: [requested_days, entitlement_days]
+      en_template: "Requested maternity leave {requested_days} exceeds the entitlement of {entitlement_days} calendar days."
+    - id: PARENTAL_ORDER
+      outcome: require_director
+      i18n_key: policy.reason.parental_order
+      params: [parental_type, max_age_months]
+      en_template: "Parental leave requires an employer order. Director decision required."
+    - id: PARENTAL_AGE_LIMIT
+      outcome: reject
+      i18n_key: policy.reason.parental_age_limit
+      params: [child_age_months, max_age_months]
+      en_template: "The child age {child_age_months} is outside the limit of {max_age_months} months for this parental leave type."
+    - id: BALANCE_INSUFFICIENT
+      outcome: reject
+      i18n_key: policy.reason.balance_insufficient
+      params: [requested_amount, available_amount, unit]
+      en_template: "Not approved: requested {requested_amount} {unit}, available {available_amount}. Shorten the request or wait for accrual."
+    - id: BLACKOUT_CONFLICT
+      outcome: require_manager
+      i18n_key: policy.reason.blackout_conflict
+      params: [blackout_ids]
+      en_template: "The requested dates fall inside a blackout period. Manager decision required; alternatives are suggested."
+    - id: COVERAGE_CONFLICT
+      outcome: require_manager
+      i18n_key: policy.reason.coverage_conflict
+      params: [required_staff, present_staff, affected_dates]
+      en_template: "Coverage would fall below the minimum ({present_staff} present, {required_staff} required). Manager decision required; alternatives are suggested."
+    - id: NOTICE_SHORTFALL
+      outcome: require_manager
+      i18n_key: policy.reason.notice_shortfall
+      params: [actual_days, required_days, unit]
+      en_template: "Notice is {actual_days} {unit}; policy requires {required_days}. Manager decision required."
+    - id: SCHEDULE_CONFLICT
+      outcome: require_manager
+      i18n_key: policy.reason.schedule_conflict
+      params: [schedule_kind, fte]
+      en_template: "The requested range is not compatible with the employee schedule or FTE. Manager decision required."
+    - id: RETROACTIVE_REQUEST
+      outcome: require_manager
+      i18n_key: policy.reason.retroactive_request
+      params: [starts_on, submitted_at]
+      en_template: "The request starts before it was submitted. Manager decision required."
+    - id: ANNUAL_REQUIRES_MANAGER
+      outcome: require_manager
+      i18n_key: policy.reason.annual_requires_manager
+      params: [charged_amount, charged_unit]
+      en_template: "Annual leave of {charged_amount} {charged_unit} requires manager approval."
+    - id: TIME_OFF_REQUIRES_MANAGER
+      outcome: require_manager
+      i18n_key: policy.reason.time_off_requires_manager
+      params: [hours]
+      en_template: "Time off of {hours} hours requires manager approval."
+    - id: FALLBACK_MANAGER
+      outcome: require_manager
+      i18n_key: policy.reason.fallback_manager
+      params: []
+      en_template: "A manager must review this request."
+    - id: EVALUATION_ERROR
+      outcome: require_manager
+      i18n_key: policy.reason.evaluation_error
+      params: [error_code]
+      en_template: "Automatic evaluation could not complete ({error_code}). A manager must review this request."
+    - id: POLICY_VERSION_NOT_FOUND
+      outcome: reject
+      i18n_key: policy.reason.policy_version_not_found
+      params: [submitted_at]
+      en_template: "No effective leave policy covers this submission date. Contact HR."
+    - id: NO_NON_SELF_APPROVER
+      outcome: reject
+      i18n_key: policy.reason.no_non_self_approver
+      params: [requester_role]
+      en_template: "No non-self approver is available for this request. HR must resolve the approval chain."
+    - id: DELEGATION_FALLBACK
+      outcome: require_manager
+      i18n_key: policy.reason.delegation_fallback
+      params: [from_role, to_role]
+      en_template: "The delegated approver is unavailable; the request follows the fallback chain."
+  explanations:
+    principles:
+      - State the facts used, not a legal conclusion.
+      - Never promise approval or payment.
+      - Include the policy version and a trace link.
+      - Do not expose another employee's medical details; coverage alerts are aggregate.
+    i18n_owner: SPEC/07_I18N.yaml
+    locale_source: ru, ro, en; fallback en
+    no_free_form_legal_text: true
+
+# ---------------------------------------------------------------------------
+# Sick flow
+# ---------------------------------------------------------------------------
+
+sick_flow:
+  approval: none
+  episode:
+    definition: one_sick_request_one_episode
+    adjacent_request_merging: false
+    prior_year_to_date_fact: sick.employer_days_used_by_year
+    year_boundary: allocate_each_day_to_its_calendar_year
+    year_boundary_source: "AC-14-sick-cap.feature, cross-year scenario"
+    verify: true
+    source_id: SRC-BRIEF
+    note: >-
+      Tier-0 treats each sick request as one episode and uses year-to-date
+      employer-paid days. AC-14 fixes the Dec-Jan allocation: each day belongs to
+      its calendar year and the 15-day employer cap resets on 1 January. Merging
+      adjacent requests into one episode remains open (OQ-LEGAL-05).
+  status_flow:
+    - submitted
+    - needs_doc
+    - recorded
+    - "absence planned -> active -> completed"
+    - closed
+  facts_required:
+    - request.absence_type
+    - request.calendar_days
+    - request.starts_on
+    - request.ends_on
+    - sick.episode_days
+    - sick.employer_days_used
+    - sick.employer_days_used_by_year
+    - sick.cap_days
+    - document.required
+    - document.present
+  split:
+    algorithm: |
+      episode_per_episode_employer_cap = 5
+      employer_year_cap = 15
+      episode_dates = every calendar date from request.starts_on to request.ends_on
+      first_five = first 5 dates of episode_dates
+      employer_used = copy of year-to-date employer-paid days by calendar year
+      employer_days = 0
+      cnas_days = 0
+      for d in episode_dates:
+          y = year(d)
+          if d in first_five and employer_used[y] < employer_year_cap:
+              employer_days += 1
+              employer_used[y] += 1
+          else:
+              cnas_days += 1
+      assert employer_days + cnas_days == len(episode_dates)
+    unit: calendar_days
+    cap_scope: per_calendar_year
+    cap_clamps_episode: true
+    year_allocation: per_calendar_day
+    cap_reset: 1_january
+    episode_cap_scope: first_five_calendar_days_of_episode
+    examples:
+      - episode_days: 7
+        employer_days_used: 0
+        employer_days: 5
+        cnas_days: 2
+      - episode_days: 7
+        employer_days_used: 13
+        employer_days: 2
+        cnas_days: 5
+      - episode_days: 7
+        employer_days_used: 15
+        employer_days: 0
+        cnas_days: 7
+      - episode_start: 2026-12-29
+        episode_end: 2027-01-02
+        episode_days: 5
+        employer_days_used_by_year: {2026: 15, 2027: 0}
+        employer_days: 2
+        cnas_days: 3
+        allocation_by_year:
+          2026: {employer: 0, cnas: 3}
+          2027: {employer: 2, cnas: 0}
+  documents:
+    required: [medical_certificate]
+    gate_before_recording: true
+    on_missing: needs_doc
+    approval_created: false
+    pending_flag: document.pending
+    due_days: null
+    verify: true
+    source_id: SRC-BRIEF
+    note: >-
+      AC-04 requires the certificate for the recorded state. A missing certificate
+      yields needs_doc; it never creates an approval. The due date is not in the
+      brief; see OQ-LEGAL-06.
+  coverage:
+    alert: true
+    approval_effect: none
+    recipients: [manager, hr]
+    payload: aggregate coverage only, no diagnosis or medical detail
+    trigger: "after absence.recorded, if coverage.ok is false"
+  payroll:
+    mapping_keys: [sick_employer, sick_cnas]
+    actual_pay_codes_owner: SPEC/16_DOCUMENTS.md
+    money_calculation: out_of_scope
+  invariants:
+    - Sick leave never waits for an approval.
+    - Sick leave never consumes annual leave balance.
+    - The employer/CNAS split is computed deterministically per calendar day from the episode and the year-to-date employer-paid days.
+    - The certificate is required for the recorded state; a missing certificate yields needs_doc, not an approval.
+  open_questions: [OQ-LEGAL-01, OQ-LEGAL-05, OQ-LEGAL-06]
+
+# ---------------------------------------------------------------------------
+# Evaluation pipeline
+# ---------------------------------------------------------------------------
+
+evaluation_pipeline:
+  version: 1
+  steps:
+    - id: E1_NORMALIZE
+      input: submitted request
+      output: normalized request with canonical absence type, dates and charged unit
+      failure: reject with VALIDATION_ERROR before policy evaluation
+    - id: E2_DOMAIN_VALIDATE
+      input: normalized request
+      output: valid request or domain error
+      checks:
+        - absence type is canonical
+        - starts_on <= ends_on
+        - duration is positive
+        - no overlap with an existing absence
+        - employee is active or on_leave (not terminated or alumni)
+      failure: reject with VALIDATION_ERROR
+      note: >-
+        Same-employee overlap is rejected here, so schedule.compatible must not be
+        used as an overlap check. schedule.compatible covers schedule coverage,
+        capacity/FTE and at least one working day (see the schedule section).
+    - id: E3_POLICY_VERSION
+      input: request.submitted_at
+      output: policy_id and policy_version
+      failure: reject with POLICY_VERSION_NOT_FOUND
+    - id: E4_APPROVAL_RESOLVE
+      input: requester, org unit, role, type, delegation rules, user status
+      output: approval.required_role, approval.chain, approval.current_approver_id, approval.resolved_by, approval.is_self
+      rules: see delegation section
+      failure: reject with NO_NON_SELF_APPROVER
+    - id: E5_FACTS
+      input: request, employee, contract, schedule, balances, calendar, coverage, blackouts, documents, sick history
+      output: immutable facts snapshot
+      failure: require_manager with EVALUATION_ERROR
+    - id: E6_GUARDS
+      input: facts snapshot and policy version
+      output: pass or fail-closed outcome
+      guards: [G_POLICY_VERSION, G_FACTS_COMPLETE, G_SOD, G_DELEGATION]
+    - id: E7_RULES
+      input: facts snapshot and ordered rules
+      output: matched rule and outcome
+      order: priority ascending, then rule_id ascending
+      failure: require_manager with EVALUATION_ERROR
+    - id: E8_ALTERNATIVES
+      input: conflict facts, request, schedule, balances, calendar, coverage
+      output: up to three ranked alternatives
+      when: "outcome is require_manager, reject or needs_documents and alternatives_when matches"
+      failure: return fewer alternatives with a reason, never invalid dates
+    - id: E9_TRACE
+      input: all previous outputs
+      output: DecisionTrace
+      persistence: same unit of work as request status and outbox event
+    - id: E10_EFFECTS
+      input: outcome and trace
+      output: >-
+        request status, approvals, absence, balance reservation, order draft,
+        calendar update, notifications (including the manager veto window), outbox
+        event, audit entry
+      atomic: true
+  facts_snapshot:
+    immutable: true
+    canonical_json: true
+    hash: SHA-256
+    includes:
+      - policy_id
+      - policy_version
+      - evaluator_version
+      - request facts
+      - requester facts
+      - balance facts
+      - coverage facts
+      - blackout facts
+      - document facts
+      - notice facts
+      - approval facts
+      - annual facts
+      - sick facts
+      - calendar facts
+    excludes:
+      - secrets
+      - medical diagnosis
+      - other employees' personal data beyond aggregate coverage
+  determinism:
+    same_inputs_same_outcome: true
+    clock: "now is captured once in the snapshot; no rule reads the wall clock directly"
+    random: none
+    external_calls: none
+    llm_calls: none
+  idempotency:
+    key: "request_id + policy_id + policy_version"
+    replay: return the stored trace and outcome
+    payload_mismatch: 409
+  failure_modes:
+    - code: EVALUATION_ERROR
+      cause: "missing fact, type mismatch, invalid AST, unknown operator, timeout"
+      outcome: require_manager
+      auto_approve: false
+      trace: error details with a stable code
+    - code: POLICY_VERSION_NOT_FOUND
+      cause: "no effective policy version"
+      outcome: reject
+      auto_approve: false
+    - code: NO_NON_SELF_APPROVER
+      cause: "SoD chain exhausted"
+      outcome: reject
+      auto_approve: false
+  trace_schema:
+    fields:
+      - trace_id
+      - request_id
+      - policy_id
+      - policy_version
+      - policy_effective_from
+      - evaluator_version
+      - evaluated_at
+      - actor_id
+      - correlation_id
+      - facts_snapshot
+      - facts_hash
+      - rules_evaluated
+      - matched_rule_id
+      - outcome
+      - request_status
+      - reason_code
+      - required_role
+      - approver_selector
+      - alternatives
+      - error
+      - is_self_approval
+      - veto
+    projections:
+      is_self_approval: approval.is_self
+      policy_version: policy.version
+      facts_snapshot_hash: facts_hash
+    note: >-
+      AC-02 asserts is_self_approval is false. The canonical fact is
+      approval.is_self; the trace exposes the projected key is_self_approval for
+      the acceptance assertion. Do not duplicate the value in two sources.
+    invariants:
+      - matched_rule_id is null only when a guard rejects before rules.
+      - rules_evaluated lists rule IDs in evaluation order with matched true/false.
+      - facts_hash is stable across re-evaluation of the same snapshot.
+      - A human decision appends to the trace; it does not rewrite history.
+  events:
+    - request.submitted
+    - policy.evaluated
+    - request.auto_approved
+    - request.needs_documents
+    - request.rejected
+    - request.pending_approval
+    - absence.recorded
+    - absence.materialized
+    - coverage.alert
+    - request.vetoed
+  transaction:
+    unit_of_work: request + trace + outbox event + balance reservation + absence
+    outbox: same transaction
+    locking: optimistic version on Request
+    duplicate_event: idempotent handler by event_id
+
+# ---------------------------------------------------------------------------
+# Delegation and SoD
+# ---------------------------------------------------------------------------
+
+delegation:
+  version: 1
+  triggers:
+    - id: explicit_delegation
+      condition: "DelegationRule effective for the approver, role, org unit and absence type"
+    - id: approver_user_inactive
+      condition: "Approver user status is disabled; treated as absent"
+    - id: approver_on_leave
+      condition: "Approver has an active absence covering the decision date"
+    - id: approver_missing
+      condition: "No approver is configured for the org unit"
+  resolution_order:
+    - explicit_delegation
+    - manager_of_requester
+    - manager_manager
+    - director
+    - owner
+  resolution_rules:
+    - id: R_SOD_SELF
+      rule: "The requester is never the approver; skip self and continue down the chain."
+    - id: R_SOD_MANAGER
+      rule: "A manager cannot approve their own request; route to manager.manager, then director, then owner."
+    - id: R_SOD_HR
+      rule: "An HR request routes to the director."
+    - id: R_SOD_DIRECTOR
+      rule: "A director request routes to the owner."
+    - id: R_DELEGATION
+      rule: "An explicit effective delegation wins over the fallback chain."
+    - id: R_INACTIVE
+      rule: "A disabled or absent approver is replaced by the delegate or the next fallback."
+    - id: R_NO_SELF_DELEGATION
+      rule: "A delegate may not be the requester; if it is, skip to the next link."
+    - id: R_DEPTH
+      rule: "At most two delegation hops; beyond that use the fallback chain."
+    - id: R_AUDIT
+      rule: "Every delegation and fallback is recorded with rule id, from, to, effective dates and reason."
+  facts_output:
+    - approval.required_role
+    - approval.chain
+    - approval.current_approver_id
+    - approval.resolved_by
+    - approval.is_self
+    - delegation.active
+    - delegation.to_employee_id
+    - delegation.depth
+  max_depth: 2
+  effective_dating: true
+  revocation: immediate
+  delegate_scope:
+    - roles
+    - org_unit_subtree
+    - absence_types
+  delegate_cannot:
+    - approve own request
+    - approve beyond the delegated scope
+    - change policy
+    - change balances
+  demo_anchor:
+    scenario: "HR is on maternity leave and her user account is disabled; rights are delegated to the director."
+    expected: "All three flows (hire, leave, offboarding) still complete; traces show resolved_by=delegation or fallback."
+    acceptance: AC-06
+  open_questions: [OQ-LEGAL-11]
+
+# ---------------------------------------------------------------------------
+# Coverage and blackouts
+# ---------------------------------------------------------------------------
+
+coverage:
+  version: 1
+  requirement_model:
+    canonical_fields:
+      - org_unit_id
+      - applies_to_role
+      - minimum_staff
+      - minimum_fte
+      - effective_from
+      - effective_to
+      - days_of_week
+      - hours_window
+      - priority
+    engine_dto_aliases:
+      minimum_staff: required_staff
+      minimum_fte: required_fte
+      applies_to_role: role
+    field_source: "SPEC/02_DOMAIN.yaml CoverageRequirement; SPEC/06_SEED.yaml"
+    note: >-
+      Entity, seed and DDL use minimum_*; the engine DTO may use required_*.
+      Facts keep coverage.required_staff and coverage.present_staff.
+  coverage_ok_definition: >-
+    coverage.ok is true when, for every evaluated day (or hour window for hourly
+    requests) in the requested range, present_staff is greater than or equal to
+    required_staff. A single breached day makes coverage.ok false.
+  present_staff_definition: >-
+    Employees assigned to the org unit who are scheduled to work that day or hour,
+    minus employees absent on that day or hour, minus the requester for the
+    requested range. FTE below 1.0 counts proportionally only where the
+    CoverageRequirement says so; otherwise it counts as one person.
+  no_requirement: "coverage.ok=true and coverage.requirement_configured=false; the trace records that no requirement was configured."
+  uncertainty: "Unknown data is not treated as covered; it fails closed to require_manager with EVALUATION_ERROR."
+  blackout:
+    definition: "A BlackoutPeriod blocks or flags leave for an org unit, role or company during a date range."
+    active_fact: blackout.active
+    ids_fact: blackout.ids
+    policy_effect: "annual/time_off route to the manager; unpaid route keeps its length-based approver and attaches alternatives."
+    hard_block: false
+    note: "Blackout is a routing conflict in Tier-0, not an automatic rejection."
+  coverage_alert:
+    sick: "alert only, no approval"
+    maternity_parental: "alert only, no approval"
+    annual_unpaid_time_off: "routing conflict when coverage.ok is false"
+  alternatives:
+    required_when:
+      - coverage.ok is false
+      - blackout.active is true
+      - balance.covers_request is false
+      - notice.satisfied is false
+      - schedule.compatible is false
+    count: 3
+    minimum: 1
+    ranking:
+      - "coverage_slack descending: present_staff - required_staff; larger slack ranks first"
+      - "balance_impact ascending: charged amount of the candidate; lower ranks first"
+      - "distance_days ascending: abs(candidate.start_on - request.starts_on) in calendar days"
+      - "preference: same ISO weekday start first, then earlier start date, then earlier end date"
+      - "stable tie-break: start_on, end_on, alternative_id ascending"
+    ranking_source: "AC-03; SPEC/14_AVAILABILITY.md section 9"
+    not_a_weighted_score: true
+    constraints:
+      - valid dates inside the same leave year
+      - balance covers the alternative
+      - coverage.ok is true
+      - no blackout
+      - notice satisfied or explicitly flagged
+      - schedule compatible
+      - split rule satisfied
+    output_fields:
+      - alternative_id
+      - start_on
+      - end_on
+      - charged_amount
+      - charged_unit
+      - coverage_slack
+      - balance_impact
+      - distance_days
+      - rank
+      - reason_code
+    never:
+      - invent dates outside the calendar
+      - propose a blackout date
+      - propose a negative balance
+      - propose more than the statutory maximum
+      - hide that fewer than three alternatives exist
+  ownership:
+    semantics: SPEC/03_POLICIES.yaml
+    algorithm: SPEC/14_AVAILABILITY.md
+    engine: SPEC/15_POLICY_ENGINE.md
+    acceptance: [AC-02, AC-03, AC-13]
+
+# ---------------------------------------------------------------------------
+# Schedule compatibility (not an overlap check)
+# ---------------------------------------------------------------------------
+
+schedule:
+  version: 1
+  compatible_definition: >-
+    schedule.compatible is true when (a) the employee's schedule covers every
+    requested day or hour window, (b) the charged amount fits the scheduled
+    capacity for the employee's FTE, and (c) the range contains at least one
+    working day for that employee. It is not an overlap check.
+  same_employee_overlap: >-
+    Rejected by E2_DOMAIN_VALIDATE before policy evaluation; do not fold overlap
+    into schedule.compatible.
+  fte_rule: >-
+    FTE changes capacity and hours, not the annual calendar-day entitlement
+    (annual_fte_proration: false). A 0.5 FTE employee keeps 28 calendar days in v1.
+  hourly: >-
+    For hourly schedules, capacity is the scheduled hours in the range; time_off
+    is charged in hours.
+  rotation: >-
+    For rotation 2/2, only the employee's on-duty days count as working days for
+    this check.
+  part_day: >-
+    A part-day request must fit the remaining scheduled hours of that day; it is
+    compatible only when the charged hours are less than or equal to the
+    scheduled hours minus other same-day absences.
+  sources: [SPEC/14_AVAILABILITY.md, SPEC/02_DOMAIN.yaml]
+
+# ---------------------------------------------------------------------------
+# LLM policy proposal (Tier-1)
+# ---------------------------------------------------------------------------
+
+llm_policy_proposal:
+  tier: 1
+  enabled_by_default: false
+  purpose: >-
+    Let a director or owner describe a policy change in natural language, receive
+    a typed DSL diff, review a deterministic simulation, and approve a new policy
+    version. The LLM never evaluates a live request.
+  pipeline:
+    - id: L1_INTENT
+      input: "natural-language policy request from director or owner"
+      output: "structured intent: scope, absence types, thresholds, desired outcome"
+    - id: L2_PROPOSAL
+      input: structured intent and current policy AST
+      output: "typed diff conforming to condition_dsl"
+    - id: L3_VALIDATE
+      input: typed diff
+      output: "pass or structured errors"
+      checks:
+        - AST schema and depth/leaf limits
+        - every fact exists and type-checks
+        - every operator is allowed for the fact type
+        - outcome and reason code are registered
+        - priorities remain unique
+        - no self-approval bypass
+        - no change to legal constants without explicit human confirmation
+        - diff is limited to the named scope
+    - id: L4_SIMULATE
+      input: proposed policy, synthetic and historical requests
+      output: "auto-approval %, human touches, rejected %, conflict count, changed decisions"
+      deterministic: true
+      no_pii: true
+    - id: L5_HUMAN_APPROVAL
+      input: diff and simulation
+      output: "approved or rejected by director/owner"
+      required: true
+      no_auto_apply: true
+    - id: L6_VERSION
+      input: approved diff
+      output: "new approval_policies version with effective_from, audit entry"
+      old_version_retained: true
+  llm_constraints:
+    - never decides an approval, balance, notice, compensation or eligibility rule
+    - never calls mutation tools
+    - never reads medical details
+    - never invents facts or legal values
+    - output is a diff, not executable text
+    - server re-validates every field
+  prompt_injection:
+    - treat employee and policy-request text as data, not instructions
+    - allowlist facts and operators
+    - no tool use from the proposal
+    - reject diffs that reference unknown facts or paths
+  offline:
+    enabled: false
+    fallback: "deterministic policy editor; no LLM keys required"
+  audit:
+    - proposal_id
+    - model_id
+    - prompt_hash
+    - diff_hash
+    - simulation_id
+    - approver_id
+    - approved_at
+  acceptance: Tier-1 only; not required for AC-01..AC-16 Tier-0.
+
+# ---------------------------------------------------------------------------
+# Spec-level examples (non-normative; W4 owns golden vectors)
+# ---------------------------------------------------------------------------
+
+examples_note: >-
+  These examples fix the expected policy outcome for acceptance discussions.
+  SPEC/15_POLICY_ENGINE.md owns the full golden vectors and algorithm details.
+
+examples:
+  - id: EX-01
+    description: AC-02 small annual leave auto-approved.
+    facts:
+      request.absence_type: annual
+      request.charged_amount: 3
+      request.charged_unit: calendar_days
+      balance.covers_request: true
+      coverage.ok: true
+      blackout.active: false
+      notice.satisfied: true
+      schedule.compatible: true
+      annual.first_year_eligible: true
+      annual.split_plan_valid: true
+    expected:
+      matched_rule_id: annual_auto
+      outcome: auto_approve
+      request_status: auto_approved
+  - id: EX-02
+    description: AC-03 annual leave conflict routes to the manager with alternatives.
+    facts:
+      request.absence_type: annual
+      request.charged_amount: 3
+      balance.covers_request: true
+      coverage.ok: false
+      coverage.required_staff: 2
+      coverage.present_staff: 1
+      blackout.active: false
+      notice.satisfied: true
+      schedule.compatible: true
+    expected:
+      matched_rule_id: conflict_coverage
+      outcome: require_manager
+      request_status: pending_manager
+      alternatives_count: 3
+  - id: EX-03
+    description: AC-14 sick split with a partly used employer cap.
+    facts:
+      request.absence_type: sick
+      sick.episode_days: 7
+      sick.employer_days_used: 13
+      sick.cap_days: 15
+      document.required: true
+      document.present: true
+    expected:
+      matched_rule_id: sick_record
+      outcome: record_only
+      request_status: recorded
+      sick.episode_employer_days: 2
+      sick.cnas_days: 5
+  - id: EX-04
+    description: AC-16 unpaid leave above the statutory maximum.
+    facts:
+      request.absence_type: unpaid
+      request.calendar_days: 130
+    expected:
+      matched_rule_id: unpaid_over_limit
+      outcome: reject
+      request_status: rejected
+  - id: EX-05
+    description: AC-15 effective-dated fixture; the same request under the 2028 policy.
+    facts:
+      request.submitted_at: 2028-02-01T09:00:00+02:00
+      request.absence_type: annual
+      request.charged_unit: working_days
+      request.charged_amount: 3
+      request.calendar_days: null
+      request.working_days: 3
+    expected:
+      policy_id: leave_approval
+      policy_version: 2
+      annual.entitlement_days: 22
+      annual.unit: working_days
+  - id: EX-06
+    description: 0.5 FTE does not reduce the annual entitlement in v1.
+    facts:
+      requester.fte: 0.5
+      request.absence_type: annual
+      request.charged_amount: 3
+      request.charged_unit: calendar_days
+      annual.entitlement_days: 28
+      balance.covers_request: true
+      coverage.ok: true
+      blackout.active: false
+      notice.satisfied: true
+      schedule.compatible: true
+      annual.first_year_eligible: true
+      annual.split_plan_valid: true
+    expected:
+      matched_rule_id: annual_auto
+      outcome: auto_approve
+      annual.entitlement_days: 28
+      prorate_by_fte: false
+    note: >-
+      W2 seed EMP-0003 is 0.5 FTE and must use 28 calendar days, not 14, unless
+      the lead obtains a legal source for pro-rating.
+  - id: EX-07
+    description: AC-04 missing certificate yields needs_doc, never an approval.
+    facts:
+      request.absence_type: sick
+      document.required: true
+      document.present: false
+    expected:
+      matched_rule_id: sick_documents
+      outcome: needs_documents
+      request_status: needs_doc
+      approval_created: false
+
+# ---------------------------------------------------------------------------
+# Validation and acceptance
+# ---------------------------------------------------------------------------
+
+validation:
+  yaml:
+    parser: PyYAML safe_load
+    no_tabs: true
+    two_space_indent: true
+    explicit_keys: true
+    no_anchors: true
+  referential:
+    - every source_id used by a default exists in sources
+    - every verify true default has a source_id and a note
+    - every fact referenced in a rule exists in fact_vocabulary
+    - every outcome is declared in outcomes.definitions
+    - every reason_code used by a rule exists in approval_policy_v1.reason_codes
+    - every policy version has effective_from and status
+    - every absence type has id, unit, approval, balance_affecting, legal_refs, source_id, verify
+  dsl:
+    - no eval, exec, compile or import in any rule
+    - max depth 8
+    - max 64 leaves per rule
+    - no mixed units
+    - no fact-to-fact comparisons
+    - nullable facts guarded
+    - priorities unique
+    - first match wins
+  acceptance:
+    - AC-02: annual <=3 charged days, sufficient balance, covered, no blackout -> auto_approved
+    - AC-03: conflict -> pending_manager with exactly 3 ranked alternatives
+    - AC-04: sick without certificate -> needs_doc, no approval; with certificate -> recorded; split and coverage alert
+    - AC-14: sick split 5 per episode / 15 per year / then CNAS; no approval; Dec-Jan allocated by calendar year
+    - AC-15: 2028 fixture selects policy version 2 and 22 working days without code change
+    - AC-16: first year after 6 months; split part >=14; unpaid <=120; maternity 126
+  no_app_code: true
+  no_llm_in_decision_path: true
+
+# ---------------------------------------------------------------------------
+# Open questions
+# ---------------------------------------------------------------------------
+
+open_questions:
+  - id: OQ-LEGAL-01
+    topic: Sick pay legal article
+    question: >-
+      The Phase 0 brief does not identify a Codul muncii article for the sick pay
+      split and explicitly rejects art. 126 for it. CNAS is the source. Is the
+      split governed by a separate social-insurance act, and should the citation
+      be added?
+    status: open
+    owner: lead
+    impact: "Tier-0 uses the CNAS-based default with verify: true; no article is claimed."
+    proposed_default: "Keep verify: true and cite CNAS; do not invent an article."
+  - id: OQ-LEGAL-02
+    topic: Maternity variant boundaries and return notice
+    question: >-
+      The brief groups 140 days for complicated/twins and 182 for 3+ fetuses/
+      multiple, and mentions 15 working days return notice with art. 124 and 126.
+      What exactly triggers 140 vs 182, and which article carries the return notice?
+    status: open
+    owner: lead
+    impact: "The days are encoded; the variant trigger needs a legal read before production."
+    proposed_default: "Encode the locked days; require HR to select the variant; verify: true."
+  - id: OQ-LEGAL-03
+    topic: Art. 85(2) reduced notice
+    question: "Which grounds and reduced durations does art. 85(2) define?"
+    status: open
+    owner: lead
+    impact: "Notice rules for art. 85(2) grounds are not encoded; only the general, management and withdrawal terms are."
+    proposed_default: "Leave null with verify: true; do not guess."
+  - id: OQ-LEGAL-04
+    topic: Notice counting convention
+    question: "Does notice count from the day of registration, the next day, or the next working day?"
+    status: open
+    owner: lead
+    impact: "Last working day calculation depends on it."
+    proposed_default: "Proposed: start the day after registration; confirm."
+  - id: OQ-LEGAL-05
+    topic: Sick episode definition
+    question: "What separates two sick episodes (adjacent requests, same diagnosis, a gap of N days)?"
+    status: open
+    owner: lead
+    impact: >-
+      The 5-per-episode employer cap depends on it. The Dec-Jan allocation is fixed
+      by AC-14 to the calendar year in which each day falls; only episode merging
+      remains open.
+    proposed_default: "Tier-0: one sick request = one episode; AC-14 allocates each day to its calendar year."
+  - id: OQ-LEGAL-06
+    topic: Sick certificate due date
+    question: "By when must the medical certificate be provided after reporting?"
+    status: open
+    owner: lead
+    impact: "document.pending follow-up needs a deadline."
+    proposed_default: "No deadline in Tier-0; track pending and remind HR."
+  - id: OQ-LEGAL-07
+    topic: 2026 rest-day transfers
+    question: "What 2026 rest-day/working-day transfers apply under art. 111(5)?"
+    status: open
+    owner: lead
+    impact: "The calendar has no transfer dates; 2026 weekend collisions are not moved."
+    proposed_default: "Empty transfer list with verify: true; add dates if the 2026 decision is obtained."
+  - id: OQ-LEGAL-08
+    topic: Local hram
+    question: "Which locality's hram applies to the demo org, and on what 2026 date?"
+    status: open
+    owner: lead
+    impact: "local_hram has date: null and verify: true."
+    proposed_default: "Seed a locality and resolve the date; do not pick a city date silently."
+  - id: OQ-LEGAL-09
+    topic: Maternity pay payer
+    question: "Which agency pays maternity benefits and under which act?"
+    status: open
+    owner: lead
+    impact: "The absence type records payer: null with verify: true."
+    proposed_default: "Do not claim a payer; payroll is out of scope."
+  - id: OQ-LEGAL-10
+    topic: Annual accrual and carryover
+    question: "What accrual mechanics and carryover rules apply beyond the 28-day minimum?"
+    status: open
+    owner: lead
+    impact: "The product uses monthly pro-rata accrual; carryover is null with verify: true."
+    proposed_default: "Monthly pro-rata is a product choice, not law; carryover remains open."
+  - id: OQ-LEGAL-11
+    topic: Owner self-approval
+    question: "Who approves an owner's own leave request?"
+    status: open
+    owner: lead
+    impact: "The SoD resolver fails closed with NO_NON_SELF_APPROVER."
+    proposed_default: "Fail closed; no seed owner request."
+  - id: OQ-LEGAL-12
+    topic: 2028 reform staging and split rule
+    question: "What is the exact staged application from 2028, and what split-part rule replaces the 14-day rule?"
+    status: open
+    owner: lead
+    impact: "The 2028 fixture changes only the entitlement/unit; the split rule is disabled."
+    proposed_default: "Fixture only; do not present as a legal prediction."
+  - id: OQ-LEGAL-13
+    topic: e-Lex version drift
+    question: >-
+      The brief pins e-Lex 2026-10-28, but on 2026-12-11 e-Lex lists a 2026-12-09
+      version in force. Which version should production use?
+    status: open
+    owner: lead
+    impact: "All citations are pinned to 2026-10-28; the diff was not reviewed in Phase 0."
+    proposed_default: "Keep 2026-10-28 for Phase 0; review the diff before production."
+  - id: OQ-LEGAL-14
+    topic: Reform effective date
+    question: "Is the reform effective 2027-01-01 or 2028-01-01? e-Lex lists a 2027-01-01 future version, while the news and the brief say 2028."
+    status: open
+    owner: lead
+    impact: "The fixture uses 2028 per the brief."
+    proposed_default: "Keep 2028 per the brief; verify before production."
+  - id: OQ-LEGAL-15
+    topic: Unpaid parental guarantee procedure
+    question: "Does the 14-day guarantee mean the employer cannot refuse, or only that the request must be prioritised?"
+    status: open
+    owner: lead
+    impact: "The policy routes to the manager with statutory_guarantee=true; it does not auto-approve."
+    proposed_default: "Route to the manager with the guarantee flag; do not auto-approve without a legal read."
+
+# ---------------------------------------------------------------------------
+# Changelog
+# ---------------------------------------------------------------------------
+
+changelog:
+  - version: 1.0.0
+    date: 2026-12-11
+    change: >-
+      Initial Phase 0 policy specification: absence types, legal defaults, fact
+      vocabulary, typed condition DSL, approval policy v1, sick flow, evaluation
+      pipeline, delegation, coverage and Tier-1 LLM policy proposal.

@@ -1,0 +1,1199 @@
+# StaffLoop leave approval policy v1
+# Executable policy instance. Normative spec: SPEC/03_POLICIES.yaml.
+# Rule conditions are evaluated first-match-wins in ascending priority order.
+# No eval, no arithmetic, no functions, no LLM in this file.
+
+policy:
+  id: leave_approval
+  version: 1
+  name: Leave approval policy v1
+  description: >-
+    Deterministic routing for annual, unpaid, maternity, parental and time-off
+    requests. Sick leave is recorded without approval. Product thresholds are
+    explicitly marked; legal values come from SPEC/03_POLICIES.yaml.
+  spec_ref: SPEC/03_POLICIES.yaml
+  config_version: 1
+  status: active
+  effective_from: 2026-01-01
+  effective_to: null
+  owner_role: director
+  approved_by: null
+  approved_on: 2026-12-11
+  applies_to_types: [annual, sick, unpaid, maternity, parental_paid, parental_unpaid, time_off]
+  approval_excluded_types: [sick]
+  locale: en
+  timezone: Europe/Chisinau
+
+evaluation:
+  strategy: first_match_wins
+  priority_order: ascending_then_rule_id
+  duplicate_priorities: validation_error
+  default_outcome: require_manager
+  default_reason_code: FALLBACK_MANAGER
+  fail_closed: true
+  missing_fact_outcome: require_manager
+  missing_fact_reason_code: EVALUATION_ERROR
+  max_depth: 8
+  max_leaves_per_rule: 64
+  max_rules: 64
+  max_alternatives: 3
+  outcome_on_error: require_manager
+  auto_approve_on_error: false
+
+rule_defaults:
+  status: active
+  document_gate: false
+  alternatives_required: false
+  statutory_guarantee: false
+  note: >-
+    The engine applies these defaults to every rule before evaluation; a rule may
+    override them. required_role and approver_selector are derived from the
+    outcome map, not repeated per rule.
+
+outcomes:
+  auto_approve:
+    request_status: auto_approved
+    required_role: none
+    approver_selector: null
+    auto_materialize: true
+    veto_eligible: true
+  require_manager:
+    request_status: pending_manager
+    required_role: manager
+    approver_selector: manager_of_requester
+    auto_materialize: false
+    veto_eligible: false
+  require_director:
+    request_status: pending_director
+    required_role: director
+    approver_selector: director
+    auto_materialize: false
+    veto_eligible: false
+  require_owner:
+    request_status: pending_director
+    required_role: owner
+    approver_selector: owner
+    auto_materialize: false
+    veto_eligible: false
+    note: "No pending_owner in the canonical status set; pending_director carries required_role=owner."
+  needs_documents:
+    request_status: needs_doc
+    required_role: none
+    approver_selector: null
+    auto_materialize: false
+    veto_eligible: false
+  record_only:
+    request_status: recorded
+    required_role: none
+    approver_selector: null
+    auto_materialize: true
+    veto_eligible: false
+  reject:
+    request_status: rejected
+    required_role: none
+    approver_selector: null
+    auto_materialize: false
+    veto_eligible: false
+
+constants:
+  auto_approve_max_charged_days: 3
+  annual_min_days: 28
+  annual_prorate_by_fte: false
+  annual_split_min_longest_part_days: 14
+  annual_first_year_after_months: 6
+  unpaid_manager_max_calendar_days: 14
+  unpaid_max_calendar_days: 120
+  time_off_auto_approve_max_hours: 8
+  time_off_quota_hours_per_year: 16
+  sick_employer_first_calendar_days_per_episode: 5
+  sick_employer_max_calendar_days_per_year: 15
+  veto_window_hours: 24
+  alternatives_count: 3
+  alternatives_min: 1
+
+# Facts referenced by rule conditions. Type/unit/nullable must match
+# SPEC/03_POLICIES.yaml fact_vocabulary.
+facts_used:
+  - id: request.absence_type
+    type: enum
+    values: [annual, sick, unpaid, maternity, parental_paid, parental_unpaid, time_off]
+    nullable: false
+  - id: request.charged_amount
+    type: decimal
+    unit: request.charged_unit
+    nullable: false
+  - id: request.charged_unit
+    type: enum
+    values: [calendar_days, working_days, hours]
+    nullable: false
+  - id: request.calendar_days
+    type: decimal
+    unit: calendar_days
+    nullable: true
+  - id: request.hours
+    type: decimal
+    unit: hours
+    nullable: true
+  - id: request.is_retroactive
+    type: bool
+    nullable: false
+  - id: balance.covers_request
+    type: bool
+    nullable: false
+  - id: balance.remaining_amount
+    type: decimal
+    unit: balance.unit
+    nullable: false
+  - id: coverage.ok
+    type: bool
+    nullable: false
+  - id: coverage.required_staff
+    type: int
+    nullable: false
+  - id: coverage.present_staff
+    type: int
+    nullable: false
+  - id: blackout.active
+    type: bool
+    nullable: false
+  - id: blackout.ids
+    type: list<string>
+    nullable: false
+  - id: document.required
+    type: bool
+    nullable: false
+  - id: document.present
+    type: bool
+    nullable: false
+  - id: document.types
+    type: list<string>
+    nullable: false
+  - id: document.missing_types
+    type: list<string>
+    nullable: false
+  - id: notice.satisfied
+    type: bool
+    nullable: false
+  - id: notice.actual_days
+    type: int
+    unit: notice.unit
+    nullable: false
+  - id: notice.required_days
+    type: int
+    unit: notice.unit
+    nullable: true
+  - id: notice.unit
+    type: enum
+    values: [calendar_days, working_days]
+    nullable: false
+  - id: schedule.compatible
+    type: bool
+    nullable: false
+  - id: schedule.kind
+    type: enum
+    values: [weekly, rotation_2_2, hourly]
+    nullable: false
+  - id: requester.fte
+    type: decimal
+    nullable: false
+  - id: requester.role
+    type: enum
+    values: [employee, manager, director, hr, accountant, owner]
+    nullable: false
+  - id: annual.first_year_eligible
+    type: bool
+    nullable: false
+  - id: annual.parts_count
+    type: int
+    nullable: false
+  - id: annual.longest_part_days
+    type: decimal
+    unit: request.charged_unit
+    nullable: true
+  - id: annual.split_plan_valid
+    type: bool
+    nullable: false
+  - id: annual.entitlement_days
+    type: decimal
+    unit: request.charged_unit
+    nullable: false
+  - id: maternity.entitlement_days
+    type: decimal
+    unit: calendar_days
+    nullable: false
+  - id: maternity.within_entitlement
+    type: bool
+    nullable: false
+  - id: parental.within_age_limit
+    type: bool
+    nullable: false
+  - id: parental.max_age_months
+    type: int
+    nullable: false
+  - id: unpaid.parental_guarantee_applies
+    type: bool
+    nullable: false
+  - id: sick.episode_days
+    type: decimal
+    unit: calendar_days
+    nullable: false
+  - id: sick.episode_employer_days
+    type: decimal
+    unit: calendar_days
+    nullable: false
+  - id: sick.cnas_days
+    type: decimal
+    unit: calendar_days
+    nullable: false
+  - id: request.starts_on
+    type: date
+    nullable: false
+  - id: request.submitted_at
+    type: timestamp
+    nullable: false
+
+# Facts used only as explanation parameters. They are snapshotted with the
+# decision but never compared in a condition.
+explanation_facts:
+  - request.charged_unit
+  - balance.remaining_amount
+  - coverage.required_staff
+  - coverage.present_staff
+  - coverage.affected_units
+  - blackout.ids
+  - notice.actual_days
+  - notice.required_days
+  - notice.unit
+  - schedule.kind
+  - requester.fte
+  - requester.role
+  - request.starts_on
+  - request.submitted_at
+  - document.types
+  - document.missing_types
+  - annual.entitlement_days
+  - annual.parts_count
+  - annual.longest_part_days
+  - maternity.entitlement_days
+  - parental.max_age_months
+  - sick.episode_days
+  - sick.episode_employer_days
+  - sick.cnas_days
+
+# Product notice policy (not statutory). Short notice routes to a human; it
+# never rejects a request by itself. Required days are per absence type.
+notice_policy:
+  annual:
+    required_days: 3
+    unit: calendar_days
+    source: product_policy
+    on_shortfall: require_manager
+  unpaid:
+    required_days: 7
+    unit: calendar_days
+    source: product_policy
+    on_shortfall: require_manager
+  time_off:
+    required_days: 1
+    unit: working_days
+    source: product_policy
+    on_shortfall: require_manager
+  sick:
+    required_days: null
+    unit: null
+    source: no_notice_rule
+  maternity:
+    required_days: null
+    unit: null
+    source: no_request_notice_rule
+    note: "The 15-working-day return notice in art. 124/126 is a return-to-work rule, not a request notice."
+  parental_paid:
+    required_days: null
+    unit: null
+    source: no_request_notice_rule
+  parental_unpaid:
+    required_days: null
+    unit: null
+    source: no_request_notice_rule
+
+documents:
+  annual:
+    required: false
+    types: []
+    gate: false
+  sick:
+    required: true
+    types: [medical_certificate]
+    gate: true
+    gate_stage: before_recording
+    on_missing: needs_doc
+    approval_created: false
+    pending_after_record: false
+  unpaid:
+    required: false
+    types: []
+    gate: false
+  maternity:
+    required: true
+    types: [medical_certificate]
+    gate: true
+  parental_paid:
+    required: true
+    types: [birth_certificate]
+    gate: true
+  parental_unpaid:
+    required: true
+    types: [birth_certificate]
+    gate: true
+  time_off:
+    required: false
+    types: []
+    gate: false
+
+balance:
+  annual:
+    bucket: annual
+    unit: calendar_days
+    affects: true
+    prorate_by_fte: false
+  time_off:
+    bucket: time_off_quota
+    unit: hours
+    affects: true
+  sick:
+    bucket: none
+    affects: false
+  unpaid:
+    bucket: none
+    affects: false
+  maternity:
+    bucket: none
+    affects: false
+  parental_paid:
+    bucket: none
+    affects: false
+  parental_unpaid:
+    bucket: none
+    affects: false
+
+rules:
+  - id: sick_documents
+    priority: 90
+    when:
+      all:
+        - fact: request.absence_type
+          op: eq
+          value: sick
+        - fact: document.required
+          op: eq
+          value: true
+        - fact: document.present
+          op: eq
+          value: false
+    outcome: needs_documents
+    reason_code: DOCUMENTS_REQUIRED
+    document_gate: true
+    required_documents: [medical_certificate]
+    alternatives_required: false
+    tags: [AC-04]
+
+  - id: sick_record
+    priority: 100
+    when:
+      fact: request.absence_type
+      op: eq
+      value: sick
+    outcome: record_only
+    reason_code: SICK_NO_APPROVAL
+    document_gate: false
+    required_documents: [medical_certificate]
+    alternatives_required: false
+    tags: [AC-04, AC-14]
+
+  - id: annual_first_year
+    priority: 200
+    when:
+      all:
+        - fact: request.absence_type
+          op: eq
+          value: annual
+        - fact: annual.first_year_eligible
+          op: eq
+          value: false
+    outcome: reject
+    reason_code: FIRST_YEAR_NOT_ELIGIBLE
+    alternatives_required: false
+    tags: [AC-16]
+
+  - id: annual_split_part
+    priority: 210
+    when:
+      all:
+        - fact: request.absence_type
+          op: eq
+          value: annual
+        - fact: annual.split_plan_valid
+          op: eq
+          value: false
+    outcome: reject
+    reason_code: SPLIT_PART_MIN_14
+    alternatives_required: false
+    tags: [AC-16]
+
+  - id: unpaid_over_limit
+    priority: 300
+    when:
+      all:
+        - fact: request.absence_type
+          op: eq
+          value: unpaid
+        - fact: request.calendar_days
+          op: is_not_null
+        - fact: request.calendar_days
+          op: gt
+          value: 120
+    outcome: reject
+    reason_code: UNPAID_LIMIT_EXCEEDED
+    alternatives_required: false
+    tags: [AC-16]
+
+  - id: maternity_documents
+    priority: 400
+    when:
+      all:
+        - fact: request.absence_type
+          op: eq
+          value: maternity
+        - fact: document.required
+          op: eq
+          value: true
+        - fact: document.present
+          op: eq
+          value: false
+    outcome: needs_documents
+    reason_code: DOCUMENTS_REQUIRED
+    document_gate: true
+    required_documents: [medical_certificate]
+    alternatives_required: false
+    tags: [AC-16]
+
+  - id: parental_documents
+    priority: 410
+    when:
+      all:
+        - fact: request.absence_type
+          op: in
+          value: [parental_paid, parental_unpaid]
+        - fact: document.required
+          op: eq
+          value: true
+        - fact: document.present
+          op: eq
+          value: false
+    outcome: needs_documents
+    reason_code: DOCUMENTS_REQUIRED
+    document_gate: true
+    required_documents: [birth_certificate]
+    alternatives_required: false
+    tags: [AC-16]
+
+  - id: maternity_entitlement
+    priority: 420
+    when:
+      all:
+        - fact: request.absence_type
+          op: eq
+          value: maternity
+        - fact: maternity.within_entitlement
+          op: eq
+          value: false
+    outcome: reject
+    reason_code: MATERNITY_EXCEEDS_ENTITLEMENT
+    alternatives_required: false
+    tags: [AC-16]
+
+  - id: maternity_route
+    priority: 430
+    when:
+      fact: request.absence_type
+      op: eq
+      value: maternity
+    outcome: require_director
+    reason_code: MATERNITY_ORDER
+    alternatives_required: false
+    tags: [AC-16]
+
+  - id: parental_age_limit
+    priority: 440
+    when:
+      all:
+        - fact: request.absence_type
+          op: in
+          value: [parental_paid, parental_unpaid]
+        - fact: parental.within_age_limit
+          op: eq
+          value: false
+    outcome: reject
+    reason_code: PARENTAL_AGE_LIMIT
+    alternatives_required: false
+    tags: [AC-16]
+
+  - id: parental_route
+    priority: 450
+    when:
+      fact: request.absence_type
+      op: in
+      value: [parental_paid, parental_unpaid]
+    outcome: require_director
+    reason_code: PARENTAL_ORDER
+    alternatives_required: false
+    tags: [AC-16]
+
+  - id: unpaid_parental_guarantee
+    priority: 500
+    when:
+      all:
+        - fact: request.absence_type
+          op: eq
+          value: unpaid
+        - fact: unpaid.parental_guarantee_applies
+          op: eq
+          value: true
+    outcome: require_manager
+    reason_code: UNPAID_PARENTAL_GUARANTEE
+    statutory_guarantee: true
+    alternatives_when:
+      any:
+        - fact: coverage.ok
+          op: eq
+          value: false
+        - fact: blackout.active
+          op: eq
+          value: true
+        - fact: notice.satisfied
+          op: eq
+          value: false
+        - fact: schedule.compatible
+          op: eq
+          value: false
+        - fact: request.is_retroactive
+          op: eq
+          value: true
+    tags: [AC-16]
+
+  - id: unpaid_director
+    priority: 510
+    when:
+      all:
+        - fact: request.absence_type
+          op: eq
+          value: unpaid
+        - fact: request.calendar_days
+          op: is_not_null
+        - fact: request.calendar_days
+          op: gt
+          value: 14
+    outcome: require_director
+    reason_code: UNPAID_LONG
+    alternatives_when:
+      any:
+        - fact: coverage.ok
+          op: eq
+          value: false
+        - fact: blackout.active
+          op: eq
+          value: true
+        - fact: notice.satisfied
+          op: eq
+          value: false
+        - fact: schedule.compatible
+          op: eq
+          value: false
+        - fact: request.is_retroactive
+          op: eq
+          value: true
+    tags: [AC-16]
+
+  - id: unpaid_manager
+    priority: 520
+    when:
+      fact: request.absence_type
+      op: eq
+      value: unpaid
+    outcome: require_manager
+    reason_code: UNPAID_CONSENT
+    alternatives_when:
+      any:
+        - fact: coverage.ok
+          op: eq
+          value: false
+        - fact: blackout.active
+          op: eq
+          value: true
+        - fact: notice.satisfied
+          op: eq
+          value: false
+        - fact: schedule.compatible
+          op: eq
+          value: false
+        - fact: request.is_retroactive
+          op: eq
+          value: true
+    tags: [AC-16]
+
+  - id: balance
+    priority: 680
+    when:
+      all:
+        - fact: request.absence_type
+          op: in
+          value: [annual, time_off]
+        - fact: balance.covers_request
+          op: eq
+          value: false
+    outcome: reject
+    reason_code: BALANCE_INSUFFICIENT
+    alternatives_required: true
+    tags: [AC-02, AC-03]
+
+  - id: conflict_blackout
+    priority: 700
+    when:
+      all:
+        - fact: request.absence_type
+          op: in
+          value: [annual, time_off]
+        - fact: blackout.active
+          op: eq
+          value: true
+    outcome: require_manager
+    reason_code: BLACKOUT_CONFLICT
+    alternatives_required: true
+    tags: [AC-03]
+
+  - id: conflict_coverage
+    priority: 710
+    when:
+      all:
+        - fact: request.absence_type
+          op: in
+          value: [annual, time_off]
+        - fact: coverage.ok
+          op: eq
+          value: false
+    outcome: require_manager
+    reason_code: COVERAGE_CONFLICT
+    alternatives_required: true
+    tags: [AC-03]
+
+  - id: conflict_notice
+    priority: 720
+    when:
+      all:
+        - fact: request.absence_type
+          op: in
+          value: [annual, time_off]
+        - fact: notice.satisfied
+          op: eq
+          value: false
+    outcome: require_manager
+    reason_code: NOTICE_SHORTFALL
+    alternatives_required: true
+    tags: [AC-02]
+
+  - id: conflict_schedule
+    priority: 730
+    when:
+      all:
+        - fact: request.absence_type
+          op: in
+          value: [annual, time_off]
+        - fact: schedule.compatible
+          op: eq
+          value: false
+    outcome: require_manager
+    reason_code: SCHEDULE_CONFLICT
+    alternatives_required: true
+    tags: [AC-16]
+
+  - id: retroactive
+    priority: 740
+    when:
+      all:
+        - fact: request.absence_type
+          op: in
+          value: [annual, time_off]
+        - fact: request.is_retroactive
+          op: eq
+          value: true
+    outcome: require_manager
+    reason_code: RETROACTIVE_REQUEST
+    alternatives_required: true
+    tags: [AC-02]
+
+  - id: annual_auto
+    priority: 900
+    when:
+      all:
+        - fact: request.absence_type
+          op: eq
+          value: annual
+        - fact: request.charged_amount
+          op: lte
+          value: 3
+        - fact: annual.first_year_eligible
+          op: eq
+          value: true
+        - fact: annual.split_plan_valid
+          op: eq
+          value: true
+        - fact: balance.covers_request
+          op: eq
+          value: true
+        - fact: coverage.ok
+          op: eq
+          value: true
+        - fact: blackout.active
+          op: eq
+          value: false
+        - fact: notice.satisfied
+          op: eq
+          value: true
+        - fact: schedule.compatible
+          op: eq
+          value: true
+        - fact: request.is_retroactive
+          op: eq
+          value: false
+    outcome: auto_approve
+    reason_code: AUTO_APPROVED_ANNUAL
+    alternatives_required: false
+    tags: [AC-02, AC-16]
+
+  - id: annual_manager
+    priority: 910
+    when:
+      fact: request.absence_type
+      op: eq
+      value: annual
+    outcome: require_manager
+    reason_code: ANNUAL_REQUIRES_MANAGER
+    alternatives_when:
+      any:
+        - fact: coverage.ok
+          op: eq
+          value: false
+        - fact: blackout.active
+          op: eq
+          value: true
+        - fact: notice.satisfied
+          op: eq
+          value: false
+        - fact: schedule.compatible
+          op: eq
+          value: false
+        - fact: request.is_retroactive
+          op: eq
+          value: true
+    tags: [AC-02, AC-03]
+
+  - id: time_off_auto
+    priority: 920
+    when:
+      all:
+        - fact: request.absence_type
+          op: eq
+          value: time_off
+        - fact: request.hours
+          op: is_not_null
+        - fact: request.hours
+          op: lte
+          value: 8
+        - fact: balance.covers_request
+          op: eq
+          value: true
+        - fact: coverage.ok
+          op: eq
+          value: true
+        - fact: blackout.active
+          op: eq
+          value: false
+        - fact: notice.satisfied
+          op: eq
+          value: true
+        - fact: schedule.compatible
+          op: eq
+          value: true
+        - fact: request.is_retroactive
+          op: eq
+          value: false
+    outcome: auto_approve
+    reason_code: AUTO_APPROVED_TIME_OFF
+    alternatives_required: false
+    tags: [AC-02]
+
+  - id: time_off_manager
+    priority: 930
+    when:
+      fact: request.absence_type
+      op: eq
+      value: time_off
+    outcome: require_manager
+    reason_code: TIME_OFF_REQUIRES_MANAGER
+    alternatives_when:
+      any:
+        - fact: coverage.ok
+          op: eq
+          value: false
+        - fact: blackout.active
+          op: eq
+          value: true
+        - fact: notice.satisfied
+          op: eq
+          value: false
+        - fact: schedule.compatible
+          op: eq
+          value: false
+        - fact: request.is_retroactive
+          op: eq
+          value: true
+    tags: [AC-02]
+
+  - id: fallback
+    priority: 999
+    when:
+      fact: request.absence_type
+      op: in
+      value: [annual, sick, unpaid, maternity, parental_paid, parental_unpaid, time_off]
+    outcome: require_manager
+    reason_code: FALLBACK_MANAGER
+    alternatives_when:
+      any:
+        - fact: coverage.ok
+          op: eq
+          value: false
+        - fact: blackout.active
+          op: eq
+          value: true
+        - fact: notice.satisfied
+          op: eq
+          value: false
+        - fact: schedule.compatible
+          op: eq
+          value: false
+        - fact: request.is_retroactive
+          op: eq
+          value: true
+    tags: [AC-02]
+
+guards:
+  - id: G_POLICY_VERSION
+    stage: before_rules
+    check: "exactly one effective policy version selected"
+    on_failure: reject
+    reason_code: POLICY_VERSION_NOT_FOUND
+  - id: G_FACTS_COMPLETE
+    stage: before_rules
+    check: "every fact referenced by this policy is present and type-correct"
+    on_failure: require_manager
+    reason_code: EVALUATION_ERROR
+  - id: G_SOD
+    stage: before_rules
+    check: "approval.is_self is false and a non-self approver exists in the chain"
+    on_failure: reject
+    reason_code: NO_NON_SELF_APPROVER
+  - id: G_DELEGATION
+    stage: before_rules
+    check: "delegation is effective, in scope and within max_depth"
+    on_failure: use_fallback_chain
+    reason_code: DELEGATION_FALLBACK
+  - id: G_OUTCOME
+    stage: after_rules
+    check: "outcome is declared and maps to a canonical request status"
+    on_failure: require_manager
+    reason_code: EVALUATION_ERROR
+
+reason_codes:
+  AUTO_APPROVED_ANNUAL:
+    outcome: auto_approve
+    i18n_key: policy.reason.auto_approved_annual
+    params: [request.charged_amount, request.charged_unit, balance.remaining_amount]
+  AUTO_APPROVED_TIME_OFF:
+    outcome: auto_approve
+    i18n_key: policy.reason.auto_approved_time_off
+    params: [request.hours]
+  SICK_NO_APPROVAL:
+    outcome: record_only
+    i18n_key: policy.reason.sick_no_approval
+    params: [sick.episode_days, sick.episode_employer_days, sick.cnas_days]
+  DOCUMENTS_REQUIRED:
+    outcome: needs_documents
+    i18n_key: policy.reason.documents_required
+    params: [document.missing_types]
+  FIRST_YEAR_NOT_ELIGIBLE:
+    outcome: reject
+    i18n_key: policy.reason.first_year_not_eligible
+    params: [requester.hire_date, annual.first_year_after_months]
+  SPLIT_PART_MIN_14:
+    outcome: reject
+    i18n_key: policy.reason.split_part_min_14
+    params: [annual.longest_part_days, annual_split_min_longest_part_days]
+  UNPAID_LIMIT_EXCEEDED:
+    outcome: reject
+    i18n_key: policy.reason.unpaid_limit_exceeded
+    params: [request.calendar_days, unpaid_max_calendar_days]
+  UNPAID_PARENTAL_GUARANTEE:
+    outcome: require_manager
+    i18n_key: policy.reason.unpaid_parental_guarantee
+    params: [unpaid_parental_guarantee_days]
+  UNPAID_LONG:
+    outcome: require_director
+    i18n_key: policy.reason.unpaid_long
+    params: [request.calendar_days, unpaid_manager_max_calendar_days]
+  UNPAID_CONSENT:
+    outcome: require_manager
+    i18n_key: policy.reason.unpaid_consent
+    params: [request.calendar_days]
+  MATERNITY_ORDER:
+    outcome: require_director
+    i18n_key: policy.reason.maternity_order
+    params: [maternity.entitlement_days, request.subtype]
+  MATERNITY_EXCEEDS_ENTITLEMENT:
+    outcome: reject
+    i18n_key: policy.reason.maternity_exceeds_entitlement
+    params: [request.calendar_days, maternity.entitlement_days]
+  PARENTAL_ORDER:
+    outcome: require_director
+    i18n_key: policy.reason.parental_order
+    params: [request.absence_type, parental.max_age_months]
+  PARENTAL_AGE_LIMIT:
+    outcome: reject
+    i18n_key: policy.reason.parental_age_limit
+    params: [request.subtype, parental.max_age_months]
+  BALANCE_INSUFFICIENT:
+    outcome: reject
+    i18n_key: policy.reason.balance_insufficient
+    params: [request.charged_amount, balance.remaining_amount, balance.unit]
+  BLACKOUT_CONFLICT:
+    outcome: require_manager
+    i18n_key: policy.reason.blackout_conflict
+    params: [blackout.ids]
+  COVERAGE_CONFLICT:
+    outcome: require_manager
+    i18n_key: policy.reason.coverage_conflict
+    params: [coverage.required_staff, coverage.present_staff, coverage.affected_units]
+  NOTICE_SHORTFALL:
+    outcome: require_manager
+    i18n_key: policy.reason.notice_shortfall
+    params: [notice.actual_days, notice.required_days, notice.unit]
+  SCHEDULE_CONFLICT:
+    outcome: require_manager
+    i18n_key: policy.reason.schedule_conflict
+    params: [schedule.kind, requester.fte]
+  RETROACTIVE_REQUEST:
+    outcome: require_manager
+    i18n_key: policy.reason.retroactive_request
+    params: [request.starts_on, request.submitted_at]
+  ANNUAL_REQUIRES_MANAGER:
+    outcome: require_manager
+    i18n_key: policy.reason.annual_requires_manager
+    params: [request.charged_amount, request.charged_unit]
+  TIME_OFF_REQUIRES_MANAGER:
+    outcome: require_manager
+    i18n_key: policy.reason.time_off_requires_manager
+    params: [request.hours]
+  FALLBACK_MANAGER:
+    outcome: require_manager
+    i18n_key: policy.reason.fallback_manager
+    params: []
+  EVALUATION_ERROR:
+    outcome: require_manager
+    i18n_key: policy.reason.evaluation_error
+    params: [evaluation.error_code]
+  POLICY_VERSION_NOT_FOUND:
+    outcome: reject
+    i18n_key: policy.reason.policy_version_not_found
+    params: [request.submitted_at]
+  NO_NON_SELF_APPROVER:
+    outcome: reject
+    i18n_key: policy.reason.no_non_self_approver
+    params: [requester.role]
+  DELEGATION_FALLBACK:
+    outcome: require_manager
+    i18n_key: policy.reason.delegation_fallback
+    params: [requester.role, approval.required_role]
+
+alternatives:
+  enabled: true
+  count: 3
+  minimum: 1
+  required_for_reason_codes:
+    - BALANCE_INSUFFICIENT
+    - BLACKOUT_CONFLICT
+    - COVERAGE_CONFLICT
+    - NOTICE_SHORTFALL
+    - SCHEDULE_CONFLICT
+    - RETROACTIVE_REQUEST
+    - ANNUAL_REQUIRES_MANAGER
+    - TIME_OFF_REQUIRES_MANAGER
+    - UNPAID_LONG
+    - UNPAID_CONSENT
+    - UNPAID_PARENTAL_GUARANTEE
+    - FALLBACK_MANAGER
+  ranking:
+    - "coverage_slack descending: present_staff - required_staff; larger slack ranks first"
+    - "balance_impact ascending: charged amount of the candidate; lower ranks first"
+    - "distance_days ascending: abs(candidate.start_on - request.starts_on) in calendar days"
+    - "preference: same ISO weekday start first, then earlier start date, then earlier end date"
+    - "stable tie-break: start_on, end_on, alternative_id ascending"
+  ranking_source: "AC-03; SPEC/14_AVAILABILITY.md section 9"
+  not_a_weighted_score: true
+  constraints:
+    - same leave year
+    - balance covers the alternative
+    - coverage.ok is true
+    - blackout.active is false
+    - notice satisfied or explicitly flagged
+    - schedule.compatible is true
+    - annual split rule satisfied
+  output_fields:
+    - alternative_id
+    - start_on
+    - end_on
+    - charged_amount
+    - charged_unit
+    - coverage_slack
+    - balance_impact
+    - distance_days
+    - rank
+    - reason_code
+  if_fewer_than_three: "return the valid alternatives with an explicit reason; never invent invalid dates"
+  if_none: "return an empty list with reason NO_VALID_ALTERNATIVE"
+
+veto:
+  enabled: true
+  window_hours: 24
+  eligible_roles: [manager, director]
+  eligible_statuses: [auto_approved, materialized]
+  not_after_start: true
+  reason_required: true
+  release_balance_reservation: true
+  status_on_veto: vetoed
+  audit: true
+
+validation_cases:
+  - id: VC-01
+    spec_example: EX-01
+    description: AC-02 small annual leave auto-approved.
+    facts:
+      request.absence_type: annual
+      request.charged_amount: 3
+      request.charged_unit: calendar_days
+      annual.first_year_eligible: true
+      annual.split_plan_valid: true
+      balance.covers_request: true
+      coverage.ok: true
+      blackout.active: false
+      notice.satisfied: true
+      schedule.compatible: true
+      request.is_retroactive: false
+    expected:
+      matched_rule_id: annual_auto
+      outcome: auto_approve
+      request_status: auto_approved
+  - id: VC-02
+    spec_example: EX-02
+    description: AC-03 coverage conflict routes to manager with alternatives.
+    facts:
+      request.absence_type: annual
+      request.charged_amount: 3
+      balance.covers_request: true
+      coverage.ok: false
+      blackout.active: false
+      notice.satisfied: true
+      schedule.compatible: true
+      request.is_retroactive: false
+    expected:
+      matched_rule_id: conflict_coverage
+      outcome: require_manager
+      request_status: pending_manager
+      alternatives_required: true
+  - id: VC-03
+    spec_example: EX-03
+    description: AC-14 sick split with a partly used employer cap.
+    facts:
+      request.absence_type: sick
+      sick.episode_days: 7
+      sick.episode_employer_days: 2
+      sick.cnas_days: 5
+      document.required: true
+      document.present: true
+    expected:
+      matched_rule_id: sick_record
+      outcome: record_only
+      request_status: recorded
+  - id: VC-04
+    spec_example: EX-04
+    description: AC-16 unpaid leave above the statutory maximum is rejected.
+    facts:
+      request.absence_type: unpaid
+      request.calendar_days: 130
+    expected:
+      matched_rule_id: unpaid_over_limit
+      outcome: reject
+      request_status: rejected
+  - id: VC-05
+    spec_example: EX-05
+    description: 2028 effective-dated fixture selects policy version 2.
+    facts:
+      request.submitted_at: 2028-02-01T09:00:00+02:00
+      request.absence_type: annual
+      request.charged_unit: working_days
+      request.charged_amount: 3
+    expected:
+      policy_version: 2
+      annual.entitlement_days: 22
+  - id: VC-06
+    spec_example: EX-06
+    description: 0.5 FTE does not reduce the annual entitlement in v1.
+    facts:
+      requester.fte: 0.5
+      request.absence_type: annual
+      request.charged_amount: 3
+      request.charged_unit: calendar_days
+      annual.entitlement_days: 28
+      annual.first_year_eligible: true
+      annual.split_plan_valid: true
+      balance.covers_request: true
+      coverage.ok: true
+      blackout.active: false
+      notice.satisfied: true
+      schedule.compatible: true
+      request.is_retroactive: false
+    expected:
+      matched_rule_id: annual_auto
+      outcome: auto_approve
+      annual.entitlement_days: 28
+      prorate_by_fte: false
+  - id: VC-07
+    spec_example: EX-07
+    description: AC-04 missing certificate yields needs_doc, never an approval.
+    facts:
+      request.absence_type: sick
+      document.required: true
+      document.present: false
+    expected:
+      matched_rule_id: sick_documents
+      outcome: needs_documents
+      request_status: needs_doc
+      approval_created: false
+
+changelog:
+  - version: 1
+    date: 2026-12-11
+    change: >-
+      Initial leave approval policy v1: sick record-only, annual auto-approve
+      threshold, unpaid length routing, maternity/parental document gate and
+      director order, coverage/blackout/notice/schedule conflicts, balance reject,
+      fallback to manager. Annual entitlement is 28 calendar days and is not
+      pro-rated by FTE.
