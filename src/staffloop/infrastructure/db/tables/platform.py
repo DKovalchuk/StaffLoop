@@ -1,0 +1,101 @@
+"""SQLAlchemy table definitions for the platform tables used by T02.
+
+Columns and constraints follow ``SPEC/11_DATA_MODEL.sql``. Foreign keys to tables that are
+owned by later tasks are declared by name; the database, not the ORM, enforces them.
+"""
+
+from __future__ import annotations
+
+import sqlalchemy as sa
+from sqlalchemy.dialects import postgresql
+
+from staffloop.infrastructure.db.base import Base
+
+JSON = sa.JSON().with_variant(postgresql.JSONB(), "postgresql")
+INET = postgresql.INET()
+
+events = sa.Table(
+    "events",
+    Base.metadata,
+    sa.Column("id", sa.Uuid, primary_key=True, server_default=sa.text("gen_random_uuid()")),
+    sa.Column("organization_id", sa.Uuid, sa.ForeignKey("organizations.id"), nullable=False),
+    sa.Column("event_type", sa.Text, nullable=False),
+    sa.Column("aggregate_type", sa.Text, nullable=False),
+    sa.Column("aggregate_id", sa.Uuid, nullable=False),
+    sa.Column("payload", JSON, nullable=False, server_default=sa.text("'{}'::jsonb")),
+    sa.Column("actor_user_id", sa.Uuid, sa.ForeignKey("users.id"), nullable=True),
+    sa.Column("actor_type", sa.Text, nullable=False, server_default=sa.text("'system'")),
+    sa.Column("occurred_at", sa.DateTime(timezone=True), nullable=False),
+    sa.Column(
+        "recorded_at",
+        sa.DateTime(timezone=True),
+        nullable=False,
+        server_default=sa.text("now()"),
+    ),
+    sa.Column("correlation_id", sa.Uuid, nullable=True),
+    sa.Column("causation_id", sa.Uuid, nullable=True),
+)
+
+audit_logs = sa.Table(
+    "audit_logs",
+    Base.metadata,
+    sa.Column("id", sa.Uuid, primary_key=True, server_default=sa.text("gen_random_uuid()")),
+    sa.Column("organization_id", sa.Uuid, sa.ForeignKey("organizations.id"), nullable=False),
+    sa.Column("chain_seq", sa.BigInteger, sa.Identity(always=False), nullable=False, unique=True),
+    sa.Column("actor_user_id", sa.Uuid, sa.ForeignKey("users.id"), nullable=True),
+    sa.Column("actor_type", sa.Text, nullable=False, server_default=sa.text("'system'")),
+    sa.Column(
+        "agent_token_id",
+        sa.Uuid,
+        sa.ForeignKey("agent_tokens.id"),
+        nullable=True,
+    ),
+    sa.Column("action", sa.Text, nullable=False),
+    sa.Column("entity_type", sa.Text, nullable=False),
+    sa.Column("entity_id", sa.Uuid, nullable=True),
+    sa.Column("before_state", JSON, nullable=True),
+    sa.Column("after_state", JSON, nullable=True),
+    sa.Column("hash_payload", JSON, nullable=False),
+    sa.Column("prev_hash", sa.Text, nullable=False),
+    sa.Column("entry_hash", sa.Text, nullable=False),
+    sa.Column("hash_algo", sa.Text, nullable=False, server_default=sa.text("'sha256'")),
+    sa.Column("request_id", sa.Text, nullable=True),
+    sa.Column("trace_id", sa.Text, nullable=True),
+    sa.Column("ip_address", INET, nullable=True),
+    sa.Column("user_agent", sa.Text, nullable=True),
+    sa.Column("occurred_at", sa.DateTime(timezone=True), nullable=False),
+    sa.Column(
+        "created_at",
+        sa.DateTime(timezone=True),
+        nullable=False,
+        server_default=sa.text("now()"),
+    ),
+)
+
+demo_state = sa.Table(
+    "demo_state",
+    Base.metadata,
+    sa.Column("id", sa.Uuid, primary_key=True),
+    sa.Column("organization_id", sa.Uuid, sa.ForeignKey("organizations.id"), nullable=False),
+    sa.Column("timezone", sa.Text, nullable=False, server_default=sa.text("'Europe/Chisinau'")),
+    sa.Column("clock_instant", sa.DateTime(timezone=True), nullable=False),
+    sa.Column("clock_frozen", sa.Boolean, nullable=False, server_default=sa.text("true")),
+    sa.Column("seed_version", sa.Text, nullable=False),
+    sa.Column("anchor", JSON, nullable=False, server_default=sa.text("'{}'::jsonb")),
+    sa.Column("ledger_seq", sa.BigInteger, nullable=False, server_default=sa.text("0")),
+    sa.Column("reset_count", sa.Integer, nullable=False, server_default=sa.text("0")),
+    sa.Column("last_reset_at", sa.DateTime(timezone=True), nullable=True),
+    sa.Column(
+        "created_at",
+        sa.DateTime(timezone=True),
+        nullable=False,
+        server_default=sa.text("now()"),
+    ),
+    sa.Column(
+        "updated_at",
+        sa.DateTime(timezone=True),
+        nullable=False,
+        server_default=sa.text("now()"),
+    ),
+    sa.Column("version", sa.Integer, nullable=False, server_default=sa.text("0")),
+)

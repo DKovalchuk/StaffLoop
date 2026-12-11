@@ -19,7 +19,7 @@ if config.config_file_name is not None:
 
 config.set_main_option("sqlalchemy.url", get_settings().database_url.replace("%", "%%"))
 
-target_metadata = None
+target_metadata = None  # autogenerate is enabled when every table has a model (T02c)
 
 
 def run_migrations_offline() -> None:
@@ -35,6 +35,15 @@ def run_migrations_offline() -> None:
 
 
 def run_migrations_online() -> None:
+    # Tests pass a connection with an isolated search_path; the CLI builds an engine from
+    # settings. Both paths run the same migration chain.
+    supplied = config.attributes.get("connection")
+    if supplied is not None:
+        context.configure(connection=supplied, target_metadata=target_metadata)
+        with context.begin_transaction():
+            context.run_migrations()
+        return
+
     connectable = engine_from_config(
         config.get_section(config.config_ini_section, {}),
         prefix="sqlalchemy.",

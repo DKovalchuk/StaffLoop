@@ -23,14 +23,14 @@
 
 Оценка: ~14 agent-hours; 5–6 часов wall clock при 5–6 параллельных агентах.
 **CP0:** завершён 2026-12-11; пакет запушен в приватный репозиторий.
-**Phase 1:** T01 (scaffold + CI + compose) выполняется.
+**Phase 1:** T01 завершён и влит; T02 (домен, схема, seed) выполняется.
 
 ## Phase 1 — реализация Tier-0
 
 | ID | Задача | Deps | Оценка |
 |---|---|---|---|
-| T01 | Scaffold, uv, app factory, DDD layout, compose dev/prod, Makefile, CI, pre-commit, coverage, release, commitizen | — | 4 ч |
-| T02 | Домен, SQLAlchemy models/mappers, Alembic, seed, virtual clock, audit/outbox | T01 | 4 ч |
+| T01 | Scaffold, uv, app factory, DDD layout, compose dev/prod, Makefile, CI, pre-commit, coverage, release, commitizen — **готово** | — | 4 ч |
+| T02 | Домен, SQLAlchemy models/mappers, Alembic, seed, virtual clock, audit/outbox — **T02a: схема + аудит + часы; T02b: домен people/absences + seed; T02c: остальные контексты** | T01 | 4 ч |
 | T03 | Auth/session, RBAC/ABAC, role switcher, SoD, delegation, owner | T02 | 2,5 ч |
 | T04 | Availability, schedules, holidays, accrual, coverage | T02 | 3,5 ч |
 | T05 | Policy engine, AST, versions, trace, alternatives, veto | T04 | 3,5 ч |
