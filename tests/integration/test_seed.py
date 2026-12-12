@@ -32,7 +32,7 @@ from staffloop.bootstrap.seed.runner import demo_reset, seed_all
 from staffloop.domain.absences.absence_type import ABSENCE_TYPES, AbsenceCode
 from staffloop.domain.platform.reference import missing_labels
 from staffloop.infrastructure.db.repositories.reference import SqlReferenceRepository
-from staffloop.infrastructure.db.tables.absences import absence_types, accrual_rules
+from staffloop.infrastructure.db.tables.absences import absence_types, accrual_rules, leave_balances
 from staffloop.infrastructure.db.tables.identity_access import org_units, organizations, people
 from staffloop.infrastructure.db.tables.people import (
     employees,
@@ -40,6 +40,7 @@ from staffloop.infrastructure.db.tables.people import (
     positions,
     work_schedules,
 )
+from staffloop.infrastructure.db.tables.scheduling import blackout_periods, coverage_requirements
 from tests.integration.support import MigratedDb
 
 pytestmark = pytest.mark.integration
@@ -148,6 +149,9 @@ def test_seed_is_idempotent_and_preserves_the_demo_clock(migrated_db: MigratedDb
         "positions": count(migrated_db.engine, "positions"),
         "employees": count(migrated_db.engine, "employees"),
         "employment_contracts": count(migrated_db.engine, "employment_contracts"),
+        "leave_balances": count(migrated_db.engine, "leave_balances"),
+        "coverage_requirements": count(migrated_db.engine, "coverage_requirements"),
+        "blackout_periods": count(migrated_db.engine, "blackout_periods"),
     }
 
     with migrated_db.engine.begin() as connection:
@@ -184,6 +188,11 @@ def test_seed_is_idempotent_and_preserves_the_demo_clock(migrated_db: MigratedDb
     assert count(migrated_db.engine, "positions") == first_counts["positions"]
     assert count(migrated_db.engine, "employees") == first_counts["employees"]
     assert count(migrated_db.engine, "employment_contracts") == first_counts["employment_contracts"]
+    assert count(migrated_db.engine, "leave_balances") == first_counts["leave_balances"]
+    assert (
+        count(migrated_db.engine, "coverage_requirements") == first_counts["coverage_requirements"]
+    )
+    assert count(migrated_db.engine, "blackout_periods") == first_counts["blackout_periods"]
 
     with migrated_db.engine.connect() as connection:
         clock = connection.execute(text("SELECT clock_instant FROM demo_state")).scalar_one()
@@ -239,6 +248,9 @@ def test_demo_reset_restores_the_seed(migrated_db: MigratedDb) -> None:
     assert count(migrated_db.engine, "positions") == 13
     assert count(migrated_db.engine, "employees") == 13
     assert count(migrated_db.engine, "employment_contracts") == 13
+    assert count(migrated_db.engine, "leave_balances") == 15
+    assert count(migrated_db.engine, "coverage_requirements") == 4
+    assert count(migrated_db.engine, "blackout_periods") == 2
     with migrated_db.engine.connect() as connection:
         restored = connection.execute(
             text("SELECT is_active FROM work_schedules WHERE code = 'SCH-STD-5-2'")
@@ -645,6 +657,59 @@ SPEC_COLUMNS: dict[str, tuple[str, ...]] = {
         "updated_at",
         "version",
     ),
+    "leave_balances": (
+        "id",
+        "organization_id",
+        "employee_id",
+        "absence_type_id",
+        "period_year",
+        "unit",
+        "entitlement_days",
+        "carried_over_days",
+        "used_days",
+        "pending_days",
+        "adjustment_days",
+        "expires_at",
+        "created_at",
+        "updated_at",
+        "version",
+    ),
+    "coverage_requirements": (
+        "id",
+        "organization_id",
+        "org_unit_id",
+        "code",
+        "name",
+        "scope",
+        "applies_to_role",
+        "minimum_staff",
+        "minimum_fte",
+        "max_concurrent_absence",
+        "severity",
+        "is_active",
+        "effective_from",
+        "effective_to",
+        "created_at",
+        "updated_at",
+        "version",
+    ),
+    "blackout_periods": (
+        "id",
+        "organization_id",
+        "org_unit_id",
+        "code",
+        "name",
+        "starts_on",
+        "ends_on",
+        "reason",
+        "affects_absence_types",
+        "blocks_auto_approval",
+        "allows_exceptions",
+        "created_by_user_id",
+        "created_at",
+        "updated_at",
+        "version",
+    ),
 }
 
 
@@ -698,6 +763,9 @@ def test_seed_loads_schedules_and_positions(migrated_db: MigratedDb) -> None:
     assert count(migrated_db.engine, "positions") == 13
     assert count(migrated_db.engine, "employees") == 13
     assert count(migrated_db.engine, "employment_contracts") == 13
+    assert count(migrated_db.engine, "leave_balances") == 15
+    assert count(migrated_db.engine, "coverage_requirements") == 4
+    assert count(migrated_db.engine, "blackout_periods") == 2
 
     with migrated_db.engine.connect() as connection:
         schedules = (
@@ -870,6 +938,9 @@ def test_seed_loads_employees_and_contracts(migrated_db: MigratedDb) -> None:
     assert report.employment_contracts == 13
     assert count(migrated_db.engine, "employees") == 13
     assert count(migrated_db.engine, "employment_contracts") == 13
+    assert count(migrated_db.engine, "leave_balances") == 15
+    assert count(migrated_db.engine, "coverage_requirements") == 4
+    assert count(migrated_db.engine, "blackout_periods") == 2
 
     with migrated_db.engine.connect() as connection:
         employee = (
@@ -1082,3 +1153,272 @@ def test_seed_reuses_existing_employee_and_contract_ids(migrated_db: MigratedDb)
     assert contract.employee_id == existing_employee
     assert count(migrated_db.engine, "employees") == 13
     assert count(migrated_db.engine, "employment_contracts") == 13
+
+
+def test_seed_loads_leave_balances_and_availability_config(migrated_db: MigratedDb) -> None:
+    report = seed_all(migrated_db.engine)
+
+    assert report.leave_balances == 15
+    assert report.coverage_requirements == 4
+    assert report.blackout_periods == 2
+    assert count(migrated_db.engine, "leave_balances") == 15
+    assert count(migrated_db.engine, "coverage_requirements") == 4
+    assert count(migrated_db.engine, "blackout_periods") == 2
+
+    with migrated_db.engine.connect() as connection:
+        maternity = (
+            connection.execute(
+                text(
+                    "SELECT b.entitlement_days, b.used_days FROM leave_balances b "
+                    "JOIN employees e ON e.id = b.employee_id "
+                    "JOIN absence_types t ON t.id = b.absence_type_id "
+                    "WHERE e.employee_no = 'EMP-0002' AND t.code = 'maternity'"
+                )
+            )
+            .mappings()
+            .one()
+        )
+        pending = (
+            connection.execute(
+                text(
+                    "SELECT b.used_days, b.pending_days FROM leave_balances b "
+                    "JOIN employees e ON e.id = b.employee_id "
+                    "JOIN absence_types t ON t.id = b.absence_type_id "
+                    "WHERE e.employee_no = 'EMP-0003' AND t.code = 'annual'"
+                )
+            )
+            .mappings()
+            .one()
+        )
+        coverage = (
+            connection.execute(
+                text(
+                    "SELECT c.code, c.scope, c.applies_to_role, c.minimum_staff, c.severity, u.code AS unit "
+                    "FROM coverage_requirements c JOIN org_units u ON u.id = c.org_unit_id "
+                    "ORDER BY c.code"
+                )
+            )
+            .mappings()
+            .all()
+        )
+        blackouts = (
+            connection.execute(
+                text(
+                    "SELECT code, org_unit_id, affects_absence_types, created_by_user_id "
+                    "FROM blackout_periods ORDER BY code"
+                )
+            )
+            .mappings()
+            .all()
+        )
+
+    assert maternity.entitlement_days == Decimal("126.00")
+    assert maternity.used_days == Decimal("126.00")
+    assert pending.used_days == Decimal("2.00")
+    assert pending.pending_days == Decimal("12.00")
+    assert [row.code for row in coverage] == [
+        "COV-DOCS-COORD",
+        "COV-DOCS-SPEC",
+        "COV-FIN",
+        "COV-HRADM",
+    ]
+    assert coverage[1].minimum_staff == 2
+    assert coverage[1].severity == "hard"
+    assert coverage[3].scope == "org_unit"
+    assert coverage[3].severity == "soft"
+    blackouts_by_code = {row.code: row for row in blackouts}
+    assert blackouts_by_code["BO-2026-YEAREND"].org_unit_id is None
+    assert blackouts_by_code["BO-2026-YEAREND"].affects_absence_types == [
+        "annual",
+        "time_off",
+    ]
+    assert str(blackouts_by_code["BO-2026-YEAREND"].created_by_user_id) == (
+        "05000000-0000-4000-8000-000000000001"
+    )
+    assert blackouts_by_code["BO-2026-AUDITPEAK"].affects_absence_types == ["annual"]
+
+
+def test_leave_balances_and_availability_match_spec_06(migrated_db: MigratedDb) -> None:
+    seed_all(migrated_db.engine)
+    spec = yaml.safe_load((Path(__file__).resolve().parents[2] / "SPEC/06_SEED.yaml").read_text())
+    spec_seed = spec["seed"]
+
+    with migrated_db.engine.connect() as connection:
+        actual = {
+            "leave_balances": connection.execute(text("SELECT * FROM leave_balances"))
+            .mappings()
+            .all(),
+            "coverage_requirements": connection.execute(text("SELECT * FROM coverage_requirements"))
+            .mappings()
+            .all(),
+            "blackout_periods": connection.execute(text("SELECT * FROM blackout_periods"))
+            .mappings()
+            .all(),
+        }
+
+    assert len(actual["leave_balances"]) == 15
+    assert len(actual["coverage_requirements"]) == 4
+    assert len(actual["blackout_periods"]) == 2
+    for table, key in (
+        ("leave_balances", "id"),
+        ("coverage_requirements", "id"),
+        ("blackout_periods", "id"),
+    ):
+        _assert_rows_match_spec(
+            [dict(row) for row in actual[table]],
+            spec_seed[table],
+            key,
+            SPEC_COLUMNS[table],
+        )
+
+
+def test_seed_reuses_existing_leave_and_availability_ids(migrated_db: MigratedDb) -> None:
+    existing_balance = uuid4()
+    existing_coverage = uuid4()
+    existing_blackout = uuid4()
+    existing_absence_type = uuid4()
+    existing_schedule = uuid4()
+    existing_employee = uuid4()
+    with migrated_db.engine.begin() as connection:
+        connection.execute(
+            insert(organizations).values(
+                id=ORG_ID,
+                code="STAFFLOOP-DEMO",
+                name="Demo",
+                legal_name="Demo SRL",
+                country_code="MD",
+            )
+        )
+        connection.execute(
+            insert(org_units).values(
+                [
+                    {
+                        "id": MGMT_UNIT_ID,
+                        "organization_id": ORG_ID,
+                        "code": "MGMT",
+                        "name": "Management",
+                        "unit_type": "company",
+                        "path": f"/{MGMT_UNIT_ID}/",
+                        "is_active": True,
+                    },
+                    {
+                        "id": DOCS_UNIT_ID,
+                        "organization_id": ORG_ID,
+                        "code": "DOCS",
+                        "name": "Document Services",
+                        "unit_type": "department",
+                        "parent_id": MGMT_UNIT_ID,
+                        "path": f"/{MGMT_UNIT_ID}/{DOCS_UNIT_ID}/",
+                        "is_active": True,
+                    },
+                ]
+            )
+        )
+        connection.execute(
+            insert(people).values(
+                id=person_id(1),
+                organization_id=ORG_ID,
+                first_name="Andrei",
+                last_name="Rusu",
+                locale="ru",
+                email="andrei.rusu@example.invalid",
+            )
+        )
+        connection.execute(
+            insert(work_schedules).values(
+                id=existing_schedule,
+                organization_id=ORG_ID,
+                code="SCH-STD-5-2",
+                name="Existing schedule",
+                kind="weekly",
+                timezone="Europe/Chisinau",
+                weekly_hours=40,
+                workdays=[1, 2, 3, 4, 5],
+                daily_hours=8,
+                break_minutes=60,
+                fte=1,
+                is_active=True,
+                effective_from=date(2026, 1, 1),
+            )
+        )
+        connection.execute(
+            insert(employees).values(
+                id=existing_employee,
+                organization_id=ORG_ID,
+                person_id=person_id(1),
+                employee_no="EMP-0001",
+                org_unit_id=MGMT_UNIT_ID,
+                status="active",
+                hire_date=date(2019, 2, 1),
+                fte=1,
+                schedule_id=existing_schedule,
+            )
+        )
+        type_row = absence_type_rows(ORG_ID)[0]
+        type_row["id"] = existing_absence_type
+        connection.execute(insert(absence_types).values(**type_row))
+        connection.execute(
+            insert(leave_balances).values(
+                id=existing_balance,
+                organization_id=ORG_ID,
+                employee_id=existing_employee,
+                absence_type_id=existing_absence_type,
+                period_year=2026,
+                unit="calendar_days",
+                entitlement_days=28,
+                carried_over_days=0,
+                used_days=6,
+                pending_days=0,
+                adjustment_days=0,
+            )
+        )
+        connection.execute(
+            insert(coverage_requirements).values(
+                id=existing_coverage,
+                organization_id=ORG_ID,
+                org_unit_id=DOCS_UNIT_ID,
+                code="COV-DOCS-SPEC",
+                name="Existing coverage",
+                scope="role",
+                applies_to_role="document_specialist",
+                minimum_staff=2,
+                minimum_fte=0,
+                severity="hard",
+                is_active=True,
+                effective_from=date(2026, 1, 1),
+            )
+        )
+        connection.execute(
+            insert(blackout_periods).values(
+                id=existing_blackout,
+                organization_id=ORG_ID,
+                code="BO-2026-YEAREND",
+                name="Existing blackout",
+                starts_on=date(2026, 12, 21),
+                ends_on=date(2027, 1, 10),
+                reason="Existing",
+                affects_absence_types=["annual"],
+                blocks_auto_approval=True,
+                allows_exceptions=True,
+            )
+        )
+
+    seed_all(migrated_db.engine)
+
+    with migrated_db.engine.connect() as connection:
+        balance = connection.execute(
+            text("SELECT id FROM leave_balances WHERE employee_id = :employee"),
+            {"employee": existing_employee},
+        ).scalar_one()
+        coverage = connection.execute(
+            text("SELECT id FROM coverage_requirements WHERE code = 'COV-DOCS-SPEC'")
+        ).scalar_one()
+        blackout = connection.execute(
+            text("SELECT id FROM blackout_periods WHERE code = 'BO-2026-YEAREND'")
+        ).scalar_one()
+    assert balance == existing_balance
+    assert coverage == existing_coverage
+    assert blackout == existing_blackout
+    assert count(migrated_db.engine, "leave_balances") == 15
+    assert count(migrated_db.engine, "coverage_requirements") == 4
+    assert count(migrated_db.engine, "blackout_periods") == 2
