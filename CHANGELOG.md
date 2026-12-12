@@ -8,6 +8,12 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Spec v1.3.0 (T04): `coverage_requirements` now records `applies_on`, `days_of_week` and
+  `includes_holidays` (SPEC/02, SPEC/11, migration 0003); SPEC/14 documents the
+  working-days/all-days semantics, the 16/192 rotation pattern versus the 15/180 calendar-
+  adjusted charge, the §5.3 transfer vectors (2/8 charged days), the paid-hours rule for
+  breaks, the 1.5 FTE bound and the single-year calendar contract. T16 tracks AC-02/AC-03
+  and the API-bound AC-13/AC-16 verification after T05/T06/T14.
 - CI/CD promotion model (ADR-0015): trunk-based `main` with optional `release/x.y`, build-once
   GHCR image with SBOM/provenance, digest promotion on release, gated `cd-staging`/`rollback`
   workflows, `compose.staging.yaml` on `:8001`, pinned local prod image, and ADR/docs updates.

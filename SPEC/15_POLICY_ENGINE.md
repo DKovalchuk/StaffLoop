@@ -1574,7 +1574,9 @@ available = max(0, accrued_total - used_days - pending_days)
 first_year_eligible = completed_months >= 6
 ```
 
-- `completed_months` counts full calendar months; a partial month does not count.
+- `completed_months` counts full calendar months; a partial month does not count. The
+  day-of-month comparison clamps to the target month's last day: 31 January to 28 February
+  is one full month, 31 January to 27 February is not.
 - `entitlement_days` is the annual rate (28 or 22), not the cumulative balance.
 - Do **not** sum monthly rounded 2.33 amounts: 12 × 2.33 = 27.96 would contradict the
   28-day entitlement. The cumulative formula yields 14.00 at 6 months and 28.00 at 12.
