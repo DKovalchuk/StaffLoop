@@ -112,7 +112,7 @@ class Employee(AggregateRoot[UUID]):
             manager_employee_id=manager_employee_id,
             contracts=(contract,),
         )
-        employee._record_event("employee.hired", now, contract_id=contract.id)
+        employee._record_event("employee.hired", now, contract_id=str(contract.id))
         return employee
 
     @property
@@ -166,7 +166,7 @@ class Employee(AggregateRoot[UUID]):
             self.contracts = tuple(item.mark_not_current() for item in self.contracts)
         self.contracts = (*self.contracts, contract)
         self._touch()
-        self.record(self._event("employee.contract_added", now, contract_id=contract.id))
+        self.record(self._event("employee.contract_added", now, contract_id=str(contract.id)))
 
     def _require(
         self,

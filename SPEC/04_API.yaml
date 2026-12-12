@@ -3649,7 +3649,7 @@ components:
           type: string
           format: uuid
         position_id:
-          type: string
+          type: [string, "null"]
           format: uuid
         manager_employee_id:
           type: [string, "null"]
@@ -3657,7 +3657,7 @@ components:
         fte:
           type: number
           minimum: 0
-          maximum: 1
+          maximum: 1.5
         hire_date:
           type: string
           format: date
@@ -4592,7 +4592,7 @@ components:
           type: string
           format: uuid
         position_id:
-          type: string
+          type: [string, "null"]
           format: uuid
         headcount:
           type: integer
@@ -4697,7 +4697,12 @@ components:
             - $ref: '#/components/schemas/CvProfile'
             - type: "null"
         interview_context:
-          $ref: '#/components/schemas/InterviewContext'
+          description: >
+            Present for an assigned-interviewer read path; null on the HR/director board where
+            no single interview is in scope.
+          oneOf:
+            - $ref: '#/components/schemas/InterviewContext'
+            - type: "null"
         applied_at:
           type: string
           format: date-time
@@ -5086,6 +5091,12 @@ components:
         work_schedule_id:
           type: string
           format: uuid
+        end_date:
+          type: [string, "null"]
+          format: date
+          description: >
+            Required for a fixed-term offer and forbidden for an indefinite one; becomes the
+            employment contract end date on acceptance.
         expires_at:
           type: string
           format: date-time
@@ -5122,7 +5133,12 @@ components:
           type: string
           format: date-time
         document:
-          $ref: '#/components/schemas/DocumentMeta'
+          description: >
+            The generated offer DOCX. Null until the T10 document pipeline generates it; the
+            offer terms and acceptance token do not depend on the file.
+          oneOf:
+            - $ref: '#/components/schemas/DocumentMeta'
+            - type: "null"
         version:
           type: integer
           minimum: 0

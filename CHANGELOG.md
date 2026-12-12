@@ -8,6 +8,22 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Hiring track (T08): requisitions, candidates, interviews, blind scorecards and offers with
+  the `/api/v1/hr/*` routes and the one-time `/api/v1/offers/{token}/accept` endpoint. CV
+  profiles carry per-field citations; the offline/manual fallback returns a degraded profile
+  instead of inventing one, and `force_llm` fails 503 while no provider adapter exists (T11).
+  Interview slots come from the deterministic SPEC/14 §10 engine (three ranked slots, buffer,
+  lunch/DST handling). Two blind scorecards close the interview into `decision` and expose
+  dissent without auto-rejecting. Offer acceptance creates the Employee, EmploymentContract,
+  schedule, probation clause, accrual start, onboarding checklist and person in one unit of
+  work, with idempotent replay and `409 offer_already_accepted` on a different key.
+- Schema v5 / SPEC_VERSION `1.5.0`: `requisitions.target_start_date` (the API carried it with
+  no column) and `offers.end_date` + `offers.work_schedule_id` (a fixed-term offer needs the
+  contract end date and the schedule that becomes the employee schedule). SPEC/04 relaxes
+  `OfferView.document` to null until the T10 DOCX pipeline exists, allows a null
+  `position_id` on `RequisitionView`/`EmployeeSummary` (the seed has requisitions without a
+  position), and corrects `EmployeeSummary.fte` to the 1.5 FTE bound. The hiring UI (T07) and
+  DOCX generation (T10) remain their owners' scope.
 - Privacy: the public repository and its rewritten history no longer include the real client
   name, legal entity or client-site URLs; the demo tenant is synthetic (`Acme Demo`). No
   functional change.

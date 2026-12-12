@@ -13,6 +13,15 @@ from datetime import date, datetime
 from typing import Protocol
 from uuid import UUID
 
+from staffloop.application.ports.hiring import (
+    CandidateRepository,
+    EmployeeRepository,
+    HireProvisioning,
+    HiringScheduling,
+    OfferRepository,
+    OnboardingTaskRepository,
+    RequisitionRepository,
+)
 from staffloop.application.ports.platform import AuditLog, EventLog, IdempotencyStore
 from staffloop.domain.administration.assignment import UserRoleAssignment
 from staffloop.domain.administration.role import Role
@@ -279,6 +288,13 @@ class UnitOfWork(Protocol):
     audit: AuditLog
     events: EventLog
     idempotency: IdempotencyStore
+    requisitions: RequisitionRepository
+    candidates: CandidateRepository
+    employees: EmployeeRepository
+    offers: OfferRepository
+    onboarding_tasks: OnboardingTaskRepository
+    scheduling: HiringScheduling
+    provisioning: HireProvisioning
 
     def __enter__(self) -> UnitOfWork: ...
 

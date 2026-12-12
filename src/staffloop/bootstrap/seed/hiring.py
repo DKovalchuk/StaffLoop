@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import date, datetime
 from decimal import Decimal
 from typing import Any
 from uuid import UUID
@@ -43,6 +43,7 @@ def requisition_row(
         "salary_max": Decimal("15500.00"),
         "currency": "MDL",
         "reason": "replacement",
+        "target_start_date": date(2026, 7, 1),
         "hiring_manager_employee_id": employee_ids[4],
         "requested_by_user_id": user_ids[4],
         "approved_by_user_id": user_ids[1],
