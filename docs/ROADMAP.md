@@ -23,14 +23,14 @@
 
 Оценка: ~14 agent-hours; 5–6 часов wall clock при 5–6 параллельных агентах.
 **CP0:** завершён 2026-12-11; пакет запушен в приватный репозиторий.
-**Phase 1:** T01 и T02a (схема, аудит, часы) влиты; схема v2 (identity/RBAC/справочники) и миграция 0002 готовятся; T02b (домен, seed) — следующий шаг.
+**Phase 1:** T01 и T02 влиты. T02 закрыт: схема v2 (identity/RBAC/справочники), домен people/absences/administration, аудит и виртуальные часы, полный demo seed (employment, leave, requests, absences, hiring) версии `2.2.0`. Следующий шаг — T03 (auth/RBAC/SoD/delegation).
 
 ## Phase 1 — реализация Tier-0
 
 | ID | Задача | Deps | Оценка |
 |---|---|---|---|
 | T01 | Scaffold, uv, app factory, DDD layout, compose dev/prod, Makefile, CI, pre-commit, coverage, release, commitizen — **готово** | — | 4 ч |
-| T02 | Домен, SQLAlchemy models/mappers, Alembic, seed, virtual clock, audit/outbox — **T02a: схема + аудит + часы; v2: identity/RBAC/справочники; T02b: домен people/absences + seed; T02c: остальные контексты** | T01 | 6 ч |
+| T02 | Домен, SQLAlchemy models/mappers, Alembic, seed, virtual clock, audit/outbox — **готово** (T02a схема/аудит/часы; v2 identity/RBAC/справочники; T02b домен + seed `2.2.0`) | T01 | 6 ч |
 | T03 | Auth/session, RBAC/ABAC, role switcher, SoD, delegation, owner | T02 | 2,5 ч |
 | T04 | Availability, schedules, holidays, accrual, coverage | T02 | 3,5 ч |
 | T05 | Policy engine, AST, versions, trace, alternatives, veto | T04 | 3,5 ч |
