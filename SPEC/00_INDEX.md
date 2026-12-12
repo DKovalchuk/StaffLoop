@@ -1,10 +1,11 @@
 # StaffLoop — Specification Index
 
-**SPEC_VERSION:** 1.3.1 (Phase 1, 2026-12-12)
+**SPEC_VERSION:** 1.3.4 (Phase 1, 2026-12-12)
 **Status:** Phase 1 active — T01 scaffold, T02 (domain, schema v2, audit chain, virtual clock,
 demo seed through hiring), T03 (authentication, sessions, RBAC/ABAC, SoD, delegation, admin
 API) and the T04 availability engine are merged; T04's AC-02/AC-03 acceptance verification is
-tracked by T16; business flows follow T05+.
+tracked by T16; T05 policy engine is conditionally complete at the domain boundary and its
+API-bound evidence is tracked by T16; business flows follow T05+.
 **Normative language:** English. Human summaries may be Russian.
 **Source of truth:** this `SPEC/` tree. Code must conform; deviations require a spec patch
 or ADR.

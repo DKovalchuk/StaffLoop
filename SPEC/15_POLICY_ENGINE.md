@@ -3,7 +3,7 @@
 **Status:** normative (Phase 0)
 **Owner:** W4 — engine agent
 **Version:** 1.0.0
-**SPEC_VERSION:** 1.1.0
+**SPEC_VERSION:** 1.3.4
 **Depends on:** `SPEC/00_INDEX.md` (locked decisions, legal note),
 `SPEC/03_POLICIES.yaml`, `config/policies/leave_approval_v1.yaml`, `SPEC/02_DOMAIN.yaml`,
 `docs/legal/md-labor-code-notes.md`, `SPEC/14_AVAILABILITY.md`, `SPEC/11_DATA_MODEL.sql`.
@@ -397,15 +397,20 @@ Before a policy can be activated:
 2. **Fact existence** — every `fact` must be in the closed vocabulary (§3). Unknown fact =
    `VALIDATION_ERROR`.
 3. **Operator/type** — check arity, literal shape, allowed types, and enum membership.
-4. **Units** — check day/hour units against the fact's declared unit and literal unit.
+4. **Units** — a decimal literal inherits the fact's declared unit because the AST has no
+   unit syntax; a day fact therefore cannot be compared with an hours literal. A dynamic unit
+   reference (`request.charged_unit`, `balance.unit`, `notice.unit`) must resolve through the
+   same snapshot. `G_FACTS_COMPLETE` additionally fails closed with `UNIT_MISMATCH` when
+   `balance.unit != request.charged_unit` (§3.7).
 5. **Guards** — enforce §4.4.
 6. **Depth** — maximum 8 nested nodes.
 7. **Leaves** — maximum 64 leaves per rule.
 8. **Rules** — maximum 64 rules per policy; unique `id`; unique `priority`; priority 0..999.
 9. **Outcomes** — every rule outcome is a declared outcome (§6.1).
 10. **Scope** — absence types and org-unit scope are known and non-contradictory.
-11. **Effective dates** — `effective_from < effective_to` (when set); no overlap with an
-    existing active version of the same policy.
+11. **Effective dates** — `effective_from < effective_to` (when set); explicit
+    `effective_to` ranges of the same policy must not overlap. A later version may shadow an
+    open-ended earlier version (§11.1).
 12. **Fallback** — a rule with priority 999 and a total condition exists and is enabled.
 
 Any failure blocks activation; the previously active version remains in force.
@@ -635,7 +640,9 @@ mapping, flagged for the lead.
   timeout: `require_manager`, reason `EVALUATION_ERROR`, `matched_rule_id=null`,
   `auto_approve=false`.
 - No effective policy version or ambiguous version: `reject`,
-  `POLICY_VERSION_NOT_FOUND`, `matched_rule_id=null`.
+  `POLICY_VERSION_NOT_FOUND`, `matched_rule_id=null`. No version means no policy identity, so
+  the request is rejected with a request-level policy-version error and no `DecisionTrace` is
+  written; the error code is the stable `POLICY_VERSION_NOT_FOUND`/`POLICY_VERSION_AMBIGUOUS`.
 - No non-self approver: `reject`, `NO_NON_SELF_APPROVER`, `matched_rule_id=null`.
 - `auto_approve` is never the error outcome.
 
@@ -708,7 +715,9 @@ missing, the fact is absent (not defaulted) and `G_FACTS_COMPLETE` fails closed.
 ### 7.6 E6 — Guards
 
 Run `G_POLICY_VERSION`, `G_FACTS_COMPLETE`, `G_SOD`, `G_DELEGATION` before rules. A guard
-failure produces a trace with `matched_rule_id=null` and the declared reason.
+failure produces a trace with `matched_rule_id=null` and the declared reason, except
+`G_POLICY_VERSION`: with no effective version there is no policy identity to record, so it is
+a request-level policy-version rejection without a trace (§6.4).
 
 ### 7.7 E7 — Rules
 
@@ -787,7 +796,9 @@ approver, the request fails closed.
 ### 8.3 Resolution order (W1 exact)
 
 1. `explicit_delegation` — an effective DelegationRule for the approver, role, org unit, and
-   absence type.
+   absence type. It substitutes an unavailable or absent approver; an available approver
+   decides directly (§8.6). Two effective delegations to different targets are ambiguous and
+   are rejected as `DELEGATION_AMBIGUOUS`.
 2. `manager_of_requester` — the requester's direct manager.
 3. `manager_manager` — the manager's manager.
 4. `director` — the company director.
@@ -1053,6 +1064,7 @@ chain.
       "properties": {
         "policy": { "type": "string" },
         "complete": { "type": "boolean" },
+        "reason_code": { "type": ["string", "null"] },
         "items": {
           "type": "array",
           "maxItems": 3,
@@ -1108,7 +1120,10 @@ chain.
 ### 9.4 Canonicalisation and hashing
 
 - `facts_snapshot` is sorted by `fact` ID before hashing.
-- Decimal values are strings with scale 4.
+- Decimal values are plain decimal strings with trailing zeros removed (`3`, `3.5`, `14`),
+  so the canonical bytes do not depend on a scale. The §9.5 golden `facts_hash` is the
+  tie-breaker: it reproduces only this representation; the earlier "scale 4" wording is
+  superseded.
 - `facts_hash = SHA-256(canonical_json(facts_snapshot))` with UTF-8 bytes.
 - The trace itself is stored as JSONB; the hash is over the facts only, so a historical trace
   can be replayed even if the storage representation changes.
@@ -1210,8 +1225,10 @@ replay(trace):
 ### 9.7 Trace size and retention
 
 - Facts snapshot ≤72 facts; rules ≤64; alternatives ≤3.
-- Trace JSON ≤256 KiB; if exceeded, the request is rejected with `TRACE_TOO_LARGE` rather
-  than truncated.
+- Facts snapshot ≤72 facts. The full trace payload must be ≤256 KiB; if exceeded, the
+  request is rejected with `TRACE_TOO_LARGE` rather than truncated. The engine raises
+  `TRACE_TOO_LARGE` at the trace boundary and the request use case (T06) maps it to the
+  rejection.
 - Traces are retained for the demo lifetime and are immutable; no PII cleanup is needed for
   synthetic data, but the same schema is PII-minimised.
 
@@ -1330,8 +1347,10 @@ exactly that instant and is closed.
 ### 11.1 Semantics
 
 - `effective_from` is inclusive; `effective_to` is exclusive; null = open.
-- Versions of the same `policy_id` must not overlap. Gaps are allowed but a request in a gap
-  is rejected with `POLICY_VERSION_NOT_FOUND`.
+- A later version shadows an open-ended earlier version from its `effective_from`; the
+  earlier immutable row is not edited and remains loadable for replay. Explicit
+  `effective_to` ranges of the same `policy_id` must not overlap. Gaps are allowed but a
+  request in a gap is rejected with `POLICY_VERSION_NOT_FOUND`.
 - `version` is monotonically increasing per `policy_id`.
 - An activated version is immutable; a change creates a new version with a new
   `effective_from`. Content is stored with a SHA-256 hash.
@@ -1345,8 +1364,11 @@ candidates = versions of policy_id where
     effective_from <= as_of and (effective_to is null or as_of < effective_to)
     and scope matches the request
 if len(candidates) == 0: reject POLICY_VERSION_NOT_FOUND
-if len(candidates) > 1: reject POLICY_VERSION_NOT_FOUND (AMBIGUOUS)
-return max(candidates, key=version)
+# highest version of the same policy_id wins; an open-ended earlier version is shadowed
+if two candidates share (policy_id, version): reject AMBIGUOUS
+if candidates span different policy_ids:
+    keep the most specific scope; equal specificity -> reject AMBIGUOUS
+return the single remaining version
 ```
 
 Scope matching:
@@ -1452,8 +1474,8 @@ headcount. See `14_AVAILABILITY.md` §9.9.
 
 ### 12.6 No-valid-alternative
 
-If no candidate passes the filters, return `items: []`, `complete: false`, and reason
-`NO_VALID_ALTERNATIVE` in the trace. The outcome is unchanged. The UI must not invent dates;
+If no candidate passes the filters, return `items: []`, `complete: false`, and
+`alternatives.reason_code: NO_VALID_ALTERNATIVE` in the trace. The outcome is unchanged. The UI must not invent dates;
 the manager can reject or ask HR.
 
 ---
@@ -2034,7 +2056,12 @@ the trace records `annual_first_year`, `annual_split_part`, ... as not matched.
 - §9.5 trace: `facts_hash` matches; replay returns `leave_approval@1:annual_auto`,
   `auto_approve`, `auto_approved`.
 - Tamper one fact value → `TRACE_TAMPERED`.
-- Change policy version content → `POLICY_MISMATCH`.
+- Change the policy identity, version or `effective_from` → `POLICY_MISMATCH`. A change inside
+  an already-activated version is an immutability violation (storage integrity), not a replay
+  case: replay loads the immutable version by `policy_id + version` and never reads current
+  policy content.
+- A malformed snapshot payload (unknown fact, declared type mismatch or unit mismatch) is
+  `TRACE_TAMPERED`, not an evaluation error.
 - Human approval appended after the trace does not change the replay outcome.
 - A trace with `matched_rule_id=null` is valid only for a guard rejection; a rule outcome
   with null is invalid.
