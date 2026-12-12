@@ -96,3 +96,30 @@ absences = sa.Table(
     ),
     sa.Column("version", sa.Integer, nullable=False, server_default=sa.text("0")),
 )
+
+accrual_rules = sa.Table(
+    "accrual_rules",
+    Base.metadata,
+    sa.Column("id", sa.Uuid, primary_key=True),
+    sa.Column("organization_id", sa.Uuid, nullable=False),
+    sa.Column("absence_type_id", sa.Uuid, nullable=False),
+    sa.Column("code", sa.Text, nullable=False),
+    sa.Column("method", sa.Text, nullable=False),
+    sa.Column("days_per_year", sa.Numeric(8, 2), nullable=False),
+    sa.Column("waiting_period_months", sa.Integer, nullable=False),
+    sa.Column("prorate_by_fte", sa.Boolean, nullable=False),
+    sa.Column("effective_from", sa.Date, nullable=False),
+    sa.Column("effective_to", sa.Date, nullable=True),
+    sa.Column("legal_basis", sa.Text, nullable=True),
+    sa.Column("source_ref", sa.Text, nullable=True),
+    sa.Column("verify", sa.Boolean, nullable=False),
+    sa.Column("pending_reform", sa.Boolean, nullable=False),
+    sa.Column("is_active", sa.Boolean, nullable=False),
+    sa.Column(
+        "created_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.text("now()")
+    ),
+    sa.Column(
+        "updated_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.text("now()")
+    ),
+    sa.Column("version", sa.Integer, nullable=False, server_default=sa.text("0")),
+)

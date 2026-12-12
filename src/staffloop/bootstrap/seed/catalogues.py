@@ -13,7 +13,7 @@ from staffloop.domain.administration.catalogue import PERMISSION_DEFINITIONS
 from staffloop.domain.administration.role import RoleScopeKind
 from staffloop.domain.platform.reference import DEFAULT_LOCALE
 
-SEED_VERSION = "2.0.0"
+SEED_VERSION = "2.1.0"
 DEMO_CLOCK = "2026-06-15T09:00:00+03:00"
 
 LOCALES: tuple[dict[str, object], ...] = (
