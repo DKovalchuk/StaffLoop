@@ -34,8 +34,15 @@ from staffloop.bootstrap.seed.catalogues import (
     assert_catalogue_is_consistent,
 )
 from staffloop.bootstrap.seed.employment import (
+    CONTRACTS,
+    EMPLOYEES,
     POSITIONS,
+    UNIT_MANAGERS,
     WORK_SCHEDULES,
+    contract_id,
+    contract_rows,
+    employee_id,
+    employee_rows,
     position_id,
     position_rows,
     work_schedule_id,
@@ -73,7 +80,12 @@ from staffloop.infrastructure.db.tables.identity_access import (
     people,
     users,
 )
-from staffloop.infrastructure.db.tables.people import positions, work_schedules
+from staffloop.infrastructure.db.tables.people import (
+    employees,
+    employment_contracts,
+    positions,
+    work_schedules,
+)
 from staffloop.infrastructure.db.tables.platform import demo_state
 
 # Migration 0002 owns these lookup/dictionary rows. Demo reset truncates demo data, not the
@@ -106,6 +118,16 @@ class SeedContext:
 
 
 @dataclass(frozen=True, slots=True)
+class EmploymentContext:
+    """Resolved ids for the employment slice; later slices use the same rows."""
+
+    schedule_ids: Mapping[int, UUID]
+    position_ids: Mapping[int, UUID]
+    employee_ids: Mapping[int, UUID]
+    contract_ids: Mapping[int, UUID]
+
+
+@dataclass(frozen=True, slots=True)
 class SeedReport:
     """Rows written by one seed run; counts are deterministic constants."""
 
@@ -114,6 +136,8 @@ class SeedReport:
     org_units: int
     work_schedules: int
     positions: int
+    employees: int
+    employment_contracts: int
     people: int
     users: int
     auth_identities: int
@@ -343,9 +367,99 @@ def _seed_positions(
     return ids
 
 
-def _seed_employment(connection: Connection, context: SeedContext) -> None:
+def _seed_employees(
+    connection: Connection,
+    context: SeedContext,
+    schedule_ids: Mapping[int, UUID],
+    position_ids: Mapping[int, UUID],
+) -> dict[int, UUID]:
+    existing = {
+        str(row.employee_no): row.id
+        for row in connection.execute(
+            select(employees.c.id, employees.c.employee_no).where(
+                employees.c.organization_id == context.organization_id
+            )
+        )
+    }
+    ids = {
+        employee.index: existing.get(employee.employee_no, employee_id(employee.index))
+        for employee in EMPLOYEES
+    }
+    rows = employee_rows(
+        context.organization_id,
+        person_ids=dict(context.person_ids),
+        unit_ids=dict(context.unit_ids),
+        position_ids=dict(position_ids),
+        schedule_ids=dict(schedule_ids),
+        employee_ids=dict(ids),
+    )
+    _upsert(connection, employees, rows, ["id"])
+    return ids
+
+
+def _seed_contracts(
+    connection: Connection,
+    context: SeedContext,
+    employee_ids: Mapping[int, UUID],
+) -> dict[int, UUID]:
+    existing = {
+        str(row.contract_no): row.id
+        for row in connection.execute(
+            select(employment_contracts.c.id, employment_contracts.c.contract_no).where(
+                employment_contracts.c.organization_id == context.organization_id
+            )
+        )
+    }
+    ids = {
+        contract.index: existing.get(contract.contract_no, contract_id(contract.index))
+        for contract in CONTRACTS
+    }
+    rows = contract_rows(
+        context.organization_id,
+        employee_ids=dict(employee_ids),
+    )
+    by_no = {str(row["contract_no"]): row for row in rows}
+    for contract in CONTRACTS:
+        by_no[contract.contract_no]["id"] = ids[contract.index]
+    _upsert(connection, employment_contracts, rows, ["id"])
+    return ids
+
+
+def _seed_employment_pointers(
+    connection: Connection,
+    context: SeedContext,
+    employee_ids: Mapping[int, UUID],
+    contract_ids: Mapping[int, UUID],
+) -> None:
+    for employee in EMPLOYEES:
+        connection.execute(
+            sa.update(employees)
+            .where(employees.c.id == employee_ids[employee.index])
+            .values(current_contract_id=contract_ids[employee.index])
+        )
+    for unit_code, manager_index in UNIT_MANAGERS.items():
+        connection.execute(
+            sa.update(org_units)
+            .where(org_units.c.id == context.unit_ids[unit_code])
+            .values(manager_employee_id=employee_ids[manager_index])
+        )
+
+
+def _seed_employment(
+    connection: Connection,
+    context: SeedContext,
+) -> EmploymentContext:
     schedule_ids = _seed_work_schedules(connection, context)
-    _seed_positions(connection, context, schedule_ids)
+    position_ids = _seed_positions(connection, context, schedule_ids)
+    employee_ids = _seed_employees(connection, context, schedule_ids, position_ids)
+    contract_ids = _seed_contracts(connection, context, employee_ids)
+    _seed_employment_pointers(connection, context, employee_ids, contract_ids)
+    return EmploymentContext(
+        schedule_ids=schedule_ids,
+        position_ids=position_ids,
+        employee_ids=employee_ids,
+        contract_ids=contract_ids,
+    )
 
 
 def _seed_roles(connection: Connection, organization_id: UUID) -> dict[str, sa.Uuid]:
@@ -534,6 +648,8 @@ def seed_all(engine: Engine) -> SeedReport:
         org_units=len(ORG_UNITS),
         work_schedules=len(WORK_SCHEDULES),
         positions=len(POSITIONS),
+        employees=len(EMPLOYEES),
+        employment_contracts=len(CONTRACTS),
         people=len(PEOPLE_ROWS),
         users=len(USERS_ROWS),
         auth_identities=len(AUTH_IDENTITIES),
