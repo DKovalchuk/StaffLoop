@@ -19,7 +19,7 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Absences domain and AC-16 validity (T02b-3): canonical absence-type presets, leave
   balances, absence lifecycle, six-month annual rule, 14-day split rule, 120-day unpaid cap,
   maternity 126/140/182 and policy-only `time_off`; the contradictory 13+15 split scenario is
-  corrected and SPEC_VERSION is `1.2.8`.
+  corrected and SPEC_VERSION is `1.2.9`.
 - Identity/RBAC/reference slice of T02: `User`/`AuthIdentity`/`LocalCredential`/`UserSession`
   domain and persistence, code-owned 40-permission catalogue, six configurable system roles,
   scoped assignments, locale/label catalogues, and the idempotent demo seed (`make seed`,

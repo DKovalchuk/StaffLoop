@@ -36,7 +36,7 @@ def count(engine: object, table: str) -> int:
 def test_seed_loads_identity_rbac_and_reference_data(migrated_db: MigratedDb) -> None:
     report = seed_all(migrated_db.engine)
 
-    assert report.version == "2.0.0"
+    assert report.version == "2.1.0"
     assert report.users == 14
     assert report.auth_identities == 14
     assert report.assignments == 14
@@ -44,6 +44,9 @@ def test_seed_loads_identity_rbac_and_reference_data(migrated_db: MigratedDb) ->
     assert report.permissions == 40
     assert report.role_permissions == 79
     assert report.reference_labels == 129
+    assert report.absence_types == 7
+    assert report.accrual_rules == 3
+    assert report.delegation_rules == 1
 
     assert count(migrated_db.engine, "organizations") == 1
     assert count(migrated_db.engine, "org_units") == 4
@@ -57,6 +60,9 @@ def test_seed_loads_identity_rbac_and_reference_data(migrated_db: MigratedDb) ->
     assert count(migrated_db.engine, "reference_labels") == 129
     assert count(migrated_db.engine, "locales") == 3
     assert count(migrated_db.engine, "auth_providers") == 4
+    assert count(migrated_db.engine, "absence_types") == 7
+    assert count(migrated_db.engine, "accrual_rules") == 3
+    assert count(migrated_db.engine, "delegation_rules") == 1
 
     with migrated_db.engine.connect() as connection:
         demo = connection.execute(
@@ -83,10 +89,19 @@ def test_seed_loads_identity_rbac_and_reference_data(migrated_db: MigratedDb) ->
             text("SELECT scope_id FROM user_role_assignments WHERE user_id = :id"),
             {"id": user_id(11)},
         ).scalar_one()
+        delegation = connection.execute(
+            text(
+                "SELECT delegator_user_id, delegate_user_id, scope, reason_code, "
+                "starts_at, ends_at FROM delegation_rules"
+            )
+        ).one()
+        maternity_verify = connection.execute(
+            text("SELECT verify FROM absence_types WHERE code = 'maternity'")
+        ).scalar_one()
 
-    assert demo.seed_version == "2.0.0"
+    assert demo.seed_version == "2.1.0"
     assert demo.clock_instant == datetime(2026, 6, 15, 6, 0, tzinfo=UTC)
-    assert demo.seed_slice == "identity_rbac_reference"
+    assert demo.seed_slice == "identity_rbac_reference_absences"
     assert hr.status == "disabled"
     assert hr.deactivated_at is not None
     assert hr.deactivation_reason == "maternity_leave_delegation"
@@ -94,6 +109,12 @@ def test_seed_loads_identity_rbac_and_reference_data(migrated_db: MigratedDb) ->
     assert director_role.scope_type == "company"
     assert manager_scope == DOCS_UNIT_ID
     assert other_manager_scope == FIN_UNIT_ID
+    assert delegation.delegator_user_id == user_id(2)
+    assert delegation.delegate_user_id == user_id(1)
+    assert delegation.scope == "all"
+    assert delegation.reason_code == "maternity_leave"
+    assert delegation.starts_at == datetime(2026, 4, 1, 21, 0, tzinfo=UTC)
+    assert maternity_verify is True
 
 
 def test_seed_is_idempotent_and_preserves_the_demo_clock(migrated_db: MigratedDb) -> None:
@@ -103,6 +124,8 @@ def test_seed_is_idempotent_and_preserves_the_demo_clock(migrated_db: MigratedDb
         "identities": count(migrated_db.engine, "auth_identities"),
         "assignments": count(migrated_db.engine, "user_role_assignments"),
         "labels": count(migrated_db.engine, "reference_labels"),
+        "absence_types": count(migrated_db.engine, "absence_types"),
+        "accrual_rules": count(migrated_db.engine, "accrual_rules"),
     }
 
     with migrated_db.engine.begin() as connection:
@@ -132,6 +155,8 @@ def test_seed_is_idempotent_and_preserves_the_demo_clock(migrated_db: MigratedDb
     assert count(migrated_db.engine, "auth_identities") == first_counts["identities"]
     assert count(migrated_db.engine, "user_role_assignments") == first_counts["assignments"]
     assert count(migrated_db.engine, "reference_labels") == first_counts["labels"]
+    assert count(migrated_db.engine, "absence_types") == first_counts["absence_types"]
+    assert count(migrated_db.engine, "accrual_rules") == first_counts["accrual_rules"]
 
     with migrated_db.engine.connect() as connection:
         clock = connection.execute(text("SELECT clock_instant FROM demo_state")).scalar_one()
@@ -176,6 +201,9 @@ def test_demo_reset_restores_the_seed(migrated_db: MigratedDb) -> None:
     assert count(migrated_db.engine, "export_kinds") == 2
     assert count(migrated_db.engine, "pay_codes") == 9
     assert count(migrated_db.engine, "reference_namespaces") >= 40
+    assert count(migrated_db.engine, "absence_types") == 7
+    assert count(migrated_db.engine, "accrual_rules") == 3
+    assert count(migrated_db.engine, "delegation_rules") == 1
 
 
 def test_reference_fallback_and_completeness(migrated_db: MigratedDb) -> None:
