@@ -324,6 +324,7 @@ def test_fte_and_schedule_kind_are_validated() -> None:
     assert POLICY.validate(
         facts(AbsenceCode.ANNUAL, starts_on=date(2026, 7, 1), fte=Decimal("1.5"))
     ).valid
+    # SPEC/06's SCH-ROT-2-2 uses this exact seeded value.
     assert POLICY.validate(
         facts(AbsenceCode.ANNUAL, starts_on=date(2026, 7, 1), schedule_kind="rotation_2_2")
     ).valid

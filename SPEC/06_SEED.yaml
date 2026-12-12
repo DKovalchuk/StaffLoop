@@ -5,7 +5,7 @@
 # config/policies/leave_approval_v1.yaml so there is a single source of truth.
 meta:
   id: SPEC/06_SEED
-  version: 1.2.3
+  version: 1.2.4
   status: phase_1_seed
   phase: 1
   owner: W2
@@ -402,7 +402,7 @@ seed:
     organization_id: 01000000-0000-4000-8000-000000000001
     code: SCH-ROT-2-2
     name: Rotation 2/2 (12h shifts)
-    kind: rotation
+    kind: rotation_2_2
     timezone: Europe/Chisinau
     weekly_hours: 42.0
     workdays: null
