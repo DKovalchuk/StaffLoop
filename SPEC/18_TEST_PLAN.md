@@ -605,7 +605,7 @@ CI characteristics:
 - required checks: lint, type, unit, integration, acceptance, coverage, spec-lint, i18n-lint,
   security, e2e; branch up to date; conversation resolution; no force push; no direct `main`;
 - artifacts: coverage XML/HTML, JUnit, e2e traces/screenshots/video/logs, SARIF, SBOM; 7 days;
-- private repo caveats: CodeQL/secret scanning require paid add-ons; Actions minutes Free
+- public repo: CodeQL/secret scanning are available on the public Free plan; Actions minutes Free
   2,000/month; path filters/concurrency/cache; private GHCR requires `read:packages` for the
   reviewer;
 - no secret or `.env` in logs; `gitleaks` runs on checked-out content, not only the diff.
@@ -726,4 +726,4 @@ as executed in Phase 0.
 | Hram / 2026 transfers | W1 (`OQ-LEGAL-07/08`) | AC-13 accepts empty/`verify: true`; no invented date |
 | Sick episode definition / year boundary | W1 (`OQ-LEGAL-05`) | AC-04/14 use the configured episode rule; boundary remains open |
 | A11y scan gating | T14 | Target WCAG 2.1 AA on demo-critical pages; decide required vs advisory |
-| Private repo plan | Owner | CodeQL/secret scanning availability; gitleaks remains |
+| Public repo plan | Owner | Enable CodeQL/secret scanning; gitleaks remains |

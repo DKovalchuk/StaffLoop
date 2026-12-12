@@ -1,8 +1,9 @@
 # Contributing to StaffLoop
 
-StaffLoop is a private repository. The licence and ownership are deferred; do not
-redistribute the code or the demo assets. Contributions are accepted from the maintainer and
-from authorised agents working on the task plan.
+StaffLoop is a public, source-available repository under the PolyForm Noncommercial 1.0.0
+license (see `LICENSE`); it is not OSI open source. Noncommercial use is permitted; commercial
+use, sublicensing, or transfer needs written permission from the copyright owner. Contributions
+are accepted from the maintainer and from authorised agents working on the task plan.
 
 ## 1. Read before you start
 

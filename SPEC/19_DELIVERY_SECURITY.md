@@ -1,9 +1,9 @@
 # 19 — Delivery and Security
 
-**Status:** Phase 0 specification. Nothing in this document has been deployed, published, or
-scanned in Phase 0. The lead owns repository creation and git operations; W6 writes
-documentation only.
-**SPEC_VERSION:** 1.1.0
+**Status:** Phase 1 amendment (2026-12-12). The repository is public and source-available
+under PolyForm Noncommercial 1.0.0 (ADR-0017). The Phase 0 private-repository text below is
+superseded where it conflicts; the local harness and no-public-demo rules remain.
+**SPEC_VERSION:** 1.2.0
 **Owner:** W6 (QA/delivery). Phase 1 owners: T01 (CI/compose skeleton), T13 (prod harness,
 backup/restore, runbook), T14 (release, security, AGENT_RUN).
 **Related:** `00_INDEX.md`, `08_NFR.yaml` (security/reliability/supply chain/delivery),
@@ -18,20 +18,20 @@ win for configuration values; this document owns the delivery/security acceptanc
 
 ## 1. Delivery model
 
-StaffLoop is delivered as a **private repository + local production-like Docker Compose
+StaffLoop is delivered as a **public source repository + local production-like Docker Compose
 harness + release bundle**, not as a public service.
 
 | Aspect | Decision |
 |---|---|
-| Repository | private GitHub `DKovalchuk/StaffLoop`; default branch `main` |
+| Repository | public GitHub `DKovalchuk/StaffLoop`; default branch `main`; PolyForm NC 1.0.0 |
 | Delivery | local `compose.prod.yaml` on the reviewer's machine; no public demo, no real staging |
 | Registry | private GHCR; images pinned by digest in compose |
 | Data | synthetic only; demo seed is explicit |
 | Runtime | Python 3.12, FastAPI, PostgreSQL 16, one app process for the demo |
 | Offline | all Tier-0 flows work with `OFFLINE=1` and no LLM keys |
 | Telemetry | none external; OTel off by default; logs/metrics stay local |
-| Reviewer access | read-only collaborator + fine-grained PAT; fallback release bundle |
-| License/IP | deferred; no public/open-source claim until ownership is confirmed |
+| Reviewer access | public source read; private GHCR images still need a read:packages token; fallback release bundle |
+| License/IP | owner retains copyright; PolyForm Noncommercial 1.0.0; source-available, not OSI open source |
 
 The deliverable is "a reviewer can clone/pull, run compose, seed, smoke, reset, and verify the
 three flows offline, then audit the claims against the repository." It is **not** a claim of
@@ -48,7 +48,7 @@ production readiness, uptime, scale, or compliance certification.
 | `sbom.cdx.json` / image SBOM | dependency/component inventory |
 | `SHA256SUMS` | checksums for release assets |
 | Provenance attestation | build origin/inputs (GitHub attestations) |
-| `README.md`, `README.ru.md`, `SECURITY.md`, `CONTRIBUTING.md`, `LICENSE_STATUS.md` | project/security/license-status docs |
+| `README.md`, `README.ru.md`, `SECURITY.md`, `CONTRIBUTING.md`, `LICENSE`, `LICENSE_STATUS.md` | project/security/license docs |
 | Demo video and raw manifest | Tier-0 demo evidence (T15) |
 | Source/image tarball fallback | if GitHub/GHCR access is unavailable |
 
@@ -58,13 +58,13 @@ real personal data.
 
 ---
 
-## 2. Private repository and access control
+## 2. Public repository and access control
 
 ### 2.1 Repository settings
 
 | Setting | Value |
 |---|---|
-| Visibility | **Private** |
+| Visibility | **Public** |
 | Default branch | `main` |
 | Local git identity | `Dmitry Kovalchuk` (configured in local git; e-mail intentionally not reproduced here) |
 | Merge strategy | squash; delete branch after merge |
@@ -77,35 +77,35 @@ real personal data.
 | Tags | `v*` protected; release from `main` only |
 | Actions permissions | default read-only; workflow-specific minimal; no `pull_request_target` |
 | Action pinning | every action by full commit SHA |
-| Dependabot | alerts enabled for `uv` and GitHub Actions (free on private repos) |
-| CodeQL / secret scanning | only if the org has GitHub Code Security / Secret Protection; private Free/Pro does **not** include them |
-| License file | none until ownership is confirmed (`LICENSE_STATUS.md` explains) |
+| Dependabot | alerts enabled for `uv` and GitHub Actions (free for public repositories) |
+| CodeQL / secret scanning | available on the public Free plan; enable in T14 and claim only after it runs |
+| License file | PolyForm Noncommercial 1.0.0 (`LICENSE`, `LICENSE_STATUS.md`) |
 
 Branch protection rules are configured by the owner/lead; W6 does not create them in Phase 0.
 The required-check list must match `docs/engineering/CI_CD.md`; a check is never made
 non-required to merge a red PR.
 
-**Plan limitation (verified 2026-12-11):** GitHub Free does not offer branch protection for
-private repositories; the API returns `403 Upgrade to GitHub Pro`. Until the repository is on
-GitHub Pro/Team/Enterprise, the settings above are the **intended** state, and the
-`docs/engineering/BRANCHING.md` fallback applies: no direct pushes by convention, a PR and CI
-on every change, and lead review. The gap is tracked as `Q-10` in `docs/DECISIONS.md`; it is
-not silently dropped. Actions minutes on the Free plan are limited, so path filters,
-concurrency and caches are mandatory as described in `CI_CD.md`.
+**Plan note (2026-12-12):** the repository is public, so classic branch protection and GitHub
+secret scanning/CodeQL are available on the Free plan. The lead confirms the protection is
+configured after the visibility change; until then the `docs/engineering/BRANCHING.md`
+fallback applies: no direct pushes by convention, a PR and CI on every change, and lead review.
+Actions minutes on the Free plan are limited, so path filters, concurrency and caches remain
+mandatory as described in `CI_CD.md`.
 
-### 2.2 Reviewer: read-only collaborator
+### 2.2 Reviewer: public read and package access
 
-- Invite the reviewer as a **Read** collaborator on this single repository; no organization
-  membership, no team, no maintainer/admin role.
-- Require 2FA on the account; reviewer accepts the invite and verifies read-only access.
-- Reviewer can read code, issues, releases, and pull private GHCR images with the PAT below.
-- Reviewer cannot push, merge, change settings, or read Actions secrets.
-- Remove the collaborator after review; record the date and the token revocation in the
-  delivery log.
+- The source, issues, releases, and specifications are public; no collaborator invite or PAT is
+  required to read them.
+- Private GHCR images still need a `read:packages` token (below); public source access does not.
+- The reviewer cannot push, merge, change settings, or read Actions secrets; a public repository
+  does not grant write access.
+- If a temporary write collaborator is ever needed for review triage, remove it after review and
+  record the date in the delivery log.
 
-### 2.3 Reviewer: fine-grained personal access token
+### 2.3 Reviewer: fine-grained personal access token (private GHCR only)
 
-The token is used for the GitHub path; if GitHub/GHCR access is not possible, use the bundle fallback in §2.5.
+The token is used only to pull private GHCR images; public source read needs no token. If
+GitHub/GHCR access is not possible, use the bundle fallback in §2.5.
 
 | Property | Value |
 |---|---|
@@ -186,7 +186,7 @@ release commit/digest; it must not contain secrets.
 | 16. Security constraints | no secrets in commands/logs; localhost binding; do not expose ports; demo mode only |
 | 17. Known limitations | Tier-1 omissions, no PDF, no real SSO/CNAS, no staging, synthetic data |
 | 18. Support/contact | owner/reviewer channel; incident/token revocation contact |
-| 19. License status | private, ownership pending client confirmation, no public/open-source claim |
+| 19. License status | public, PolyForm Noncommercial 1.0.0, owner retains copyright; not OSI open source |
 | 20. Provenance | commit, digest, SBOM hash, provenance attestation reference |
 
 Acceptance: a reviewer who has never seen the project can start the harness, seed, pass the
@@ -403,7 +403,9 @@ generation and image builds are **not** performed in Phase 0.
 - GitHub Actions pinned by full SHA; minimal permissions; no `pull_request_target`; no
   untrusted script from fork PRs with secrets.
 - Dependabot alerts; no auto-merge of major upgrades without review.
-- Private repo caveat: CodeQL/secret scanning are unavailable on Free/Pro private repos; use
+- Public-repo capability: CodeQL and GitHub secret scanning are available on the public Free
+  plan and should be enabled by T14; the OSS substitute scans remain in force. Do not claim them
+  until enabled. Historical caveat:
   gitleaks, bandit, semgrep, trivy, pip-audit, and Dependabot. Enable CodeQL only if the org
   has the add-on.
 - Dependency policy: avoid GPL/AGPL; check fonts/icons licenses; record exceptions.
@@ -515,8 +517,7 @@ build↔registry (OIDC/attestation).
 - The reviewer's local host and Docker daemon are trusted; a compromised host defeats the
   container controls.
 - No real SSO/MFA, CNAS/CNAM integration, e-sign, HA/DR, or public TLS; these are out of scope.
-- Free/Pro private repos lack CodeQL/secret scanning; the substitute scans are strong but not
-  identical.
+- Public repos can enable CodeQL/secret scanning; the substitute scans remain required until they are enabled. Historical private-repo caveat: Free/Pro private repos lack them; the OSS scans remain in force.
 - The LLM provider (AI mode) sees redacted prompts; no provider-side guarantee.
 - Local demo has no real SLA; RPO/RTO are documented demo targets, not guarantees.
 - Human error remains possible; the audit/trace and review process are the controls.
@@ -628,7 +629,7 @@ No runbook step claims execution in Phase 0.
 - [ ] No secret, PII, real CV, telemetry, or `.env` in repo/image/artifacts.
 - [ ] Offline run passes; no egress; `/version` shows offline/llm state.
 - [ ] Backup/restore and prod smoke verified (T13/T14); evidence linked.
-- [ ] `LICENSE_STATUS.md` present; no LICENSE/public claim; IP status documented.
+- [ ] `LICENSE` and `LICENSE_STATUS.md` present; PolyForm NC; no open-source claim; IP status documented.
 - [ ] Known limitations and non-production nature stated in release notes.
 
 The release notes must say "local demo harness" and must not claim production deployment,
@@ -636,16 +637,20 @@ public availability, certification, or measured savings.
 
 ---
 
-## 13. License and IP deferral
+## 13. License and IP
 
-- No `LICENSE` file. `LICENSE_STATUS.md` and `docs/legal/IP.md` state that ownership is pending client confirmation,
-  the repository is private, and no public/open-source claim is made.
-- Reviewer access is a limited read-only evaluation right, not a distribution or license.
-- Third-party dependency/font/icon licenses are audited in T14; the policy prefers
-  permissive licenses and avoids GPL/AGPL (`08_NFR.yaml`).
-- No public release, package publication, or commercial distribution until the client
-  confirms ownership and publication rights.
-- ADR-0006 is the decision record; reopening requires an owner decision, not an agent edit.
+- `LICENSE` is PolyForm Noncommercial 1.0.0 with
+  `Required Notice: Copyright (c) 2026 Dmitry Kovalchuk`; `LICENSE_STATUS.md` and
+  `docs/legal/IP.md` record the owner and the source-available status. The project is not OSI
+  open source.
+- The copyright owner retains all rights; no ownership assignment is made. Commercial use,
+  sublicensing, or transfer needs separate written permission.
+- Public source is not a distribution license for private GHCR images or third-party assets;
+  those keep their own terms.
+- Third-party dependency/font/icon licenses are audited in T14; the policy prefers permissive
+  licenses and avoids GPL/AGPL (`08_NFR.yaml`).
+- No package publication or commercial distribution beyond the PolyForm Noncommercial terms.
+- ADR-0017 supersedes ADR-0006; reopening requires an owner decision, not an agent edit.
 
 ---
 
@@ -656,7 +661,7 @@ are explicitly **not done** and must not be claimed:
 
 | Item | Status | Owner |
 |---|---|---|
-| Create/push private repo | Not done in Phase 0; lead only | Lead |
+| Create/push public repo | Done by the lead; visibility change after the license merge | Lead |
 | Collaborator invite / PAT issue/revoke | Not done in Phase 0 | Lead/owner |
 | `AGENT_RUN.md` authored | Planned T14 | T14 |
 | `compose.prod.yaml` / Dockerfile / workflows | Not created in Phase 0 | T01/T13/T14 |
@@ -687,7 +692,7 @@ value differs, the engineering document wins and this file is patched.
 
 | Requirement | Section |
 |---|---|
-| Private repo + collaborator + fine-grained PAT 7 days/revoke | §2 |
+| Public source read; private GHCR token 7 days/revoke (only for images) | §2 |
 | `AGENT_RUN.md` outline | §3 |
 | `compose.prod` services/security, health, limits, non-root, read-only, tmpfs, cap_drop, no socket/mounts, log rotation | §4 |
 | `.env.prod.example`, make targets, smoke, backup/restore, runbook | §4.6, §10, §11 |

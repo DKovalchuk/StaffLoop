@@ -117,7 +117,7 @@ runbook); remote rollback uses `rollback.yml`.
   `rollback.yml` are no-ops and do not queue indefinitely.
 - Runner labels: `self-hosted`, `linux`, `staging`; production runner labels are added when
   remote production exists.
-- Branch protection: intended settings in `BRANCHING.md`; GitHub Free private cannot enforce
+- Branch protection: intended settings in `BRANCHING.md`; the repository is public, so GitHub Free can enforce
   them (Q-10), so CI + contract are the fallback.
 - No long-lived PAT; GHCR uses `GITHUB_TOKEN`. Add OIDC/cloud roles only when a cloud target
   exists.
@@ -141,8 +141,8 @@ make prod-backup / prod-restore
 ## 11. Security and supply chain
 
 - gitleaks, bandit, pip-audit on every PR; SBOM artifact on PR and main.
-- CodeQL is unavailable on the current GitHub Free private plan (Q-10); if the plan
-  supports it, enable CodeQL in addition to these scans. It never replaces them.
+- CodeQL is available on the public Free plan (ADR-0017); when T14 enables it, it runs in
+  addition to these scans and never replaces them.
 - Image build carries SBOM + provenance; cosign signing, trivy image scan, and SLSA
   attestation are added in T14.
 - No secret in the repo; `.env*` is ignored except examples. Demo passwords are generated at

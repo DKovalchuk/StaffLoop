@@ -1,7 +1,7 @@
 # Security policy
 
-StaffLoop is a private, local-delivery demo. It processes synthetic HR data and does not
-claim production certification. Security reports are still taken seriously.
+StaffLoop is a public, source-available, local-delivery demo. It processes synthetic HR data
+and does not claim production certification. Security reports are still taken seriously.
 
 ## 1. Supported versions
 
@@ -17,7 +17,7 @@ Only the current `main` and the latest released tag receive fixes.
 Do **not** open a public issue, discussion, or pull request for a vulnerability.
 
 Preferred channel: GitHub private vulnerability reporting from the repository's **Security**
-tab, when the plan enables it for this private repository.
+tab; private vulnerability reporting is available on the public repository.
 
 If private reporting is not available, contact the maintainer `@DKovalchuk` through GitHub and
 ask for a private channel before sharing details. Do not paste secrets, tokens, personal
@@ -122,5 +122,6 @@ A secret that reaches the repository is treated as compromised:
 
 ## 10. Licence and ownership
 
-The repository is private and the licence is deferred. Nothing in this policy grants a right
+The repository is public and source-available under the PolyForm Noncommercial 1.0.0 licence.
+Nothing in this policy grants a commercial-use or redistribution right beyond `LICENSE`
 to redistribute the code, the demo, or the document templates.

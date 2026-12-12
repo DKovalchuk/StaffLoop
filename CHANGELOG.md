@@ -8,6 +8,9 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- License/IP: Q-02 resolved — the repository is public, copyright remains with Dmitry
+  Kovalchuk, and the code/docs/templates/demo assets are licensed under PolyForm
+  Noncommercial 1.0.0 (source-available, not OSI open source); ADR-0017 supersedes ADR-0006.
 - Docs: Phase 1 roadmap updated after T03 (three stacked PRs) and T04 (conditional); the
   Phase 1 open questions Q-01…Q-10 are resolved from the spec, and SPEC/13 §14.2/§14.6 now
   record the accepted delegation-management gap and the administrator-bootstrap decision.

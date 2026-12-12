@@ -8,7 +8,7 @@ version = "0.1.0"
 description = "StaffLoop HR lifecycle demo: hire, absences, offboarding."
 readme = "README.md"
 requires-python = ">=3.12,<3.13"
-license = { text = "Proprietary - license deferred; see LICENSE_STATUS.md" }
+license = { text = "PolyForm Noncommercial 1.0.0; see LICENSE" }
 authors = [{ name = "Dmitry Kovalchuk" }]
 dependencies = [
   "alembic>=1.13,<2",
