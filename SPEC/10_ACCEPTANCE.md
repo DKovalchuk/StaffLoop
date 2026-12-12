@@ -8,14 +8,14 @@ is authoritative for execution, but the change must be reflected here in the sam
 
 | AC | Capability | Feature file | Primary tasks | Test level |
 |---|---|---|---|---|
-| AC-01 | Hire end-to-end | `AC-01-hire.feature` | T08, T10, T14 | acceptance + e2e |
+| AC-01 | Hire end-to-end | `AC-01-hire.feature` | T08, T10, T14, T17, T18, T19 | acceptance + e2e |
 | AC-02 | Leave auto-approve | `AC-02-leave-auto-approve.feature` | T04, T05, T06, T07, T14, T16 | acceptance + e2e |
 | AC-03 | Leave conflict alternatives | `AC-03-leave-conflict.feature` | T04, T05, T06, T07, T14, T16 | acceptance + e2e |
 | AC-04 | Sick record | `AC-04-sick.feature` | T06, T10, T14 | acceptance |
 | AC-05 | Offboarding | `AC-05-offboarding.feature` | T09, T10, T14 | acceptance + e2e |
 | AC-06 | HR disabled anchor | `AC-06-hr-disabled.feature` | T03, T07, T09, T14 | acceptance + e2e |
-| AC-07 | Offline demo | `AC-07-offline.feature` | T11, T13, T14 | integration + e2e |
-| AC-08 | i18n | `AC-08-i18n.feature` | T07, T12, T14 | integration + e2e |
+| AC-07 | Offline demo | `AC-07-offline.feature` | T11, T13, T14, T17 | integration + e2e |
+| AC-08 | i18n | `AC-08-i18n.feature` | T07, T12, T14, T17 | integration + e2e |
 | AC-09 | RBAC / SoD / delegation | `AC-09-rbac.feature` | T03, T06, T14 | integration |
 | AC-10 | Audit replay | `AC-10-audit-replay.feature` | T02, T05, T14 | integration |
 | AC-11 | Documents | `AC-11-documents.feature` | T10, T14 | integration + contract |

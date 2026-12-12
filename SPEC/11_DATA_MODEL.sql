@@ -908,6 +908,7 @@ CREATE TABLE requisitions (
     salary_max numeric(12, 2) NOT NULL,
     currency text NOT NULL DEFAULT 'MDL',
     reason text NOT NULL,
+    target_start_date date NOT NULL,
     hiring_manager_employee_id uuid NOT NULL REFERENCES employees (id) ON DELETE RESTRICT,
     requested_by_user_id uuid NOT NULL REFERENCES users (id) ON DELETE RESTRICT,
     approved_by_user_id uuid REFERENCES users (id) ON DELETE SET NULL,
@@ -1021,11 +1022,13 @@ CREATE TABLE offers (
     status text NOT NULL DEFAULT 'draft',
     position_id uuid REFERENCES positions (id) ON DELETE SET NULL,
     org_unit_id uuid NOT NULL REFERENCES org_units (id) ON DELETE RESTRICT,
+    work_schedule_id uuid NOT NULL REFERENCES work_schedules (id) ON DELETE RESTRICT,
     term_type text NOT NULL,
     fte numeric(5, 2) NOT NULL DEFAULT 1.00,
     salary_amount numeric(12, 2) NOT NULL,
     currency text NOT NULL DEFAULT 'MDL',
     start_date date NOT NULL,
+    end_date date,
     probation_end_date date,
     expires_at timestamptz NOT NULL,
     sent_at timestamptz,
@@ -1532,6 +1535,8 @@ CREATE INDEX ix_absences_calendar
     ON absences (organization_id, starts_on, ends_on)
     WHERE status IN ('planned', 'active');
 CREATE INDEX ix_approvals_request_timeline ON approvals (request_id, created_at);
+CREATE UNIQUE INDEX uq_offers_token_hash ON offers (acceptance_token_hash)
+    WHERE acceptance_token_hash IS NOT NULL;  -- public acceptance lookup; tokens never collide
 CREATE UNIQUE INDEX uq_offers_active ON offers (candidate_id) WHERE status IN ('draft', 'sent');
 CREATE INDEX ix_offers_expiry ON offers (status, expires_at) WHERE status = 'sent';
 CREATE UNIQUE INDEX uq_offboarding_cases_open

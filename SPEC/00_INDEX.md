@@ -1,11 +1,13 @@
 # StaffLoop — Specification Index
 
-**SPEC_VERSION:** 1.4.1 (Phase 1, 2026-12-12)
+**SPEC_VERSION:** 1.6.0 (Phase 1, 2026-12-12)
 **Status:** Phase 1 active — T01 scaffold, T02 (domain, schema v2, audit chain, virtual clock,
 demo seed through hiring), T03 (authentication, sessions, RBAC/ABAC, SoD, delegation, admin
 API) and the T04 availability engine are merged; T04's AC-02/AC-03 acceptance verification is
 tracked by T16; T05 policy engine is conditionally complete at the domain boundary and its
-API-bound evidence is tracked by T16; business flows follow T05+.
+API-bound evidence is tracked by T16; T08 hiring is complete at the application/API boundary
+(AC-01) with T17 (hiring UI), T18 (seed alignment) and T19 (hire decision evidence) as owned
+follow-ups; business flows follow T05+.
 **Normative language:** English. Human summaries may be Russian.
 **Source of truth:** this `SPEC/` tree. Code must conform; deviations require a spec patch
 or ADR.

@@ -12,6 +12,15 @@ from staffloop.infrastructure.db.repositories.administration import (
     SqlUserRoleAssignmentRepository,
 )
 from staffloop.infrastructure.db.repositories.delegation import SqlDelegationRepository
+from staffloop.infrastructure.db.repositories.employee import SqlEmployeeRepository
+from staffloop.infrastructure.db.repositories.hiring import (
+    SqlCandidateRepository,
+    SqlHireProvisioning,
+    SqlHiringScheduling,
+    SqlOfferRepository,
+    SqlOnboardingTaskRepository,
+    SqlRequisitionRepository,
+)
 from staffloop.infrastructure.db.repositories.idempotency import SqlIdempotencyStore
 from staffloop.infrastructure.db.repositories.reference import SqlReferenceRepository
 from staffloop.infrastructure.db.repositories.user import (
@@ -36,6 +45,13 @@ class SqlUnitOfWork:
         self.audit = SqlAuditLog(self._session)
         self.events = SqlEventLog(self._session)
         self.idempotency = SqlIdempotencyStore(self._session)
+        self.requisitions = SqlRequisitionRepository(self._session)
+        self.candidates = SqlCandidateRepository(self._session)
+        self.employees = SqlEmployeeRepository(self._session)
+        self.offers = SqlOfferRepository(self._session)
+        self.onboarding_tasks = SqlOnboardingTaskRepository(self._session)
+        self.scheduling = SqlHiringScheduling(self._session)
+        self.provisioning = SqlHireProvisioning(self._session)
 
     def __enter__(self) -> SqlUnitOfWork:
         return self

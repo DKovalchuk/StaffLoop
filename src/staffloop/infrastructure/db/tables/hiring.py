@@ -1,4 +1,4 @@
-"""SQLAlchemy tables for requisitions, candidates, interviews and scorecards."""
+"""SQLAlchemy tables for requisitions, candidates, interviews, scorecards and offers."""
 
 from __future__ import annotations
 
@@ -26,6 +26,7 @@ requisitions = sa.Table(
     sa.Column("salary_max", sa.Numeric(12, 2), nullable=False),
     sa.Column("currency", sa.Text, nullable=False),
     sa.Column("reason", sa.Text, nullable=False),
+    sa.Column("target_start_date", sa.Date, nullable=False),
     sa.Column("hiring_manager_employee_id", sa.Uuid, nullable=False),
     sa.Column("requested_by_user_id", sa.Uuid, nullable=False),
     sa.Column("approved_by_user_id", sa.Uuid, nullable=True),
@@ -108,6 +109,41 @@ scorecards = sa.Table(
     sa.Column("summary", sa.Text, nullable=True),
     sa.Column("content_hash", sa.Text, nullable=True),
     sa.Column("submitted_at", sa.DateTime(timezone=True), nullable=True),
+    sa.Column(
+        "created_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.text("now()")
+    ),
+    sa.Column(
+        "updated_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.text("now()")
+    ),
+    sa.Column("version", sa.Integer, nullable=False, server_default=sa.text("0")),
+)
+
+offers = sa.Table(
+    "offers",
+    Base.metadata,
+    sa.Column("id", sa.Uuid, primary_key=True),
+    sa.Column("organization_id", sa.Uuid, nullable=False),
+    sa.Column("candidate_id", sa.Uuid, nullable=False),
+    sa.Column("requisition_id", sa.Uuid, nullable=False),
+    sa.Column("offer_no", sa.Text, nullable=False),
+    sa.Column("status", sa.Text, nullable=False),
+    sa.Column("position_id", sa.Uuid, nullable=True),
+    sa.Column("org_unit_id", sa.Uuid, nullable=False),
+    sa.Column("work_schedule_id", sa.Uuid, nullable=True),
+    sa.Column("term_type", sa.Text, nullable=False),
+    sa.Column("fte", sa.Numeric(5, 2), nullable=False),
+    sa.Column("salary_amount", sa.Numeric(12, 2), nullable=False),
+    sa.Column("currency", sa.Text, nullable=False),
+    sa.Column("start_date", sa.Date, nullable=False),
+    sa.Column("end_date", sa.Date, nullable=True),
+    sa.Column("probation_end_date", sa.Date, nullable=True),
+    sa.Column("expires_at", sa.DateTime(timezone=True), nullable=False),
+    sa.Column("sent_at", sa.DateTime(timezone=True), nullable=True),
+    sa.Column("responded_at", sa.DateTime(timezone=True), nullable=True),
+    sa.Column("acceptance_token_hash", sa.Text, nullable=True),
+    sa.Column("token_expires_at", sa.DateTime(timezone=True), nullable=True),
+    sa.Column("document_id", sa.Uuid, nullable=True),
+    sa.Column("created_by_user_id", sa.Uuid, nullable=False),
     sa.Column(
         "created_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.text("now()")
     ),

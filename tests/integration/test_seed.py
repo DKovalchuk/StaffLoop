@@ -277,7 +277,7 @@ def test_demo_reset_restores_the_seed(migrated_db: MigratedDb) -> None:
         ).scalar_one()
         version = connection.execute(text("SELECT version_num FROM alembic_version")).scalar_one()
     assert status == "active"
-    assert version == "0004"
+    assert version == "0005"
     assert count(migrated_db.engine, "permissions") == 40
     assert count(migrated_db.engine, "locales") == 3
     assert count(migrated_db.engine, "auth_providers") == 4
@@ -2417,6 +2417,7 @@ def test_seed_reuses_existing_hiring_ids(migrated_db: MigratedDb) -> None:
                 salary_max=2,
                 currency="MDL",
                 reason="replacement",
+                target_start_date=date(2026, 7, 1),
                 hiring_manager_employee_id=existing_employee,
                 requested_by_user_id=existing_user,
             )

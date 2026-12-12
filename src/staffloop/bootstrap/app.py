@@ -16,7 +16,7 @@ from staffloop.infrastructure.security.passwords import Argon2idPasswordHasher
 from staffloop.infrastructure.security.providers import LocalPasswordIdentityProvider
 from staffloop.infrastructure.security.rate_limit import LoginRateLimiter
 from staffloop.infrastructure.security.sessions import SignedSessionTokenCodec
-from staffloop.interfaces.api import admin, auth
+from staffloop.interfaces.api import admin, auth, hiring
 from staffloop.interfaces.api.errors import install_error_handlers
 from staffloop.interfaces.api.health import router as health_router
 
@@ -40,6 +40,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(health_router)
     app.include_router(auth.router)
     app.include_router(admin.router)
+    app.include_router(hiring.router)
     install_error_handlers(app)
 
     @app.middleware("http")
