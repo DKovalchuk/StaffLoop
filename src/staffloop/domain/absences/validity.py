@@ -14,19 +14,33 @@ from enum import StrEnum
 
 from staffloop.domain.absences.absence_type import AbsenceCode, AbsenceType
 from staffloop.domain.shared.errors import InvariantViolation
+from staffloop.domain.shared.value_objects import Fte
 
 
 class MaternityClassification(StrEnum):
-    UNCOMPLICATED = "uncomplicated"
-    COMPLICATED_OR_TWINS = "complicated_or_twins"
-    THREE_OR_MORE_FETUSES = "three_or_more_fetuses"
+    """Canonical policy subtypes from SPEC/15 ``request.subtype``."""
+
+    STANDARD = "standard"
+    COMPLICATED = "complicated"
+    TWINS = "twins"
+    MULTIPLE_3_PLUS = "multiple_3_plus"
 
 
 MATERNITY_DAYS: dict[MaternityClassification, int] = {
-    MaternityClassification.UNCOMPLICATED: 126,
-    MaternityClassification.COMPLICATED_OR_TWINS: 140,
-    MaternityClassification.THREE_OR_MORE_FETUSES: 182,
+    MaternityClassification.STANDARD: 126,
+    MaternityClassification.COMPLICATED: 140,
+    MaternityClassification.TWINS: 140,
+    MaternityClassification.MULTIPLE_3_PLUS: 182,
 }
+
+_MATERNITY_VARIANT_KEYS: dict[MaternityClassification, str] = {
+    MaternityClassification.STANDARD: "default_days",
+    MaternityClassification.COMPLICATED: "complicated_or_twins_days",
+    MaternityClassification.TWINS: "complicated_or_twins_days",
+    MaternityClassification.MULTIPLE_3_PLUS: "multiple_or_three_plus_fetuses_days",
+}
+
+_SCHEDULE_KINDS = frozenset({"weekly", "rotation_2_2", "hourly"})
 
 BALANCE_AFFECTING = frozenset({AbsenceCode.ANNUAL, AbsenceCode.TIME_OFF})
 
@@ -56,12 +70,13 @@ class LeaveRequestFacts:
 
     absence_type: AbsenceType
     hire_date: date
-    requested_on: date
+    starts_on: date
     requested_days: Decimal
     balance_available: Decimal | None = None
     annual_parts_days: tuple[Decimal, ...] = field(default_factory=tuple)
     document_present: bool = False
     employer_consented: bool = False
+    unpaid_days_this_year: Decimal = Decimal("0")
     maternity_classification: MaternityClassification | None = None
     fte: Decimal = Decimal("1")
     schedule_kind: str = "weekly"
@@ -77,7 +92,6 @@ class LeaveValidityDecision:
     policy_only: bool
     balance_effect: bool
     maternity_days: int | None = None
-    document_followup_required: bool = False
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -95,32 +109,37 @@ class LeaveValidityPolicy:
 
         if requested <= 0:
             raise InvariantViolation("leave.days.not_positive")
-        if facts.fte <= 0:
-            raise InvariantViolation("leave.fte.invalid")
-        if not facts.schedule_kind.strip():
-            raise InvariantViolation("leave.schedule.empty")
+        Fte(facts.fte)
+        if facts.schedule_kind not in _SCHEDULE_KINDS:
+            raise InvariantViolation(
+                "leave.schedule.invalid", details={"kind": facts.schedule_kind}
+            )
+        unpaid_before = _decimal(facts.unpaid_days_this_year, "unpaid_days_this_year")
+        if unpaid_before < 0:
+            raise InvariantViolation("leave.unpaid.previous_negative")
         if not absence_type.is_active:
             reasons.append("leave.type.inactive")
-        if facts.requested_on < facts.hire_date:
+        if facts.starts_on < facts.hire_date:
             reasons.append("leave.date.before_hire")
 
         if absence_type.document_gate and not facts.document_present:
             reasons.append("leave.document.required")
 
-        document_followup = (
-            absence_type.requires_documents
-            and not absence_type.document_gate
-            and not facts.document_present
-        )
-
         maternity_days: int | None = None
         if absence_type.code is AbsenceCode.ANNUAL:
             reasons.extend(self._annual_reasons(facts, requested))
         elif absence_type.code is AbsenceCode.UNPAID:
-            reasons.extend(self._unpaid_reasons(facts, requested))
+            reasons.extend(self._unpaid_reasons(facts, requested, unpaid_before))
         elif absence_type.code is AbsenceCode.MATERNITY:
             maternity_days, maternity_reasons = self._maternity_reasons(facts, requested)
             reasons.extend(maternity_reasons)
+
+        if (
+            absence_type.code in BALANCE_AFFECTING
+            and facts.balance_available is not None
+            and requested > facts.balance_available
+        ):
+            reasons.append("leave.balance.insufficient")
 
         return LeaveValidityDecision(
             valid=not reasons,
@@ -129,7 +148,6 @@ class LeaveValidityPolicy:
             policy_only=absence_type.policy_only,
             balance_effect=absence_type.code in BALANCE_AFFECTING,
             maternity_days=maternity_days,
-            document_followup_required=document_followup,
         )
 
     def _annual_reasons(self, facts: LeaveRequestFacts, requested: Decimal) -> list[str]:
@@ -139,7 +157,7 @@ class LeaveValidityPolicy:
                 "first_year_after_months", self.annual_first_year_months
             )
         )
-        if _months_between(facts.hire_date, facts.requested_on) < first_year_months:
+        if _months_between(facts.hire_date, facts.starts_on) < first_year_months:
             reasons.append("leave.annual.first_year_six_months")
 
         parts = facts.annual_parts_days or (requested,)
@@ -147,14 +165,14 @@ class LeaveValidityPolicy:
         if len(parts) >= 2 and max(parts) < minimum:
             reasons.append("leave.annual.split_min_14")
 
-        if facts.balance_available is not None and requested > facts.balance_available:
-            reasons.append("leave.balance.insufficient")
         return reasons
 
-    def _unpaid_reasons(self, facts: LeaveRequestFacts, requested: Decimal) -> list[str]:
+    def _unpaid_reasons(
+        self, facts: LeaveRequestFacts, requested: Decimal, prior: Decimal
+    ) -> list[str]:
         reasons: list[str] = []
         maximum = facts.absence_type.max_days_per_year or self.unpaid_max_days
-        if requested > maximum:
+        if prior + requested > maximum:
             reasons.append("leave.unpaid.max_120")
         if not facts.employer_consented:
             reasons.append("leave.unpaid.consent_required")
@@ -169,7 +187,10 @@ class LeaveValidityPolicy:
             reasons.append("leave.maternity.classification_required")
             return None, reasons
 
-        entitlement = MATERNITY_DAYS[classification]
+        variant_key = _MATERNITY_VARIANT_KEYS[classification]
+        entitlement = int(
+            facts.absence_type.variants.get(variant_key, MATERNITY_DAYS[classification])
+        )
         if requested > entitlement:
             reasons.append("leave.maternity.entitlement_exceeded")
         return entitlement, reasons

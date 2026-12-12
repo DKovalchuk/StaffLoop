@@ -5,7 +5,7 @@
 # config/policies/leave_approval_v1.yaml so there is a single source of truth.
 meta:
   id: SPEC/06_SEED
-  version: 1.2.1
+  version: 1.2.2
   status: phase_1_seed
   phase: 1
   owner: W2
@@ -1941,7 +1941,7 @@ seed:
     requires_approval: false
     requires_documents: true
     document_kind: medical_certificate
-    document_gate: false
+    document_gate: true
     coverage_alert: true
     paid: true
     statutory: true

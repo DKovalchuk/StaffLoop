@@ -91,6 +91,7 @@ class Absence(AggregateRoot[UUID]):
         coverage_alert: bool = False,
     ) -> Absence:
         """Create a planned absence and record ``absence.planned``."""
+        cls._require_aware(now)
         absence = cls(
             id=absence_id,
             organization_id=organization_id,
@@ -107,35 +108,71 @@ class Absence(AggregateRoot[UUID]):
             document_id=document_id,
             coverage_alert=coverage_alert,
         )
-        absence._record("absence.planned", now)
+        absence._record(
+            "absence.planned",
+            now,
+            starts_on=absence.starts_on.isoformat(),
+            ends_on=absence.ends_on.isoformat(),
+            unit=absence.unit.value,
+            days_count=str(absence.days_count),
+            request_id=str(absence.request_id) if absence.request_id else None,
+            coverage_alert=absence.coverage_alert,
+        )
+        if absence.coverage_alert:
+            absence._record(
+                "absence.coverage_alert_raised",
+                now,
+                starts_on=absence.starts_on.isoformat(),
+                ends_on=absence.ends_on.isoformat(),
+            )
         return absence
 
     def activate(self, *, now: datetime) -> None:
+        self._require_aware(now)
         self._require(AbsenceStatus.PLANNED, "absence.activate")
+        if not self.starts_on <= now.date() <= self.ends_on:
+            raise InvalidTransition(
+                "absence.activate.outside_period",
+                details={
+                    "starts_on": self.starts_on.isoformat(),
+                    "ends_on": self.ends_on.isoformat(),
+                },
+            )
         self.status = AbsenceStatus.ACTIVE
-        self._record("absence.activated", now)
+        self._record("absence.activated", now, status=self.status.value)
 
     def complete(self, *, now: datetime) -> None:
+        self._require_aware(now)
         self._require(AbsenceStatus.ACTIVE, "absence.complete")
+        if now.date() <= self.ends_on:
+            raise InvalidTransition(
+                "absence.complete.before_end",
+                details={"ends_on": self.ends_on.isoformat()},
+            )
         self.status = AbsenceStatus.COMPLETED
-        self._record("absence.completed", now)
+        self._record("absence.completed", now, status=self.status.value)
 
     def cancel(self, *, now: datetime) -> None:
         """Cancel a planned/active absence; a repeated cancel is a no-op."""
+        self._require_aware(now)
         if self.status is AbsenceStatus.CANCELLED:
             return
         self._require({AbsenceStatus.PLANNED, AbsenceStatus.ACTIVE}, "absence.cancel")
         self.status = AbsenceStatus.CANCELLED
-        self._record("absence.cancelled", now)
+        self._record("absence.cancelled", now, status=self.status.value)
 
     def _require(self, allowed: AbsenceStatus | set[AbsenceStatus], code: str) -> None:
         allowed_set = allowed if isinstance(allowed, set) else {allowed}
         if self.status not in allowed_set:
             raise InvalidTransition(code, details={"status": self.status.value})
 
-    def _record(self, event_type: str, now: datetime) -> None:
+    @staticmethod
+    def _require_aware(now: datetime) -> None:
         if now.tzinfo is None:
             raise InvariantViolation("absence.instant.naive")
+
+    def _record(self, event_type: str, now: datetime, **payload: object) -> None:
+        self._require_aware(now)
         self.version += 1
         self.record(
             DomainEvent(
@@ -147,6 +184,7 @@ class Absence(AggregateRoot[UUID]):
                 aggregate_id=self.id,
                 aggregate_version=self.version,
                 actor_type="system",
+                payload=dict(payload),
             )
         )
 

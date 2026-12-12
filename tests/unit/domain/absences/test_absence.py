@@ -15,6 +15,8 @@ from staffloop.domain.shared.errors import InvalidTransition, InvariantViolation
 pytestmark = pytest.mark.unit
 
 NOW = datetime(2026, 6, 15, 9, 0, tzinfo=UTC)
+IN_RANGE = datetime(2026, 7, 21, 9, 0, tzinfo=UTC)
+AFTER = datetime(2026, 7, 25, 9, 0, tzinfo=UTC)
 ORG = uuid4()
 EMPLOYEE = uuid4()
 TYPE = uuid4()
@@ -48,12 +50,12 @@ def test_plan_records_the_event_and_starts_planned() -> None:
 def test_activate_and_complete() -> None:
     absence = make_absence()
     absence.pull_events()
-    absence.activate(now=NOW)
+    absence.activate(now=IN_RANGE)
     assert absence.status is AbsenceStatus.ACTIVE
     assert absence.version == 2
     assert [event.event_type for event in absence.pull_events()] == ["absence.activated"]
 
-    absence.complete(now=NOW)
+    absence.complete(now=AFTER)
     assert absence.status is AbsenceStatus.COMPLETED
     assert absence.version == 3
     assert [event.event_type for event in absence.pull_events()] == ["absence.completed"]
@@ -71,12 +73,12 @@ def test_cancel_is_available_before_completion_and_idempotent_after() -> None:
 
 def test_completed_absence_cannot_be_cancelled_or_activated() -> None:
     absence = make_absence()
-    absence.activate(now=NOW)
-    absence.complete(now=NOW)
+    absence.activate(now=IN_RANGE)
+    absence.complete(now=AFTER)
     with pytest.raises(InvalidTransition):
-        absence.cancel(now=NOW)
+        absence.cancel(now=AFTER)
     with pytest.raises(InvalidTransition):
-        absence.activate(now=NOW)
+        absence.activate(now=AFTER)
 
 
 def test_dates_and_counts_are_validated() -> None:
@@ -121,6 +123,33 @@ def test_invalid_counts_and_units_are_typed_errors() -> None:
         make_absence(unit=AbsenceUnit.HOURS, days_count=Decimal("5"), hours_count=Decimal("0"))
 
 
+def test_activation_is_only_allowed_inside_the_period() -> None:
+    absence = make_absence()
+    with pytest.raises(InvalidTransition):
+        absence.activate(now=NOW)
+    with pytest.raises(InvalidTransition):
+        absence.activate(now=AFTER)
+
+
+def test_completion_requires_a_date_after_the_period() -> None:
+    absence = make_absence()
+    absence.activate(now=IN_RANGE)
+    with pytest.raises(InvalidTransition):
+        absence.complete(now=IN_RANGE)
+    absence.complete(now=AFTER)
+
+
+def test_coverage_alert_emits_a_second_event() -> None:
+    absence = make_absence(coverage_alert=True)
+    events = absence.pull_events()
+    assert [event.event_type for event in events] == [
+        "absence.planned",
+        "absence.coverage_alert_raised",
+    ]
+    assert events[0].payload["coverage_alert"] is True
+    assert events[1].payload["starts_on"] == "2026-07-20"
+
+
 def test_naive_event_instant_is_rejected() -> None:
     with pytest.raises(InvariantViolation):
         make_absence(now=datetime(2026, 6, 15, 9, 0))
@@ -142,3 +171,14 @@ def test_reconstitute_preserves_state_without_events() -> None:
     )
     assert restored.status is AbsenceStatus.PLANNED
     assert not restored.has_events
+
+
+def test_active_absence_can_be_cancelled_but_cancelled_is_terminal() -> None:
+    absence = make_absence()
+    absence.activate(now=IN_RANGE)
+    absence.cancel(now=IN_RANGE)
+    assert absence.status is AbsenceStatus.CANCELLED
+    with pytest.raises(InvalidTransition):
+        absence.activate(now=IN_RANGE)
+    with pytest.raises(InvalidTransition):
+        absence.complete(now=AFTER)

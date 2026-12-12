@@ -115,7 +115,7 @@ def _sick() -> AbsenceType:
         unit=AbsenceUnit.CALENDAR_DAYS,
         requires_approval=False,
         requires_documents=True,
-        document_gate=False,
+        document_gate=True,
         coverage_alert=True,
         paid=True,
         statutory=True,

@@ -137,3 +137,10 @@ def test_reconstitute_preserves_balance() -> None:
         pending_days=balance.pending_days,
     )
     assert restored.available_days == Decimal("23")
+
+
+def test_insufficient_reservation_has_a_typed_code() -> None:
+    balance = make_balance()
+    with pytest.raises(InvariantViolation) as error:
+        balance.reserve(Decimal("29"))
+    assert error.value.code == "balance.insufficient"
