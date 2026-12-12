@@ -9,7 +9,7 @@ export DOCKER_CONFIG
 APP := staffloop.bootstrap.app:create_app
 
 .PHONY: help setup env dev down run lint fmt type test test-unit test-integration \
-	test-acceptance test-e2e test-quality coverage spec i18n security verify verify-full \
+	test-acceptance test-e2e test-quality checkpoint coverage spec i18n security verify verify-full \
 	migrate seed demo-reset images prod-up prod-down prod-migrate prod-smoke \
 	prod-backup prod-restore
 
@@ -21,6 +21,7 @@ help:
 	@echo "  lint fmt type    static checks"
 	@echo "  test-*           unit / integration / acceptance / e2e"
 	@echo "  test-quality     qualitative test guards and wall-clock guard"
+	@echo "  checkpoint       scaled self-review checklist (BASE=origin/main SCOPE=task|feature|release)"
 	@echo "  coverage         unit+acceptance+integration coverage gates (80/90)"
 	@echo "  spec i18n        spec_lint and glossary lint"
 	@echo "  verify           lint + type + coverage + spec + i18n"
@@ -76,6 +77,11 @@ test-contract:
 test-quality:
 	$(UV_ENV) $(UV) run python tools/check_test_quality.py
 	$(UV_ENV) $(UV) run python tools/check_clock.py
+
+BASE ?= origin/main
+SCOPE ?= task
+checkpoint:
+	$(UV_ENV) $(UV) run python tools/checkpoint.py --base $(BASE) --scope $(SCOPE)
 
 coverage:
 	$(UV_ENV) $(UV) run coverage erase

@@ -14,6 +14,7 @@ matches the task before implementation.
 | [`skills/security-auth.md`](skills/security-auth.md) | authentication, authorization, sessions, PII |
 | [`skills/i18n.md`](skills/i18n.md) | user-facing strings, labels, plurals, DOCX locales |
 | [`skills/review.md`](skills/review.md) | self-review before opening a PR, reviewer pass |
+| [`skills/checkpoint.md`](skills/checkpoint.md) | scaled post-step verification and analysis (L0–L3) |
 
 Rules for using a playbook:
 
