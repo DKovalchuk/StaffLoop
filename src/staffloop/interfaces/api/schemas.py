@@ -10,6 +10,7 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from staffloop.application.identity.authenticate import LoginResult
 from staffloop.application.ports.identity import AccessProfile
+from staffloop.domain.identity_access.delegation import DelegationRule
 from staffloop.domain.identity_access.session import UserSession
 
 
@@ -87,10 +88,91 @@ class MeResponse(LoginResponse):
     delegated_from: list[DelegationView] = Field(default_factory=list)
 
 
+class RoleViewSchema(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    id: UUID
+    code: str
+    scope_kind: str
+    rank: int
+    is_system: bool
+    permissions: list[str]
+    version: int
+
+
+class RoleList(BaseModel):
+    items: list[RoleViewSchema]
+
+
+class RolePermissionsUpdateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    permission_codes: list[str]
+    expected_version: int = Field(ge=0)
+
+
+class AssignmentViewSchema(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    id: UUID
+    user_id: UUID
+    role_code: str
+    scope_type: str
+    scope_id: UUID | None
+    valid_from: datetime
+    valid_to: datetime | None
+    is_active: bool
+    version: int
+
+
+class AssignmentList(BaseModel):
+    items: list[AssignmentViewSchema]
+
+
+class AssignmentCreateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    user_id: UUID
+    role_code: str
+    scope_type: Literal["self", "org_unit", "company"]
+    scope_id: UUID | None = None
+    valid_from: datetime
+    valid_to: datetime | None = None
+    reason: str | None = None
+
+
+class AssignmentRevokeRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    expected_version: int = Field(ge=0)
+
+
+class ReferenceLabelView(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    namespace_code: str
+    item_code: str
+    locale_code: str
+    label: str
+    description: str | None = None
+
+
+class ReferenceLabelList(BaseModel):
+    items: list[ReferenceLabelView]
+
+
+class ReferenceLabelUpdateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    label: str = Field(min_length=1)
+    description: str | None = None
+
+
 def user_view(profile: AccessProfile) -> UserView:
     from staffloop.domain.identity_access.access import agent_scopes_for_roles
 
-    scopes = agent_scopes_for_roles(profile.role_codes)
+    delegation_scope = profile.delegated_grants[0].scope if profile.delegated_grants else None
+    scopes = agent_scopes_for_roles(profile.role_codes, delegated_scope=delegation_scope)
     return UserView(
         id=profile.user_id,
         person_id=profile.person_id,
@@ -110,6 +192,23 @@ def session_view(session: UserSession) -> SessionView:
     return SessionView(
         expires_at=session.absolute_expires_at,
         idle_expires_at=session.idle_expires_at,
+    )
+
+
+def delegation_view(rule: DelegationRule) -> DelegationView:
+    return DelegationView(
+        id=rule.id,
+        delegator_user_id=rule.delegator_user_id,
+        delegate_user_id=rule.delegate_user_id,
+        scope=rule.scope.value,
+        reason_code=rule.reason_code.value,
+        reason=rule.reason,
+        starts_at=rule.starts_at,
+        ends_at=rule.ends_at,
+        is_active=rule.is_active,
+        revoked_at=rule.revoked_at,
+        created_by_user_id=rule.created_by_user_id,
+        version=rule.version,
     )
 
 

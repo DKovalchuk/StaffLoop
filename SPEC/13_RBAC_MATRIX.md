@@ -1,6 +1,6 @@
 # StaffLoop — RBAC / ABAC / SoD matrix
 
-**SPEC_VERSION:** 1.1.0 (Phase 0, 2026-12-11)
+**SPEC_VERSION:** 1.2.0 (Phase 1, 2026-12-12)
 **Status:** normative
 **Companion files:** `SPEC/04_API.yaml` (transport, errors, auth), `SPEC/12_AGENT_TOOLS.yaml`
 (tool scopes and trust rules), `SPEC/02_DOMAIN.yaml` (state machines), `SPEC/08_NFR.yaml`
@@ -207,7 +207,11 @@ certificate metadata.
 | Decision trace | own requests | subtree | yes | yes | no | yes (governance) |
 
 Company and team calendars expose `category_only`; certificate metadata is never serialized
-into calendar responses.
+into calendar responses. A delegation to an accountant cannot widen this rule: the access
+resolver strips `absence.read_medical`, `dossier.download`, `document.*`, `audit.read`, and
+`audit.verify` from the delegated set so the accountant role's data minimization always
+wins. The veto is applied to the effective set: an administrator cannot grant those
+permissions to the accountant role through the API and thereby widen it.
 
 ### 6.5 Assignment scopes
 
@@ -239,7 +243,7 @@ agent scope, or a demo role switch.
 | SoD-05 | Delegate approves delegator's request | Forbidden; delegation does not create self-approval | `decide_request` | `403 sod_self_approval` |
 | SoD-06 | Manager veto of own auto-approved request | Forbidden; another approver must veto | `decide_request` | `403 sod_self_approval` |
 | SoD-07 | Batch sign | Every item is SoD-checked independently; the batch cannot mask a denial | `director_batch_sign` | `403` or per-item `failed` |
-| SoD-08 | Owner's own request | No approver above owner is defined in Phase 0 | not exposed in the seed; ADR required | `403 sod_owner_required` / open issue |
+| SoD-08 | Owner's own request | No approver above owner is defined in Phase 0 | not exposed in the seed; ADR required | `409 approver_unavailable` (never auto-approve) |
 | SoD-09 | HR disabled anchor | Disabled HR cannot act; delegation to director remains valid | login, session, agent token, delegation | `403 user_disabled`; delegated path allowed |
 | SoD-10 | Self-disable through demo | A demo operator cannot disable their own user | `demo_toggle_user` | `403 forbidden` |
 
@@ -454,7 +458,7 @@ must be present in `specs/features/AC-09-rbac.feature` and the integration suite
 | AC-12 agent tools | 15 tool rows, scopes, two-phase | this file §10; `12_AGENT_TOOLS.yaml` |
 | AC-04 medical minimization | ABAC table §6.4, exports and calendar rows | this file §6.4, §9 rows 23–25 |
 | AC-10 audit replay | audit reads/verification | row 29; `04_API.yaml` `x-audit` |
-| T03 auth/RBAC | Phase 1 implementation | `09_TASKS.yaml` T03 |
+| T03 auth/RBAC | Phase 1 implementation | `09_TASKS.yaml` T03; endpoint map rows 1–3, 8–9 |
 
 ## 14. Open issues and assumptions for the lead
 

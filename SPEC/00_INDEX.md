@@ -2,8 +2,9 @@
 
 **SPEC_VERSION:** 1.3.0 (Phase 1, 2026-12-12)
 **Status:** Phase 1 active — T01 scaffold, T02 (domain, schema v2, audit chain, virtual clock,
-demo seed through hiring), T03a (authentication, sessions, audit actor context) and the T04
-availability engine are merged; business flows follow T05+.
+demo seed through hiring), T03a (authentication, sessions, audit actor context), T03b
+(RBAC/ABAC, SoD, delegation) and the T04 availability engine are merged; business flows follow
+T05+.
 **Normative language:** English. Human summaries may be Russian.
 **Source of truth:** this `SPEC/` tree. Code must conform; deviations require a spec patch
 or ADR.
