@@ -17,6 +17,9 @@ pytestmark = pytest.mark.unit
 NOW = datetime(2026, 6, 15, 9, 0, tzinfo=UTC)
 IN_RANGE = datetime(2026, 7, 21, 9, 0, tzinfo=UTC)
 AFTER = datetime(2026, 7, 25, 9, 0, tzinfo=UTC)
+IN_RANGE_DATE = date(2026, 7, 21)
+AFTER_DATE = date(2026, 7, 25)
+NOW_DATE = date(2026, 6, 15)
 ORG = uuid4()
 EMPLOYEE = uuid4()
 TYPE = uuid4()
@@ -50,12 +53,12 @@ def test_plan_records_the_event_and_starts_planned() -> None:
 def test_activate_and_complete() -> None:
     absence = make_absence()
     absence.pull_events()
-    absence.activate(now=IN_RANGE)
+    absence.activate(now=IN_RANGE, today=IN_RANGE_DATE)
     assert absence.status is AbsenceStatus.ACTIVE
     assert absence.version == 2
     assert [event.event_type for event in absence.pull_events()] == ["absence.activated"]
 
-    absence.complete(now=AFTER)
+    absence.complete(now=AFTER, today=AFTER_DATE)
     assert absence.status is AbsenceStatus.COMPLETED
     assert absence.version == 3
     assert [event.event_type for event in absence.pull_events()] == ["absence.completed"]
@@ -73,12 +76,12 @@ def test_cancel_is_available_before_completion_and_idempotent_after() -> None:
 
 def test_completed_absence_cannot_be_cancelled_or_activated() -> None:
     absence = make_absence()
-    absence.activate(now=IN_RANGE)
-    absence.complete(now=AFTER)
+    absence.activate(now=IN_RANGE, today=IN_RANGE_DATE)
+    absence.complete(now=AFTER, today=AFTER_DATE)
     with pytest.raises(InvalidTransition):
-        absence.cancel(now=AFTER)
+        absence.cancel(now=AFTER, reason="correction")
     with pytest.raises(InvalidTransition):
-        absence.activate(now=AFTER)
+        absence.activate(now=AFTER, today=AFTER_DATE)
 
 
 def test_dates_and_counts_are_validated() -> None:
@@ -126,17 +129,17 @@ def test_invalid_counts_and_units_are_typed_errors() -> None:
 def test_activation_is_only_allowed_inside_the_period() -> None:
     absence = make_absence()
     with pytest.raises(InvalidTransition):
-        absence.activate(now=NOW)
+        absence.activate(now=NOW, today=NOW_DATE)
     with pytest.raises(InvalidTransition):
-        absence.activate(now=AFTER)
+        absence.activate(now=AFTER, today=AFTER_DATE)
 
 
 def test_completion_requires_a_date_after_the_period() -> None:
     absence = make_absence()
-    absence.activate(now=IN_RANGE)
+    absence.activate(now=IN_RANGE, today=IN_RANGE_DATE)
     with pytest.raises(InvalidTransition):
-        absence.complete(now=IN_RANGE)
-    absence.complete(now=AFTER)
+        absence.complete(now=IN_RANGE, today=IN_RANGE_DATE)
+    absence.complete(now=AFTER, today=AFTER_DATE)
 
 
 def test_coverage_alert_emits_a_second_event() -> None:
@@ -175,10 +178,28 @@ def test_reconstitute_preserves_state_without_events() -> None:
 
 def test_active_absence_can_be_cancelled_but_cancelled_is_terminal() -> None:
     absence = make_absence()
-    absence.activate(now=IN_RANGE)
-    absence.cancel(now=IN_RANGE)
+    absence.activate(now=IN_RANGE, today=IN_RANGE_DATE)
+    absence.cancel(now=IN_RANGE, reason="early_return")
     assert absence.status is AbsenceStatus.CANCELLED
     with pytest.raises(InvalidTransition):
-        absence.activate(now=IN_RANGE)
+        absence.activate(now=IN_RANGE, today=IN_RANGE_DATE)
     with pytest.raises(InvalidTransition):
-        absence.complete(now=AFTER)
+        absence.complete(now=AFTER, today=AFTER_DATE)
+
+
+def test_business_local_midnight_is_not_the_utc_date() -> None:
+    absence = make_absence()
+    utc_instant = datetime(2026, 7, 19, 21, 30, tzinfo=UTC)  # 2026-07-20 00:30 EEST
+    absence.activate(now=utc_instant, today=date(2026, 7, 20))
+    assert absence.status is AbsenceStatus.ACTIVE
+
+
+def test_active_cancel_requires_a_reason() -> None:
+    absence = make_absence()
+    absence.activate(now=IN_RANGE, today=IN_RANGE_DATE)
+    with pytest.raises(InvariantViolation):
+        absence.cancel(now=IN_RANGE)
+    absence.cancel(now=IN_RANGE, reason="early_return")
+    event = absence.pull_events()[-1]
+    assert event.payload["reason"] == "early_return"
+    assert event.payload["request_id"] is None

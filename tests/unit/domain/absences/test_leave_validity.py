@@ -202,6 +202,7 @@ def test_unpaid_leave_accepts_120_and_rejects_121() -> None:
             requested_days=Decimal("120"),
             balance_available=None,
             employer_consented=True,
+            unpaid_days_this_year=Decimal("0"),
         )
     )
     assert accepted.valid
@@ -212,6 +213,7 @@ def test_unpaid_leave_accepts_120_and_rejects_121() -> None:
             requested_days=Decimal("121"),
             balance_available=None,
             employer_consented=True,
+            unpaid_days_this_year=Decimal("0"),
         )
     )
     assert not rejected.valid
@@ -220,7 +222,12 @@ def test_unpaid_leave_accepts_120_and_rejects_121() -> None:
 
 def test_unpaid_leave_requires_employer_consent() -> None:
     decision = POLICY.validate(
-        facts(AbsenceCode.UNPAID, requested_days=Decimal("10"), balance_available=None)
+        facts(
+            AbsenceCode.UNPAID,
+            requested_days=Decimal("10"),
+            balance_available=None,
+            unpaid_days_this_year=Decimal("0"),
+        )
     )
     assert not decision.valid
     assert "leave.unpaid.consent_required" in decision.reason_codes
@@ -317,6 +324,9 @@ def test_fte_and_schedule_kind_are_validated() -> None:
     assert POLICY.validate(
         facts(AbsenceCode.ANNUAL, starts_on=date(2026, 7, 1), fte=Decimal("1.5"))
     ).valid
+    assert POLICY.validate(
+        facts(AbsenceCode.ANNUAL, starts_on=date(2026, 7, 1), schedule_kind="rotation_2_2")
+    ).valid
 
 
 def test_tenure_is_checked_at_the_leave_start_not_the_submission_date() -> None:
@@ -335,3 +345,19 @@ def test_tenure_is_checked_at_the_leave_start_not_the_submission_date() -> None:
         requested_days=Decimal("10"),
     )
     assert not POLICY.validate(starts_too_early).valid
+
+
+def test_missing_balance_and_unpaid_prior_fail_closed() -> None:
+    annual = POLICY.validate(facts(AbsenceCode.ANNUAL, balance_available=None))
+    assert not annual.valid
+    assert "leave.facts.balance_missing" in annual.reason_codes
+
+    time_off = POLICY.validate(facts(AbsenceCode.TIME_OFF, balance_available=None))
+    assert not time_off.valid
+    assert "leave.facts.balance_missing" in time_off.reason_codes
+
+    unpaid = POLICY.validate(
+        facts(AbsenceCode.UNPAID, requested_days=Decimal("10"), balance_available=None)
+    )
+    assert not unpaid.valid
+    assert "leave.facts.unpaid_prior_missing" in unpaid.reason_codes

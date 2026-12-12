@@ -76,7 +76,7 @@ class LeaveRequestFacts:
     annual_parts_days: tuple[Decimal, ...] = field(default_factory=tuple)
     document_present: bool = False
     employer_consented: bool = False
-    unpaid_days_this_year: Decimal = Decimal("0")
+    unpaid_days_this_year: Decimal | None = None
     maternity_classification: MaternityClassification | None = None
     fte: Decimal = Decimal("1")
     schedule_kind: str = "weekly"
@@ -114,9 +114,11 @@ class LeaveValidityPolicy:
             raise InvariantViolation(
                 "leave.schedule.invalid", details={"kind": facts.schedule_kind}
             )
-        unpaid_before = _decimal(facts.unpaid_days_this_year, "unpaid_days_this_year")
-        if unpaid_before < 0:
-            raise InvariantViolation("leave.unpaid.previous_negative")
+        unpaid_before: Decimal | None = None
+        if facts.unpaid_days_this_year is not None:
+            unpaid_before = _decimal(facts.unpaid_days_this_year, "unpaid_days_this_year")
+            if unpaid_before < 0:
+                raise InvariantViolation("leave.unpaid.previous_negative")
         if not absence_type.is_active:
             reasons.append("leave.type.inactive")
         if facts.starts_on < facts.hire_date:
@@ -134,12 +136,11 @@ class LeaveValidityPolicy:
             maternity_days, maternity_reasons = self._maternity_reasons(facts, requested)
             reasons.extend(maternity_reasons)
 
-        if (
-            absence_type.code in BALANCE_AFFECTING
-            and facts.balance_available is not None
-            and requested > facts.balance_available
-        ):
-            reasons.append("leave.balance.insufficient")
+        if absence_type.code in BALANCE_AFFECTING:
+            if facts.balance_available is None:
+                reasons.append("leave.facts.balance_missing")
+            elif requested > facts.balance_available:
+                reasons.append("leave.balance.insufficient")
 
         return LeaveValidityDecision(
             valid=not reasons,
@@ -168,11 +169,13 @@ class LeaveValidityPolicy:
         return reasons
 
     def _unpaid_reasons(
-        self, facts: LeaveRequestFacts, requested: Decimal, prior: Decimal
+        self, facts: LeaveRequestFacts, requested: Decimal, prior: Decimal | None
     ) -> list[str]:
         reasons: list[str] = []
         maximum = facts.absence_type.max_days_per_year or self.unpaid_max_days
-        if prior + requested > maximum:
+        if prior is None:
+            reasons.append("leave.facts.unpaid_prior_missing")
+        elif prior + requested > maximum:
             reasons.append("leave.unpaid.max_120")
         if not facts.employer_consented:
             reasons.append("leave.unpaid.consent_required")

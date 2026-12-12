@@ -127,10 +127,11 @@ class Absence(AggregateRoot[UUID]):
             )
         return absence
 
-    def activate(self, *, now: datetime) -> None:
+    def activate(self, *, now: datetime, today: date) -> None:
+        """Activate on a business-local date inside the period (``Clock.today()``)."""
         self._require_aware(now)
         self._require(AbsenceStatus.PLANNED, "absence.activate")
-        if not self.starts_on <= now.date() <= self.ends_on:
+        if not self.starts_on <= today <= self.ends_on:
             raise InvalidTransition(
                 "absence.activate.outside_period",
                 details={
@@ -139,27 +140,38 @@ class Absence(AggregateRoot[UUID]):
                 },
             )
         self.status = AbsenceStatus.ACTIVE
-        self._record("absence.activated", now, status=self.status.value)
+        self._record("absence.activated", now, **self._period_payload())
 
-    def complete(self, *, now: datetime) -> None:
+    def complete(self, *, now: datetime, today: date) -> None:
+        """Complete after the business-local end date."""
         self._require_aware(now)
         self._require(AbsenceStatus.ACTIVE, "absence.complete")
-        if now.date() <= self.ends_on:
+        if today <= self.ends_on:
             raise InvalidTransition(
                 "absence.complete.before_end",
                 details={"ends_on": self.ends_on.isoformat()},
             )
         self.status = AbsenceStatus.COMPLETED
-        self._record("absence.completed", now, status=self.status.value)
+        self._record("absence.completed", now, **self._period_payload())
 
-    def cancel(self, *, now: datetime) -> None:
-        """Cancel a planned/active absence; a repeated cancel is a no-op."""
+    def cancel(self, *, now: datetime, reason: str | None = None) -> None:
+        """Cancel a planned/active absence; active cancellation needs an audit reason."""
         self._require_aware(now)
         if self.status is AbsenceStatus.CANCELLED:
             return
         self._require({AbsenceStatus.PLANNED, AbsenceStatus.ACTIVE}, "absence.cancel")
+        if self.status is AbsenceStatus.ACTIVE and not (reason and reason.strip()):
+            raise InvariantViolation("absence.cancel.reason_required")
         self.status = AbsenceStatus.CANCELLED
-        self._record("absence.cancelled", now, status=self.status.value)
+        self._record("absence.cancelled", now, **self._period_payload(), reason=reason)
+
+    def _period_payload(self) -> dict[str, object]:
+        return {
+            "status": self.status.value,
+            "starts_on": self.starts_on.isoformat(),
+            "ends_on": self.ends_on.isoformat(),
+            "request_id": str(self.request_id) if self.request_id else None,
+        }
 
     def _require(self, allowed: AbsenceStatus | set[AbsenceStatus], code: str) -> None:
         allowed_set = allowed if isinstance(allowed, set) else {allowed}
