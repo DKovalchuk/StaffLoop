@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from uuid import uuid4
+from datetime import UTC, datetime
+from uuid import UUID, uuid4
 
 import pytest
 from alembic import command
@@ -10,7 +11,10 @@ from alembic.config import Config
 from alembic.script import ScriptDirectory
 from sqlalchemy import create_engine, text
 from sqlalchemy.engine import make_url
+from sqlalchemy.orm import Session
 
+from staffloop.domain.platform.audit import GENESIS_PREV_HASH
+from staffloop.infrastructure.audit.sql import SqlAuditLog
 from tests.integration.support import ROOT, MigratedDb, database_url
 
 pytestmark = pytest.mark.integration
@@ -20,7 +24,7 @@ CANONICAL_TABLE_COUNT = 59
 
 def test_single_head() -> None:
     script = ScriptDirectory.from_config(Config(str(ROOT / "alembic.ini")))
-    assert script.get_heads() == ["0003"]
+    assert script.get_heads() == ["0004"]
 
 
 def test_upgrade_creates_every_canonical_table(migrated_db: MigratedDb) -> None:
@@ -41,10 +45,23 @@ def test_upgrade_creates_every_canonical_table(migrated_db: MigratedDb) -> None:
             {"schema": migrated_db.schema},
         ).scalar_one()
 
-    assert version == "0003"
+    assert version == "0004"
     assert len(names - {"alembic_version"}) == CANONICAL_TABLE_COUNT
     assert {"organizations", "employees", "audit_logs", "outbox_events"} <= names
     assert triggers == 3
+    with migrated_db.engine.connect() as connection:
+        audit_columns = set(
+            connection.execute(
+                text(
+                    "SELECT column_name FROM information_schema.columns "
+                    "WHERE table_schema = :schema AND table_name = 'audit_logs'"
+                ),
+                {"schema": migrated_db.schema},
+            ).scalars()
+        )
+    assert {"actor_role", "on_behalf_of_user_id", "delegation_id", "outcome", "error_code"} <= (
+        audit_columns
+    )
 
 
 def test_downgrade_removes_the_schema() -> None:
@@ -224,4 +241,171 @@ def test_v3_upgrades_a_v2_database_with_existing_coverage_rows() -> None:
         engine.dispose()
         with admin.connect() as connection:
             connection.execute(text(f'DROP SCHEMA IF EXISTS "{schema}" CASCADE'))
+        admin.dispose()
+
+
+def test_0004_keeps_a_pre_t03_audit_chain_verifiable() -> None:
+    """Upgrade from 0002: the old canonical payload still verifies after the new columns."""
+    admin = create_engine(database_url(), isolation_level="AUTOCOMMIT")
+    schema = f"t_{uuid4().hex[:12]}"
+    with admin.connect() as connection:
+        connection.execute(text(f'CREATE SCHEMA "{schema}"'))
+    url = make_url(database_url()).set(query={"options": f"-csearch_path={schema}"})
+    engine = create_engine(url)
+    org = UUID("00000000-0000-4000-8000-0000000000a1")
+    person = UUID("00000000-0000-4000-8000-0000000000a2")
+    actor = UUID("00000000-0000-4000-8000-0000000000a3")
+    entity = UUID("00000000-0000-4000-8000-0000000000a4")
+    # Exact canonical payload and hash produced by the pre-T03 AuditRecord for this row.
+    legacy_payload = (
+        '{"action":"request.submit","actor":{"agent_token_id":null,"type":"user",'
+        '"user_id":"00000000-0000-4000-8000-0000000000a3"},"after_state":null,'
+        '"before_state":null,"entity":{"id":"00000000-0000-4000-8000-0000000000a4",'
+        '"type":"request"},"occurred_at":"2026-01-05T09:30:00.000000+00:00",'
+        '"organization_id":"00000000-0000-4000-8000-0000000000a1","request_id":null,'
+        '"trace_id":null}'
+    )
+    legacy_hash = "ac1e18e2b28f86a73ba52def387473101c09794dd211be30acabcbe9521b38d2"
+    try:
+        with engine.connect() as connection:
+            config = Config(str(ROOT / "alembic.ini"))
+            config.attributes["connection"] = connection
+            command.upgrade(config, "0002")
+            connection.commit()
+        with engine.begin() as connection:
+            connection.execute(
+                text(
+                    "INSERT INTO organizations "
+                    "(id, code, name, legal_name, country_code) "
+                    "VALUES (:id, 'ORG-MIG', 'StaffLoop', 'StaffLoop SRL', 'MD')"
+                ),
+                {"id": org},
+            )
+            connection.execute(
+                text(
+                    "INSERT INTO people (id, organization_id, first_name, last_name) "
+                    "VALUES (:id, :org, 'Test', 'Actor')"
+                ),
+                {"id": person, "org": org},
+            )
+            connection.execute(
+                text(
+                    "INSERT INTO users (id, organization_id, person_id, status) "
+                    "VALUES (:id, :org, :person, 'active')"
+                ),
+                {"id": actor, "org": org, "person": person},
+            )
+            connection.execute(
+                text(
+                    "INSERT INTO audit_logs "
+                    "(organization_id, actor_user_id, actor_type, action, entity_type, entity_id, "
+                    " hash_payload, prev_hash, entry_hash, occurred_at) "
+                    "VALUES (:org, :actor, 'user', :action, :entity, :entity_id, "
+                    " CAST(:payload AS jsonb), :prev, :entry, :at)"
+                ),
+                {
+                    "org": org,
+                    "actor": actor,
+                    "action": "request.submit",
+                    "entity": "request",
+                    "entity_id": entity,
+                    "payload": legacy_payload,
+                    "prev": GENESIS_PREV_HASH,
+                    "entry": legacy_hash,
+                    "at": datetime(2026, 1, 5, 9, 30, tzinfo=UTC),
+                },
+            )
+        with engine.connect() as connection:
+            config = Config(str(ROOT / "alembic.ini"))
+            config.attributes["connection"] = connection
+            command.upgrade(config, "head")
+            connection.commit()
+        with engine.begin() as connection:
+            outcome = connection.execute(text("SELECT outcome FROM audit_logs")).scalar_one()
+        with Session(engine) as session:
+            verification = SqlAuditLog(session).verify()
+        assert outcome == "success"
+        assert verification.ok
+    finally:
+        engine.dispose()
+        with admin.connect() as connection:
+            connection.execute(text(f'DROP SCHEMA "{schema}" CASCADE'))
+        admin.dispose()
+
+
+def test_0004_downgrade_succeeds_after_t03_role_events() -> None:
+    """Rollback is safe once the new aggregate types have been written."""
+    admin = create_engine(database_url(), isolation_level="AUTOCOMMIT")
+    schema = f"t_{uuid4().hex[:12]}"
+    with admin.connect() as connection:
+        connection.execute(text(f'CREATE SCHEMA "{schema}"'))
+    url = make_url(database_url()).set(query={"options": f"-csearch_path={schema}"})
+    engine = create_engine(url)
+    org = UUID("00000000-0000-4000-8000-0000000000b1")
+    person = UUID("00000000-0000-4000-8000-0000000000b2")
+    user = UUID("00000000-0000-4000-8000-0000000000b3")
+    try:
+        with engine.connect() as connection:
+            config = Config(str(ROOT / "alembic.ini"))
+            config.attributes["connection"] = connection
+            command.upgrade(config, "head")
+            connection.commit()
+        with engine.begin() as connection:
+            connection.execute(
+                text(
+                    "INSERT INTO organizations "
+                    "(id, code, name, legal_name, country_code) "
+                    "VALUES (:id, 'ORG-ROLLBACK', 'StaffLoop', 'StaffLoop SRL', 'MD')"
+                ),
+                {"id": org},
+            )
+            connection.execute(
+                text(
+                    "INSERT INTO people (id, organization_id, first_name, last_name) "
+                    "VALUES (:id, :org, 'Test', 'Actor')"
+                ),
+                {"id": person, "org": org},
+            )
+            connection.execute(
+                text(
+                    "INSERT INTO users (id, organization_id, person_id, status) "
+                    "VALUES (:id, :org, :person, 'active')"
+                ),
+                {"id": user, "org": org, "person": person},
+            )
+            connection.execute(
+                text(
+                    "INSERT INTO events "
+                    "(organization_id, event_type, aggregate_type, aggregate_id, actor_type, "
+                    " occurred_at) "
+                    "VALUES (:org, 'role.updated', 'role', :role, 'system', now())"
+                ),
+                {"org": org, "role": user},
+            )
+        with engine.connect() as connection:
+            config = Config(str(ROOT / "alembic.ini"))
+            config.attributes["connection"] = connection
+            command.downgrade(config, "0003")
+            connection.commit()
+        with engine.connect() as connection:
+            version = connection.execute(
+                text("SELECT version_num FROM alembic_version")
+            ).scalar_one()
+            columns = set(
+                connection.execute(
+                    text(
+                        "SELECT column_name FROM information_schema.columns "
+                        "WHERE table_schema = :schema AND table_name = 'audit_logs'"
+                    ),
+                    {"schema": schema},
+                ).scalars()
+            )
+            events = connection.execute(text("SELECT count(*) FROM events")).scalar_one()
+        assert version == "0003"
+        assert "outcome" not in columns
+        assert events == 1
+    finally:
+        engine.dispose()
+        with admin.connect() as connection:
+            connection.execute(text(f'DROP SCHEMA "{schema}" CASCADE'))
         admin.dispose()

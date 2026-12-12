@@ -82,6 +82,11 @@ class AuditRecord:
     after_state: Mapping[str, Any] | None = None
     request_id: str | None = None
     trace_id: str | None = None
+    actor_role: str | None = None
+    on_behalf_of_user_id: UUID | None = None
+    delegation_id: UUID | None = None
+    outcome: Literal["success", "denied", "error"] = "success"
+    error_code: str | None = None
 
     def __post_init__(self) -> None:
         if not self.action:
@@ -95,27 +100,50 @@ class AuditRecord:
             )
         if self.occurred_at.tzinfo is None:
             raise InvariantViolation("audit.occurred_at.naive")
+        if self.outcome not in {"success", "denied", "error"}:
+            raise InvariantViolation(
+                "audit.outcome.invalid",
+                details={"outcome": self.outcome},
+            )
 
     def hash_payload(self) -> dict[str, Any]:
-        """The exact dict that is hashed and stored as ``hash_payload``."""
-        return {
+        """The exact dict that is hashed and stored as ``hash_payload``.
+
+        Fields introduced after the original chain are included only when they carry a
+        non-default value. Pre-T03 entries therefore keep verifying after migration 0003:
+        their canonical payload is unchanged, and a success without actor context hashes
+        exactly as before.
+        """
+        actor: dict[str, Any] = {
+            "type": self.actor_type,
+            "user_id": str(self.actor_user_id) if self.actor_user_id else None,
+            "agent_token_id": str(self.agent_token_id) if self.agent_token_id else None,
+        }
+        if self.actor_role:
+            actor["role"] = self.actor_role
+        if self.on_behalf_of_user_id is not None:
+            actor["on_behalf_of_user_id"] = str(self.on_behalf_of_user_id)
+        if self.delegation_id is not None:
+            actor["delegation_id"] = str(self.delegation_id)
+        payload: dict[str, Any] = {
             "organization_id": str(self.organization_id),
             "action": self.action,
             "entity": {
                 "type": self.entity_type,
                 "id": str(self.entity_id) if self.entity_id else None,
             },
-            "actor": {
-                "type": self.actor_type,
-                "user_id": str(self.actor_user_id) if self.actor_user_id else None,
-                "agent_token_id": str(self.agent_token_id) if self.agent_token_id else None,
-            },
+            "actor": actor,
             "before_state": self.before_state,
             "after_state": self.after_state,
             "request_id": self.request_id,
             "trace_id": self.trace_id,
             "occurred_at": _iso_instant(self.occurred_at),
         }
+        if self.outcome != "success":
+            payload["outcome"] = self.outcome
+        if self.error_code is not None:
+            payload["error_code"] = self.error_code
+        return payload
 
     def compute_hash(self, prev_hash: str) -> str:
         _require_hash(prev_hash, "prev_hash")

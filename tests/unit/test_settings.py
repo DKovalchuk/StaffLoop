@@ -32,3 +32,9 @@ def test_prod_harness_is_prod() -> None:
 def test_secret_key_has_minimum_length() -> None:
     with pytest.raises(ValidationError):
         Settings(_env_file=None, secret_key="short")
+
+
+@pytest.mark.unit
+def test_production_refuses_the_development_secret_key() -> None:
+    with pytest.raises(ValidationError, match="SECRET_KEY"):
+        Settings(_env_file=None, app_env="prod_harness")
