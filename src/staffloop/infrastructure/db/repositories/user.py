@@ -12,7 +12,11 @@ from sqlalchemy.orm import Session
 
 from staffloop.domain.identity_access.session import UserSession
 from staffloop.domain.identity_access.user import User
-from staffloop.domain.shared.errors import ConcurrencyConflict
+from staffloop.domain.shared.errors import (
+    ConcurrencyConflict,
+    InvalidTransition,
+    InvariantViolation,
+)
 from staffloop.infrastructure.db.mappers.user import (
     credential_to_row,
     identity_to_row,
@@ -60,7 +64,7 @@ class SqlUserRepository:
         self._session.flush()
 
     def save(self, user: User, *, expected_version: int) -> None:
-        if user.version != expected_version + 1:
+        if user.version <= expected_version:
             raise ConcurrencyConflict(
                 "user.version.not_advanced",
                 details={
@@ -137,7 +141,12 @@ class SqlUserSessionRepository:
         self._session.flush()
 
     def save(self, session: UserSession) -> None:
-        """Touch an active session; revocation is a separate, non-reversible operation."""
+        """Touch an active session; revocation is a separate, one-way operation."""
+        if session.revoked_at is not None:
+            raise InvalidTransition(
+                "session.save.revoked",
+                details={"session_id": str(session.id)},
+            )
         result = cast(
             "CursorResult[Any]",
             self._session.execute(
@@ -159,7 +168,7 @@ class SqlUserSessionRepository:
     def revoke(self, session: UserSession) -> None:
         """Set ``revoked_at`` once; a second revoke is a no-op."""
         if session.revoked_at is None:
-            raise ValueError("session.revoked_at is required for revoke")
+            raise InvariantViolation("session.revoke.revoked_at_required")
         self._session.execute(
             update(user_sessions)
             .where(user_sessions.c.id == session.id, user_sessions.c.revoked_at.is_(None))

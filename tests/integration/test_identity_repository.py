@@ -14,7 +14,7 @@ from sqlalchemy.orm import Session
 from staffloop.domain.identity_access.credential import LocalCredential
 from staffloop.domain.identity_access.session import UserSession
 from staffloop.domain.identity_access.user import AuthIdentity, User, UserStatus
-from staffloop.domain.shared.errors import ConcurrencyConflict
+from staffloop.domain.shared.errors import ConcurrencyConflict, InvalidTransition
 from staffloop.infrastructure.db.repositories.user import (
     SqlUserRepository,
     SqlUserSessionRepository,
@@ -275,5 +275,69 @@ def test_session_revoke_is_durable(migrated_db: MigratedDb) -> None:
         stored = repository.get_by_token_hash(item.token_hash)
         assert stored is not None
         assert stored.revoked_at == NOW + timedelta(minutes=1)
-        with pytest.raises(ConcurrencyConflict):
+        with pytest.raises(InvalidTransition):
             repository.save(stored)
+
+
+def test_two_aggregate_mutations_are_saved_once(migrated_db: MigratedDb) -> None:
+    seed_org_person(migrated_db.engine)
+    invited = User.invite(
+        user_id=uuid4(),
+        organization_id=ORG,
+        person_id=PERSON,
+        now=NOW,
+    )
+    with Session(migrated_db.engine) as session, session.begin():
+        SqlUserRepository(session).add(invited)
+
+    with Session(migrated_db.engine) as session:
+        loaded = SqlUserRepository(session).get(invited.id)
+    assert loaded is not None
+    identity = AuthIdentity(
+        id=uuid4(),
+        organization_id=ORG,
+        user_id=loaded.id,
+        provider="local",
+        issuer="staffloop",
+        subject="two.mutations@example.invalid",
+        email_at_provider="two.mutations@example.invalid",
+        email_verified=True,
+        created_at=NOW,
+    )
+    loaded.activate(identity=identity, now=NOW)
+    loaded.set_credential(
+        LocalCredential(user_id=loaded.id, password_hash=HASH, password_updated_at=NOW)
+    )
+    assert loaded.version == 3
+
+    with Session(migrated_db.engine) as session, session.begin():
+        SqlUserRepository(session).save(loaded, expected_version=1)
+
+    with Session(migrated_db.engine) as session:
+        reloaded = SqlUserRepository(session).get(invited.id)
+    assert reloaded is not None
+    assert reloaded.status is UserStatus.ACTIVE
+    assert reloaded.version == 3
+    assert reloaded.credential is not None
+
+
+def test_revoke_then_save_is_rejected(migrated_db: MigratedDb) -> None:
+    seed_org_person(migrated_db.engine)
+    user = make_user()
+    with Session(migrated_db.engine) as session, session.begin():
+        SqlUserRepository(session).add(user)
+
+    item = make_session(user.id)
+    with Session(migrated_db.engine) as session, session.begin():
+        SqlUserSessionRepository(session).add(item)
+
+    item.revoke(NOW + timedelta(minutes=1))
+    with Session(migrated_db.engine) as session:
+        repository = SqlUserSessionRepository(session)
+        with pytest.raises(InvalidTransition):
+            repository.save(item)
+        assert repository.get_by_token_hash(item.token_hash).revoked_at is None
+        repository.revoke(item)
+        repository.revoke(item)
+        stored = repository.get_by_token_hash(item.token_hash)
+        assert stored.revoked_at == NOW + timedelta(minutes=1)
