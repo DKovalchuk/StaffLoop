@@ -31,6 +31,9 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Leave and availability seed (T02b-4b): fifteen leave balances (annual, maternity 126,
   unpaid cap 120), four coverage requirements and two blackout windows, resolved by natural
   key and covered by full-column SPEC/06 tests.
+- Request seed (T02b-4c): the leave-approval policy version row, eleven demo requests
+  (materialized, pending, recorded, needs-doc, cancelled, vetoed, draft) and four approval
+  steps including the HR maternity director approval and the delegated HR request.
 - Identity/RBAC/reference slice of T02: `User`/`AuthIdentity`/`LocalCredential`/`UserSession`
   domain and persistence, code-owned 40-permission catalogue, six configurable system roles,
   scoped assignments, locale/label catalogues, and the idempotent demo seed (`make seed`,

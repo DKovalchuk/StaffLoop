@@ -33,13 +33,19 @@ from staffloop.domain.absences.absence_type import ABSENCE_TYPES, AbsenceCode
 from staffloop.domain.platform.reference import missing_labels
 from staffloop.infrastructure.db.repositories.reference import SqlReferenceRepository
 from staffloop.infrastructure.db.tables.absences import absence_types, accrual_rules, leave_balances
-from staffloop.infrastructure.db.tables.identity_access import org_units, organizations, people
+from staffloop.infrastructure.db.tables.identity_access import (
+    org_units,
+    organizations,
+    people,
+    users,
+)
 from staffloop.infrastructure.db.tables.people import (
     employees,
     employment_contracts,
     positions,
     work_schedules,
 )
+from staffloop.infrastructure.db.tables.requests import approval_policies, approvals, requests
 from staffloop.infrastructure.db.tables.scheduling import blackout_periods, coverage_requirements
 from tests.integration.support import MigratedDb
 
@@ -152,6 +158,9 @@ def test_seed_is_idempotent_and_preserves_the_demo_clock(migrated_db: MigratedDb
         "leave_balances": count(migrated_db.engine, "leave_balances"),
         "coverage_requirements": count(migrated_db.engine, "coverage_requirements"),
         "blackout_periods": count(migrated_db.engine, "blackout_periods"),
+        "approval_policies": count(migrated_db.engine, "approval_policies"),
+        "requests": count(migrated_db.engine, "requests"),
+        "approvals": count(migrated_db.engine, "approvals"),
     }
 
     with migrated_db.engine.begin() as connection:
@@ -193,6 +202,9 @@ def test_seed_is_idempotent_and_preserves_the_demo_clock(migrated_db: MigratedDb
         count(migrated_db.engine, "coverage_requirements") == first_counts["coverage_requirements"]
     )
     assert count(migrated_db.engine, "blackout_periods") == first_counts["blackout_periods"]
+    assert count(migrated_db.engine, "approval_policies") == first_counts["approval_policies"]
+    assert count(migrated_db.engine, "requests") == first_counts["requests"]
+    assert count(migrated_db.engine, "approvals") == first_counts["approvals"]
 
     with migrated_db.engine.connect() as connection:
         clock = connection.execute(text("SELECT clock_instant FROM demo_state")).scalar_one()
@@ -251,6 +263,9 @@ def test_demo_reset_restores_the_seed(migrated_db: MigratedDb) -> None:
     assert count(migrated_db.engine, "leave_balances") == 15
     assert count(migrated_db.engine, "coverage_requirements") == 4
     assert count(migrated_db.engine, "blackout_periods") == 2
+    assert count(migrated_db.engine, "approval_policies") == 1
+    assert count(migrated_db.engine, "requests") == 11
+    assert count(migrated_db.engine, "approvals") == 4
     with migrated_db.engine.connect() as connection:
         restored = connection.execute(
             text("SELECT is_active FROM work_schedules WHERE code = 'SCH-STD-5-2'")
@@ -706,6 +721,72 @@ SPEC_COLUMNS: dict[str, tuple[str, ...]] = {
         "blocks_auto_approval",
         "allows_exceptions",
         "created_by_user_id",
+        "created_at",
+        "updated_at",
+        "version",
+    ),
+    "approval_policies": (
+        "id",
+        "organization_id",
+        "code",
+        "name",
+        "domain",
+        "version_no",
+        "effective_from",
+        "effective_to",
+        "published_at",
+        "superseded_at",
+        "legal_basis",
+        "source_ref",
+        "verify",
+        "pending_reform",
+        "description",
+        "created_at",
+        "updated_at",
+        "version",
+    ),
+    "requests": (
+        "id",
+        "organization_id",
+        "request_no",
+        "request_type",
+        "absence_type_id",
+        "subject_employee_id",
+        "requested_by_user_id",
+        "created_by_user_id",
+        "org_unit_id",
+        "starts_on",
+        "ends_on",
+        "unit",
+        "days_count",
+        "hours_count",
+        "status",
+        "policy_id",
+        "policy_version",
+        "current_approver_user_id",
+        "submitted_at",
+        "decided_at",
+        "materialized_at",
+        "closed_at",
+        "cancelled_at",
+        "vetoed_at",
+        "veto_until",
+        "reason",
+        "decision_note",
+        "created_at",
+        "updated_at",
+        "version",
+    ),
+    "approvals": (
+        "id",
+        "request_id",
+        "step_no",
+        "approver_user_id",
+        "delegated_from_user_id",
+        "is_fallback",
+        "status",
+        "decided_at",
+        "comment",
         "created_at",
         "updated_at",
         "version",
@@ -1272,6 +1353,93 @@ def test_leave_balances_and_availability_match_spec_06(migrated_db: MigratedDb) 
         )
 
 
+def test_seed_loads_requests_and_approvals(migrated_db: MigratedDb) -> None:
+    report = seed_all(migrated_db.engine)
+
+    assert report.approval_policies == 1
+    assert report.requests == 11
+    assert report.approvals == 4
+    assert count(migrated_db.engine, "approval_policies") == 1
+    assert count(migrated_db.engine, "requests") == 11
+    assert count(migrated_db.engine, "approvals") == 4
+
+    with migrated_db.engine.connect() as connection:
+        statuses = (
+            connection.execute(text("SELECT status, count(*) AS n FROM requests GROUP BY status"))
+            .mappings()
+            .all()
+        )
+        hr_request = (
+            connection.execute(
+                text(
+                    "SELECT r.status, r.current_approver_user_id, a.approver_user_id, "
+                    "a.status AS approval_status "
+                    "FROM requests r JOIN approvals a ON a.request_id = r.id "
+                    "WHERE r.request_no = 'REQ-2026-0006'"
+                )
+            )
+            .mappings()
+            .one()
+        )
+        delegated = (
+            connection.execute(
+                text(
+                    "SELECT approver_user_id, delegated_from_user_id FROM approvals "
+                    "WHERE request_id = (SELECT id FROM requests WHERE request_no = 'REQ-2026-0005')"
+                )
+            )
+            .mappings()
+            .one()
+        )
+
+    assert {row.status: row.n for row in statuses} == {
+        "cancelled": 1,
+        "draft": 1,
+        "materialized": 4,
+        "needs_doc": 1,
+        "pending_director": 1,
+        "pending_manager": 1,
+        "recorded": 1,
+        "vetoed": 1,
+    }
+    assert hr_request.status == "materialized"
+    assert hr_request.current_approver_user_id is None
+    assert str(hr_request.approver_user_id) == "05000000-0000-4000-8000-000000000001"
+    assert hr_request.approval_status == "approved"
+    assert str(delegated.approver_user_id) == "05000000-0000-4000-8000-000000000001"
+    assert str(delegated.delegated_from_user_id) == "05000000-0000-4000-8000-000000000002"
+
+
+def test_requests_and_approvals_match_spec_06(migrated_db: MigratedDb) -> None:
+    seed_all(migrated_db.engine)
+    spec = yaml.safe_load((Path(__file__).resolve().parents[2] / "SPEC/06_SEED.yaml").read_text())
+    spec_seed = spec["seed"]
+
+    with migrated_db.engine.connect() as connection:
+        actual = {
+            "approval_policies": connection.execute(text("SELECT * FROM approval_policies"))
+            .mappings()
+            .all(),
+            "requests": connection.execute(text("SELECT * FROM requests")).mappings().all(),
+            "approvals": connection.execute(text("SELECT * FROM approvals")).mappings().all(),
+        }
+
+    assert len(actual["approval_policies"]) == 1
+    assert len(actual["requests"]) == 11
+    assert len(actual["approvals"]) == 4
+    for table, key in (
+        ("approval_policies", "id"),
+        ("requests", "id"),
+        ("approvals", "id"),
+    ):
+        _assert_rows_match_spec(
+            [dict(row) for row in actual[table]],
+            spec_seed[table],
+            key,
+            SPEC_COLUMNS[table],
+        )
+
+
 def test_seed_reuses_existing_leave_and_availability_ids(migrated_db: MigratedDb) -> None:
     existing_balance = uuid4()
     existing_coverage = uuid4()
@@ -1422,3 +1590,166 @@ def test_seed_reuses_existing_leave_and_availability_ids(migrated_db: MigratedDb
     assert count(migrated_db.engine, "leave_balances") == 15
     assert count(migrated_db.engine, "coverage_requirements") == 4
     assert count(migrated_db.engine, "blackout_periods") == 2
+
+
+def test_seed_reuses_existing_policy_id_for_requests(migrated_db: MigratedDb) -> None:
+    existing_policy = uuid4()
+    with migrated_db.engine.begin() as connection:
+        connection.execute(
+            insert(organizations).values(
+                id=ORG_ID,
+                code="STAFFLOOP-DEMO",
+                name="Demo",
+                legal_name="Demo SRL",
+                country_code="MD",
+            )
+        )
+        connection.execute(
+            insert(approval_policies).values(
+                id=existing_policy,
+                organization_id=ORG_ID,
+                code="leave_approval",
+                name="Existing policy",
+                domain="leave",
+                version_no=1,
+                effective_from=date(2026, 1, 1),
+                verify=False,
+                pending_reform=False,
+            )
+        )
+
+    seed_all(migrated_db.engine)
+
+    with migrated_db.engine.connect() as connection:
+        policy_id = connection.execute(
+            text("SELECT id FROM approval_policies WHERE code = 'leave_approval'")
+        ).scalar_one()
+        request_policies = set(
+            connection.execute(text("SELECT DISTINCT policy_id FROM requests")).scalars()
+        )
+    assert policy_id == existing_policy
+    assert request_policies == {existing_policy}
+    assert count(migrated_db.engine, "approval_policies") == 1
+    assert count(migrated_db.engine, "requests") == 11
+
+
+def test_seed_reuses_existing_request_and_approval_ids(migrated_db: MigratedDb) -> None:
+    existing_request = uuid4()
+    existing_approval = uuid4()
+    existing_absence_type = uuid4()
+    existing_schedule = uuid4()
+    existing_employee = uuid4()
+    existing_user = uuid4()
+    with migrated_db.engine.begin() as connection:
+        connection.execute(
+            insert(organizations).values(
+                id=ORG_ID,
+                code="STAFFLOOP-DEMO",
+                name="Demo",
+                legal_name="Demo SRL",
+                country_code="MD",
+            )
+        )
+        connection.execute(
+            insert(org_units).values(
+                id=MGMT_UNIT_ID,
+                organization_id=ORG_ID,
+                code="MGMT",
+                name="Management",
+                unit_type="company",
+                path=f"/{MGMT_UNIT_ID}/",
+                is_active=True,
+            )
+        )
+        connection.execute(
+            insert(people).values(
+                id=person_id(1),
+                organization_id=ORG_ID,
+                first_name="Andrei",
+                last_name="Rusu",
+                locale="ru",
+                email="andrei.rusu@example.invalid",
+            )
+        )
+        connection.execute(
+            insert(users).values(
+                id=existing_user,
+                organization_id=ORG_ID,
+                person_id=person_id(1),
+                status="active",
+                is_demo=True,
+            )
+        )
+        connection.execute(
+            insert(work_schedules).values(
+                id=existing_schedule,
+                organization_id=ORG_ID,
+                code="SCH-STD-5-2",
+                name="Existing schedule",
+                kind="weekly",
+                timezone="Europe/Chisinau",
+                weekly_hours=40,
+                workdays=[1, 2, 3, 4, 5],
+                daily_hours=8,
+                break_minutes=60,
+                fte=1,
+                is_active=True,
+                effective_from=date(2026, 1, 1),
+            )
+        )
+        connection.execute(
+            insert(employees).values(
+                id=existing_employee,
+                organization_id=ORG_ID,
+                person_id=person_id(1),
+                employee_no="EMP-0001",
+                org_unit_id=MGMT_UNIT_ID,
+                status="active",
+                hire_date=date(2019, 2, 1),
+                fte=1,
+                schedule_id=existing_schedule,
+            )
+        )
+        type_row = absence_type_rows(ORG_ID)[0]
+        type_row["id"] = existing_absence_type
+        connection.execute(insert(absence_types).values(**type_row))
+        connection.execute(
+            insert(requests).values(
+                id=existing_request,
+                organization_id=ORG_ID,
+                request_no="REQ-2026-0001",
+                request_type="absence",
+                absence_type_id=existing_absence_type,
+                subject_employee_id=existing_employee,
+                requested_by_user_id=existing_user,
+                created_by_user_id=existing_user,
+                org_unit_id=MGMT_UNIT_ID,
+                status="draft",
+            )
+        )
+        connection.execute(
+            insert(approvals).values(
+                id=existing_approval,
+                request_id=existing_request,
+                step_no=1,
+                approver_user_id=existing_user,
+                is_fallback=False,
+                status="pending",
+            )
+        )
+
+    seed_all(migrated_db.engine)
+
+    with migrated_db.engine.connect() as connection:
+        request = connection.execute(
+            text("SELECT id, policy_id FROM requests WHERE request_no = 'REQ-2026-0001'")
+        ).one()
+        approval = connection.execute(
+            text("SELECT id, request_id FROM approvals WHERE id = :id"), {"id": existing_approval}
+        ).one()
+    assert request.id == existing_request
+    assert request.policy_id is not None
+    assert approval.id == existing_approval
+    assert approval.request_id == existing_request
+    assert count(migrated_db.engine, "requests") == 11
+    assert count(migrated_db.engine, "approvals") == 4
