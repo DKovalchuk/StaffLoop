@@ -1,6 +1,6 @@
 # StaffLoop — Specification Index
 
-**SPEC_VERSION:** 1.2.2 (Phase 1, 2026-12-12)
+**SPEC_VERSION:** 1.2.6 (Phase 1, 2026-12-12)
 **Status:** Phase 1 active — T01 scaffold and T02a (canonical schema, audit chain, virtual clock) merged; schema v2 adds identity/auth, RBAC and reference labels; business flows follow T02b+.
 **Normative language:** English. Human summaries may be Russian.
 **Source of truth:** this `SPEC/` tree. Code must conform; deviations require a spec patch
