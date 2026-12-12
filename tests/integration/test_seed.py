@@ -25,6 +25,7 @@ from staffloop.bootstrap.seed.personas import (
     ORG_ID,
     ROLE_IDS,
     USERS_ROWS,
+    person_id,
     user_id,
 )
 from staffloop.bootstrap.seed.runner import demo_reset, seed_all
@@ -32,8 +33,13 @@ from staffloop.domain.absences.absence_type import ABSENCE_TYPES, AbsenceCode
 from staffloop.domain.platform.reference import missing_labels
 from staffloop.infrastructure.db.repositories.reference import SqlReferenceRepository
 from staffloop.infrastructure.db.tables.absences import absence_types, accrual_rules
-from staffloop.infrastructure.db.tables.identity_access import org_units, organizations
-from staffloop.infrastructure.db.tables.people import positions, work_schedules
+from staffloop.infrastructure.db.tables.identity_access import org_units, organizations, people
+from staffloop.infrastructure.db.tables.people import (
+    employees,
+    employment_contracts,
+    positions,
+    work_schedules,
+)
 from tests.integration.support import MigratedDb
 
 pytestmark = pytest.mark.integration
@@ -140,6 +146,8 @@ def test_seed_is_idempotent_and_preserves_the_demo_clock(migrated_db: MigratedDb
         "delegation_rules": count(migrated_db.engine, "delegation_rules"),
         "work_schedules": count(migrated_db.engine, "work_schedules"),
         "positions": count(migrated_db.engine, "positions"),
+        "employees": count(migrated_db.engine, "employees"),
+        "employment_contracts": count(migrated_db.engine, "employment_contracts"),
     }
 
     with migrated_db.engine.begin() as connection:
@@ -174,6 +182,8 @@ def test_seed_is_idempotent_and_preserves_the_demo_clock(migrated_db: MigratedDb
     assert count(migrated_db.engine, "delegation_rules") == first_counts["delegation_rules"]
     assert count(migrated_db.engine, "work_schedules") == first_counts["work_schedules"]
     assert count(migrated_db.engine, "positions") == first_counts["positions"]
+    assert count(migrated_db.engine, "employees") == first_counts["employees"]
+    assert count(migrated_db.engine, "employment_contracts") == first_counts["employment_contracts"]
 
     with migrated_db.engine.connect() as connection:
         clock = connection.execute(text("SELECT clock_instant FROM demo_state")).scalar_one()
@@ -227,6 +237,8 @@ def test_demo_reset_restores_the_seed(migrated_db: MigratedDb) -> None:
     assert count(migrated_db.engine, "delegation_rules") == 1
     assert count(migrated_db.engine, "work_schedules") == 3
     assert count(migrated_db.engine, "positions") == 13
+    assert count(migrated_db.engine, "employees") == 13
+    assert count(migrated_db.engine, "employment_contracts") == 13
     with migrated_db.engine.connect() as connection:
         restored = connection.execute(
             text("SELECT is_active FROM work_schedules WHERE code = 'SCH-STD-5-2'")
@@ -587,6 +599,52 @@ SPEC_COLUMNS: dict[str, tuple[str, ...]] = {
         "updated_at",
         "version",
     ),
+    "employees": (
+        "id",
+        "organization_id",
+        "person_id",
+        "employee_no",
+        "org_unit_id",
+        "position_id",
+        "manager_employee_id",
+        "status",
+        "hire_date",
+        "probation_start_date",
+        "probation_end_date",
+        "termination_date",
+        "termination_reason",
+        "fte",
+        "schedule_id",
+        "created_at",
+        "updated_at",
+        "version",
+    ),
+    "employment_contracts": (
+        "id",
+        "organization_id",
+        "employee_id",
+        "contract_no",
+        "contract_type",
+        "term_type",
+        "start_date",
+        "end_date",
+        "probation_applies",
+        "probation_months",
+        "probation_end_date",
+        "weekly_hours",
+        "fte",
+        "gross_salary",
+        "currency",
+        "signed_at",
+        "effective_from",
+        "effective_to",
+        "terminated_at",
+        "termination_reason",
+        "is_current",
+        "created_at",
+        "updated_at",
+        "version",
+    ),
 }
 
 
@@ -638,6 +696,8 @@ def test_seed_loads_schedules_and_positions(migrated_db: MigratedDb) -> None:
     assert report.positions == 13
     assert count(migrated_db.engine, "work_schedules") == 3
     assert count(migrated_db.engine, "positions") == 13
+    assert count(migrated_db.engine, "employees") == 13
+    assert count(migrated_db.engine, "employment_contracts") == 13
 
     with migrated_db.engine.connect() as connection:
         schedules = (
@@ -801,3 +861,224 @@ def test_seed_reuses_existing_schedule_and_position_ids(migrated_db: MigratedDb)
     assert position.default_schedule_id == existing_schedule
     assert count(migrated_db.engine, "work_schedules") == 3
     assert count(migrated_db.engine, "positions") == 13
+
+
+def test_seed_loads_employees_and_contracts(migrated_db: MigratedDb) -> None:
+    report = seed_all(migrated_db.engine)
+
+    assert report.employees == 13
+    assert report.employment_contracts == 13
+    assert count(migrated_db.engine, "employees") == 13
+    assert count(migrated_db.engine, "employment_contracts") == 13
+
+    with migrated_db.engine.connect() as connection:
+        employee = (
+            connection.execute(
+                text(
+                    "SELECT status, termination_date, termination_reason, current_contract_id "
+                    "FROM employees WHERE employee_no = 'EMP-0009'"
+                )
+            )
+            .mappings()
+            .one()
+        )
+        managers = (
+            connection.execute(
+                text("SELECT code, manager_employee_id FROM org_units ORDER BY code")
+            )
+            .mappings()
+            .all()
+        )
+        contracts = (
+            connection.execute(
+                text(
+                    "SELECT contract_no, term_type, is_current, probation_end_date "
+                    "FROM employment_contracts ORDER BY contract_no"
+                )
+            )
+            .mappings()
+            .all()
+        )
+        pointers = connection.execute(
+            text(
+                "SELECT count(*) FROM employees "
+                "WHERE current_contract_id IS NULL OR current_contract_id NOT IN "
+                "(SELECT id FROM employment_contracts)"
+            )
+        ).scalar_one()
+
+    assert employee.status == "leaving"
+    assert employee.termination_date.isoformat() == "2026-06-22"
+    assert employee.termination_reason == "resignation"
+    assert employee.current_contract_id is not None
+    assert {row.code: str(row.manager_employee_id) for row in managers} == {
+        "DOCS": "06000000-0000-4000-8000-000000000004",
+        "FIN": "06000000-0000-4000-8000-000000000011",
+        "HRADM": "06000000-0000-4000-8000-000000000002",
+        "MGMT": "06000000-0000-4000-8000-000000000001",
+    }
+    assert len(contracts) == 13
+    assert all(row.is_current for row in contracts)
+    fixed_term = next(row for row in contracts if row.contract_no == "CIM-2023-001")
+    assert fixed_term.term_type == "fixed_term"
+    assert fixed_term.probation_end_date.isoformat() == "2023-05-15"
+    assert pointers == 0
+
+
+def test_employees_and_contracts_match_spec_06(migrated_db: MigratedDb) -> None:
+    seed_all(migrated_db.engine)
+    spec = yaml.safe_load((Path(__file__).resolve().parents[2] / "SPEC/06_SEED.yaml").read_text())
+    spec_seed = spec["seed"]
+
+    with migrated_db.engine.connect() as connection:
+        actual = {
+            "employees": connection.execute(text("SELECT * FROM employees")).mappings().all(),
+            "employment_contracts": connection.execute(text("SELECT * FROM employment_contracts"))
+            .mappings()
+            .all(),
+        }
+
+    assert len(actual["employees"]) == 13
+    assert len(actual["employment_contracts"]) == 13
+    for table, key in (("employees", "id"), ("employment_contracts", "id")):
+        _assert_rows_match_spec(
+            [dict(row) for row in actual[table]],
+            spec_seed[table],
+            key,
+            SPEC_COLUMNS[table],
+        )
+
+
+def test_deferred_current_contract_pointers_match_spec(migrated_db: MigratedDb) -> None:
+    seed_all(migrated_db.engine)
+    spec = yaml.safe_load((Path(__file__).resolve().parents[2] / "SPEC/06_SEED.yaml").read_text())
+    expected = {
+        row["match"]["id"]: row["set"]["current_contract_id"]
+        for row in spec["meta"]["deferred_updates"]
+        if row["table"] == "employees"
+    }
+    with migrated_db.engine.connect() as connection:
+        actual = {
+            str(row.id): str(row.current_contract_id)
+            for row in connection.execute(
+                text("SELECT id, current_contract_id FROM employees")
+            ).all()
+        }
+    assert len(expected) == 13
+    assert actual == expected
+
+
+def test_seed_reuses_existing_employee_and_contract_ids(migrated_db: MigratedDb) -> None:
+    existing_employee = uuid4()
+    existing_contract = uuid4()
+    existing_schedule = uuid4()
+    with migrated_db.engine.begin() as connection:
+        connection.execute(
+            insert(organizations).values(
+                id=ORG_ID,
+                code="STAFFLOOP-DEMO",
+                name="Demo",
+                legal_name="Demo SRL",
+                country_code="MD",
+            )
+        )
+        connection.execute(
+            insert(org_units).values(
+                id=MGMT_UNIT_ID,
+                organization_id=ORG_ID,
+                code="MGMT",
+                name="Management",
+                unit_type="company",
+                path=f"/{MGMT_UNIT_ID}/",
+                is_active=True,
+            )
+        )
+        connection.execute(
+            insert(people).values(
+                id=person_id(1),
+                organization_id=ORG_ID,
+                first_name="Andrei",
+                last_name="Rusu",
+                locale="ru",
+                email="andrei.rusu@example.invalid",
+            )
+        )
+        connection.execute(
+            insert(work_schedules).values(
+                id=existing_schedule,
+                organization_id=ORG_ID,
+                code="SCH-STD-5-2",
+                name="Existing schedule",
+                kind="weekly",
+                timezone="Europe/Chisinau",
+                weekly_hours=40,
+                workdays=[1, 2, 3, 4, 5],
+                daily_hours=8,
+                break_minutes=60,
+                fte=1,
+                is_active=True,
+                effective_from=date(2026, 1, 1),
+            )
+        )
+        connection.execute(
+            insert(positions).values(
+                id=uuid4(),
+                organization_id=ORG_ID,
+                org_unit_id=MGMT_UNIT_ID,
+                code="POS-001",
+                title="Existing position",
+                role_family="leadership",
+                fte=1,
+                is_manager=True,
+                is_active=True,
+            )
+        )
+        connection.execute(
+            insert(employees).values(
+                id=existing_employee,
+                organization_id=ORG_ID,
+                person_id=person_id(1),
+                employee_no="EMP-0001",
+                org_unit_id=MGMT_UNIT_ID,
+                status="active",
+                hire_date=date(2019, 2, 1),
+                fte=1,
+                schedule_id=existing_schedule,
+            )
+        )
+        connection.execute(
+            insert(employment_contracts).values(
+                id=existing_contract,
+                organization_id=ORG_ID,
+                employee_id=existing_employee,
+                contract_no="CIM-2019-001",
+                contract_type="cim",
+                term_type="indefinite",
+                start_date=date(2019, 2, 1),
+                probation_applies=True,
+                weekly_hours=40,
+                fte=1,
+                gross_salary=45000,
+                currency="MDL",
+                effective_from=date(2019, 2, 1),
+                is_current=True,
+            )
+        )
+
+    seed_all(migrated_db.engine)
+
+    with migrated_db.engine.connect() as connection:
+        employee = connection.execute(
+            text("SELECT id, current_contract_id FROM employees WHERE employee_no = 'EMP-0001'")
+        ).one()
+        contract = connection.execute(
+            text(
+                "SELECT id, employee_id FROM employment_contracts WHERE contract_no = 'CIM-2019-001'"
+            )
+        ).one()
+    assert employee.id == existing_employee
+    assert employee.current_contract_id == existing_contract
+    assert contract.id == existing_contract
+    assert contract.employee_id == existing_employee
+    assert count(migrated_db.engine, "employees") == 13
+    assert count(migrated_db.engine, "employment_contracts") == 13
