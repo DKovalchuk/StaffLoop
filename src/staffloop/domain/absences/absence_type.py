@@ -112,6 +112,12 @@ def _annual() -> AbsenceType:
             "prorate_by_fte": False,
             "holidays_excluded": True,
             "first_year_after_months": 6,
+            "grant_by_order": True,
+            "pending_reform_2028": {
+                "entitlement": 22,
+                "unit": "working_days",
+                "effective_from": "2028-01-01",
+            },
         },
         pending_reform=True,
     )
@@ -135,8 +141,10 @@ def _sick() -> AbsenceType:
             "employer_first_calendar_days_per_episode": 5,
             "employer_max_calendar_days_per_year": 15,
             "payer_after_cap": "CNAS",
+            "certificate_required": True,
+            "certificate_due_days": None,
         },
-        variants={"employer_first_days": 5, "employer_max_days_per_year": 15},
+        variants={},
         verify=True,
     )
 
@@ -181,6 +189,7 @@ def _maternity() -> AbsenceType:
             "postnatal_days": 56,
             "complicated_or_twins_days": 140,
             "multiple_or_three_plus_fetuses_days": 182,
+            "return_notice_working_days": 15,
         },
     )
 
@@ -200,7 +209,7 @@ def _parental_paid() -> AbsenceType:
         source_ref="SPEC/03_POLICIES.yaml#absence_types.parental_paid",
         document_kind="birth_certificate",
         verify=True,
-        variants={"max_child_age_months": 36},
+        variants={"max_child_age_months": 36, "return_notice_working_days": 15},
     )
 
 
@@ -219,7 +228,11 @@ def _parental_unpaid() -> AbsenceType:
         source_ref="SPEC/03_POLICIES.yaml#absence_types.parental_unpaid",
         document_kind="birth_certificate",
         verify=True,
-        variants={"min_child_age_months": 36, "max_child_age_months": 48},
+        variants={
+            "min_child_age_months": 36,
+            "max_child_age_months": 48,
+            "return_notice_working_days": 15,
+        },
     )
 
 

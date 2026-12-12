@@ -5,7 +5,7 @@
 # config/policies/leave_approval_v1.yaml so there is a single source of truth.
 meta:
   id: SPEC/06_SEED
-  version: 1.2.5
+  version: 1.2.6
   status: phase_1_seed
   phase: 1
   owner: W2
@@ -2013,7 +2013,7 @@ seed:
       return_notice_working_days: 15
     legal_basis: Codul muncii art. 124, art. 126
     source_ref: SPEC/03_POLICIES.yaml#absence_types.maternity
-    verify: false
+    verify: true
     pending_reform: false
   - id: 0a000000-0000-4000-8000-000000000005
     organization_id: 01000000-0000-4000-8000-000000000001
@@ -2040,7 +2040,7 @@ seed:
       return_notice_working_days: 15
     legal_basis: Codul muncii art. 124, art. 126
     source_ref: SPEC/03_POLICIES.yaml#absence_types.parental_paid
-    verify: false
+    verify: true
     pending_reform: false
   - id: 0a000000-0000-4000-8000-000000000006
     organization_id: 01000000-0000-4000-8000-000000000001
@@ -2065,9 +2065,10 @@ seed:
     variants:
       min_child_age_months: 36
       max_child_age_months: 48
+      return_notice_working_days: 15
     legal_basis: Codul muncii art. 124, art. 126
     source_ref: SPEC/03_POLICIES.yaml#absence_types.parental_unpaid
-    verify: false
+    verify: true
     pending_reform: false
   - id: 0a000000-0000-4000-8000-000000000007
     organization_id: 01000000-0000-4000-8000-000000000001
