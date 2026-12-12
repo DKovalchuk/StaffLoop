@@ -479,6 +479,12 @@ v1 policy; W1's rule order in `03_POLICIES.yaml` is authoritative.
    fractional-day mismatch); and
 5. for `rotation_2_2`, only on-duty days count as working days.
 
+For an `hours` request, `requested_hours` must be a complete finite non-negative map over
+every date of the inclusive range and its total must equal `requested.charged_amount`;
+otherwise the request is invalid with `conflict.hours.invalid` (fail closed). The classifier
+also requires the holiday calendar for an `hours` request so a transferred working day can
+supply capacity; without it the classifier raises `conflict.calendar_required`.
+
 Same-employee overlap is **not** part of this fact; it is rejected earlier by
 `E2_DOMAIN_VALIDATE` (`OVERLAP_EXISTING_ABSENCE`). Rule `730 conflict_schedule` therefore
 means schedule/FTE/capacity incompatibility, not an overlap.
@@ -576,6 +582,10 @@ When evaluating a request, the requester is projected absent for the request dat
 - Hourly request: subtract the requested hours from the requester's remaining hours.
 - If the requester is not scheduled on a date, the request has no effect on that date.
 
+The caller passes the candidate's own `period` when the coverage evaluation range is wider
+than the request; a projection without a period applies to every evaluated date for backwards
+compatibility. T05/T06 must set the period for a request-scoped evaluation.
+
 This is equivalent to W2's "exclude the requester" rule and is applied uniformly.
 
 ### 7.5 Per-day check
@@ -603,6 +613,11 @@ facts exposed to the policy engine are:
 - `coverage.present_staff` = minimum `present_staff` over the required days;
 - `coverage.shortfall` = maximum `shortfall_staff` over the required days;
 - `coverage.affected_units` = sorted list of unit IDs with at least one failed day.
+
+A period with no required day has no failed check: `coverage.ok` is true, `coverage.shortfall`
+is 0 and `coverage.present_staff` is 0 (the minimum over an empty set of required days).
+Non-required detail rows keep their present count but carry `shortfall = 0` and `ok = true`,
+so consumers must gate on `required` before presenting a conflict.
 
 Soft requirements are computed in the detail but do not make `coverage.ok` false; they are
 emitted as alerts. W2 seed marks all requirements `hard` except `COV-HRADM` (`soft`).
@@ -1117,7 +1132,8 @@ holiday weekday (04-13) and one holiday Monday (04-20 is outside), gives 9 worki
 This vector proves the §5.3 mechanism: the source stops being a non-working holiday and the
 target becomes non-working. The source calendar day is therefore chargeable; a transfer does
 not create a second free day. W1 must decide whether the production 2026 calendar uses these
-transfers.
+transfers; `config/calendars/md-2026.yaml` deliberately encodes none, so the default remains
+"a weekend holiday is not automatically transferred".
 
 ### 13.4 Schedule pattern vectors
 
