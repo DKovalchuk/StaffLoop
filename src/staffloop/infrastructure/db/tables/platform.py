@@ -114,3 +114,30 @@ demo_state = sa.Table(
     ),
     sa.Column("version", sa.Integer, nullable=False, server_default=sa.text("0")),
 )
+
+
+idempotency_keys = sa.Table(
+    "idempotency_keys",
+    Base.metadata,
+    sa.Column("id", sa.Uuid, primary_key=True, server_default=sa.text("gen_random_uuid()")),
+    sa.Column("organization_id", sa.Uuid, sa.ForeignKey("organizations.id"), nullable=False),
+    sa.Column("principal_type", sa.Text, nullable=False),
+    sa.Column("principal_id", sa.Uuid, nullable=True),
+    sa.Column("method", sa.Text, nullable=False),
+    sa.Column("path", sa.Text, nullable=False),
+    sa.Column("idempotency_key", sa.Text, nullable=False),
+    sa.Column("request_hash", sa.Text, nullable=False),
+    sa.Column("state", sa.Text, nullable=False, server_default=sa.text("'in_progress'")),
+    sa.Column("response_status", sa.Integer, nullable=True),
+    sa.Column("response_body", JSON, nullable=True),
+    sa.Column("resource_id", sa.Uuid, nullable=True),
+    sa.Column("locked_until", sa.DateTime(timezone=True), nullable=True),
+    sa.Column("expires_at", sa.DateTime(timezone=True), nullable=False),
+    sa.Column(
+        "created_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.text("now()")
+    ),
+    sa.Column(
+        "updated_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.text("now()")
+    ),
+    sa.Column("version", sa.Integer, nullable=False, server_default=sa.text("0")),
+)

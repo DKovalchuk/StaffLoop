@@ -85,7 +85,7 @@ class UserRoleAssignment(AggregateRoot[UUID]):
     def revoke(self, *, at: datetime) -> None:
         """Close the window at ``at``; a second revoke keeps the first instant."""
         self._require_aware(at)
-        if at < self.valid_from:
+        if at <= self.valid_from:
             raise InvariantViolation("assignment.revoke.before_start")
         if self.valid_to is not None and self.valid_to <= at:
             return

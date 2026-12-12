@@ -212,9 +212,17 @@ x-idempotency:
     A repeated key with the same request hash returns the stored response, the same status,
     and `Idempotency-Replayed: true`. The effect is not repeated.
   payload_mismatch: 409 `idempotency_key_reused`
-  in_flight: 409 `idempotency_in_progress` with Retry-After
+  in_flight: >
+    A concurrent duplicate is serialized on the unique claim row: it waits for the first
+    transaction, then replays the stored response and never executes. If the first
+    transaction aborts, the claim disappears and the retry proceeds. The 409
+    `idempotency_in_progress` code is reserved for the shared claim store (T06+) and is not
+    returned by the current transaction-scoped guard.
   invalid_key: 400 `invalid_idempotency_key`
-  storage_rule: only completed 2xx/4xx application responses are stored; 5xx responses are not
+  storage_rule: >
+    Completed 2xx responses are stored and replayed. A failed (4xx/5xx) request rolls back
+    with its claim and is re-executed on retry. Storing 4xx responses arrives with the
+    shared claim store in T06.
   agent_tool_rule: >
     The key is required on the confirm call, not on dry_run. Preview is bound to the
     confirm token; replay of a confirmed call returns the original result.
@@ -1388,6 +1396,309 @@ paths:
         '500':
           $ref: '#/components/responses/InternalServerError'
 
+
+  /admin/roles:
+    get:
+      tags: [admin]
+      operationId: admin_roles_list
+      summary: List roles and their permission matrix
+      description: |
+        Roles are configuration data; the permission catalogue is code-owned (ADR-0012).
+        Reading the matrix requires `admin.role.manage` in the effective grant. No system
+        role carries `admin.*` by default; an administrator role is provisioned explicitly
+        and audited (SPEC/13_RBAC_MATRIX.md §3.2).
+      security:
+        - sessionCookie: []
+      x-rbac:
+        permissions: [admin.role.manage]
+        abac: company
+      x-audit: read_access
+      responses:
+        '200':
+          description: Roles ordered by rank and code.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RoleList'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /admin/roles/{code}/permissions:
+    put:
+      tags: [admin]
+      operationId: admin_role_permissions_update
+      summary: Replace a role permission set
+      description: |
+        Replaces the role's permission set. The permission codes must exist in the
+        code-owned catalogue; unknown codes are rejected. The change is optimistic-locked
+        by `expected_version` and emits `role.updated` so a permission cache can invalidate.
+      security:
+        - sessionCookie: []
+      x-rbac:
+        permissions: [admin.role.manage]
+        abac: company
+      x-csrf: required
+      x-idempotency: required
+      x-audit: mutation
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - name: code
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RolePermissionsUpdateRequest'
+      responses:
+        '200':
+          description: Updated role.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RoleAdminView'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /admin/assignments:
+    get:
+      tags: [admin]
+      operationId: admin_assignments_list
+      summary: List a user's scoped role assignments
+      security:
+        - sessionCookie: []
+      x-rbac:
+        permissions: [admin.assignment.manage]
+        abac: company
+      x-audit: read_access
+      parameters:
+        - name: user_id
+          in: query
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Assignments, active and historical.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AssignmentList'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+    post:
+      tags: [admin]
+      operationId: admin_assignments_create
+      summary: Grant a role with scope and validity window
+      description: |
+        Scope belongs to the assignment, not to the role. An `org_unit` assignment requires
+        `scope_id`. Every grant is audited and emits `assignment.granted`.
+      security:
+        - sessionCookie: []
+      x-rbac:
+        permissions: [admin.assignment.manage]
+        abac: company
+      x-csrf: required
+      x-idempotency: required
+      x-audit: mutation
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AssignmentCreateRequest'
+      responses:
+        '201':
+          description: Assignment granted.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AssignmentView'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /admin/assignments/{assignment_id}/revoke:
+    post:
+      tags: [admin]
+      operationId: admin_assignments_revoke
+      summary: Close an assignment window
+      description: |
+        Revocation closes `valid_to`; the row stays for history. The assignment is
+        optimistic-locked and emits `assignment.revoked`.
+      security:
+        - sessionCookie: []
+      x-rbac:
+        permissions: [admin.assignment.manage]
+        abac: company
+      x-csrf: required
+      x-idempotency: required
+      x-audit: mutation
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - name: assignment_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AssignmentRevokeRequest'
+      responses:
+        '200':
+          description: Assignment revoked.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AssignmentView'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /admin/reference-labels:
+    get:
+      tags: [admin]
+      operationId: admin_reference_labels_list
+      summary: List translated dictionary labels for a namespace
+      security:
+        - sessionCookie: []
+      x-rbac:
+        permissions: [admin.reference.manage]
+        abac: company
+      x-audit: read_access
+      parameters:
+        - name: namespace
+          in: query
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Labels in the requested namespace.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReferenceLabelList'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /admin/reference-labels/{namespace_code}/{item_code}/{locale_code}:
+    put:
+      tags: [admin]
+      operationId: admin_reference_label_update
+      summary: Upsert one translated dictionary label
+      description: |
+        Reference labels translate configurable dictionary items. The namespace, item,
+        locale, and label are validated by the domain value object. The upsert is audited
+        and emits `reference.updated`.
+      security:
+        - sessionCookie: []
+      x-rbac:
+        permissions: [admin.reference.manage]
+        abac: company
+      x-csrf: required
+      x-idempotency: required
+      x-audit: mutation
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - name: namespace_code
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: item_code
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: locale_code
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReferenceLabelUpdateRequest'
+      responses:
+        '200':
+          description: Stored label.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReferenceLabelView'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
 
   /hr/requisitions:
     get:
@@ -2790,6 +3101,157 @@ components:
         detail:
           type: string
 
+    RoleAdminView:
+      type: object
+      additionalProperties: false
+      required: [id, code, scope_kind, rank, is_system, permissions, version]
+      properties:
+        id:
+          type: string
+          format: uuid
+        code:
+          type: string
+        scope_kind:
+          type: string
+          enum: [self, org_unit_subtree, company, finance, assignment]
+        rank:
+          type: integer
+          minimum: 0
+        is_system:
+          type: boolean
+        permissions:
+          type: array
+          items:
+            type: string
+        version:
+          type: integer
+          minimum: 0
+    RoleList:
+      type: object
+      additionalProperties: false
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/RoleAdminView'
+    RolePermissionsUpdateRequest:
+      type: object
+      additionalProperties: false
+      required: [permission_codes, expected_version]
+      properties:
+        permission_codes:
+          type: array
+          items:
+            type: string
+        expected_version:
+          type: integer
+          minimum: 0
+    AssignmentView:
+      type: object
+      additionalProperties: false
+      required: [id, user_id, role_code, scope_type, scope_id, valid_from, valid_to, is_active, version]
+      properties:
+        id:
+          type: string
+          format: uuid
+        user_id:
+          type: string
+          format: uuid
+        role_code:
+          type: string
+        scope_type:
+          type: string
+          enum: [self, org_unit, company]
+        scope_id:
+          type: [string, "null"]
+          format: uuid
+        valid_from:
+          type: string
+          format: date-time
+        valid_to:
+          type: [string, "null"]
+          format: date-time
+        is_active:
+          type: boolean
+        version:
+          type: integer
+          minimum: 0
+    AssignmentList:
+      type: object
+      additionalProperties: false
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/AssignmentView'
+    AssignmentCreateRequest:
+      type: object
+      additionalProperties: false
+      required: [user_id, role_code, scope_type, valid_from]
+      properties:
+        user_id:
+          type: string
+          format: uuid
+        role_code:
+          type: string
+        scope_type:
+          type: string
+          enum: [self, org_unit, company]
+        scope_id:
+          type: [string, "null"]
+          format: uuid
+        valid_from:
+          type: string
+          format: date-time
+        valid_to:
+          type: [string, "null"]
+          format: date-time
+        reason:
+          type: [string, "null"]
+    AssignmentRevokeRequest:
+      type: object
+      additionalProperties: false
+      required: [expected_version]
+      properties:
+        expected_version:
+          type: integer
+          minimum: 0
+    ReferenceLabelView:
+      type: object
+      additionalProperties: false
+      required: [namespace_code, item_code, locale_code, label]
+      properties:
+        namespace_code:
+          type: string
+        item_code:
+          type: string
+        locale_code:
+          type: string
+        label:
+          type: string
+        description:
+          type: [string, "null"]
+    ReferenceLabelList:
+      type: object
+      additionalProperties: false
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/ReferenceLabelView'
+    ReferenceLabelUpdateRequest:
+      type: object
+      additionalProperties: false
+      required: [label]
+      properties:
+        label:
+          type: string
+          minLength: 1
+        description:
+          type: [string, "null"]
     Role:
       type: string
       description: >
