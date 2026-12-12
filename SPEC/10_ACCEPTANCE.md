@@ -182,7 +182,8 @@ days; unpaid leave does not exceed 120 calendar days without explicit policy; ma
 126/140/182 according to the case.
 
 Key assertions: balance affects eligibility; FTE/schedule; probation; document requirements;
-clear rejection reasons.
+clear rejection reasons. The split rule requires at least one part of 14 calendar days, not
+every part: 13+15 is valid and 10+10+8 is rejected (Codul muncii art. 115(5)).
 
 ## Non-functional acceptance (Phase 1 DoD)
 

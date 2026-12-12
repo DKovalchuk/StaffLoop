@@ -24,9 +24,14 @@ Feature: AC-16 Leave validity
     When the leave is split into 14 and 14 calendar days
     Then both parts pass validity validation
 
-  Scenario: A split with no part of at least fourteen calendar days is rejected
+  Scenario: A split with one short and one long part is accepted
     Given an employee with 28 calendar days of annual leave
     When the leave is split into 13 and 15 calendar days
+    Then both parts pass validity validation
+
+  Scenario: A split with no part of at least fourteen calendar days is rejected
+    Given an employee with 28 calendar days of annual leave
+    When the leave is split into 10, 10 and 8 calendar days
     Then the split is rejected
     And the reason cites the minimum 14-day part rule
 
