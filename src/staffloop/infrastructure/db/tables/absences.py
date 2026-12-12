@@ -83,7 +83,11 @@ absences = sa.Table(
     sa.Column("working_days_count", sa.Numeric(8, 2), nullable=False),
     sa.Column("hours_count", sa.Numeric(8, 2), nullable=False),
     sa.Column("document_id", sa.Uuid, nullable=True),
+    sa.Column("pay_split", JSON, nullable=True),
+    sa.Column("coverage_snapshot", JSON, nullable=True),
     sa.Column("coverage_alert", sa.Boolean, nullable=False),
+    sa.Column("recorded_by_user_id", sa.Uuid, nullable=True),
+    sa.Column("recorded_at", sa.DateTime(timezone=True), nullable=True),
     sa.Column(
         "created_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.text("now()")
     ),

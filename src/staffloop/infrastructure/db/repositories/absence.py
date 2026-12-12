@@ -64,6 +64,19 @@ class SqlLeaveBalanceRepository:
         self._session.flush()
 
     def save(self, balance: LeaveBalance, *, expected_version: int) -> None:
+        values = balance_to_row(balance)
+        mutable = {
+            key: values[key]
+            for key in (
+                "entitlement_days",
+                "carried_over_days",
+                "used_days",
+                "pending_days",
+                "adjustment_days",
+                "expires_at",
+                "version",
+            )
+        }
         result = cast(
             "CursorResult[Any]",
             self._session.execute(
@@ -72,7 +85,7 @@ class SqlLeaveBalanceRepository:
                     leave_balances.c.id == balance.id,
                     leave_balances.c.version == expected_version,
                 )
-                .values(**balance_to_row(balance))
+                .values(**mutable)
             ),
         )
         if result.rowcount == 0:
@@ -100,12 +113,16 @@ class SqlAbsenceRepository:
         self._session.flush()
 
     def save(self, absence: Absence, *, expected_version: int) -> None:
+        values = absence_to_row(absence)
+        mutable = {
+            key: values[key] for key in ("status", "document_id", "coverage_alert", "version")
+        }
         result = cast(
             "CursorResult[Any]",
             self._session.execute(
                 update(absences)
                 .where(absences.c.id == absence.id, absences.c.version == expected_version)
-                .values(**absence_to_row(absence))
+                .values(**mutable)
             ),
         )
         if result.rowcount == 0:

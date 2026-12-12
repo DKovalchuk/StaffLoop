@@ -50,7 +50,11 @@ class AbsenceType:
     min_split_part_days: Decimal | None = None
     legal_basis: str | None = None
     source_ref: str | None = None
+    document_kind: str | None = None
+    payment_config: dict[str, Any] = field(default_factory=dict, compare=False)
     variants: dict[str, Any] = field(default_factory=dict, compare=False)
+    verify: bool = False
+    pending_reform: bool = False
     is_active: bool = True
 
     def __post_init__(self) -> None:
@@ -66,6 +70,8 @@ class AbsenceType:
             raise InvariantViolation("absence.approval.required")
         if self.document_gate and not self.requires_documents:
             raise InvariantViolation("absence.document_gate.requires_documents")
+        if self.document_kind is not None and not self.requires_documents:
+            raise InvariantViolation("absence.document_kind.requires_documents")
         if self.statutory and (not self.legal_basis or not self.source_ref):
             raise InvariantViolation("absence.statutory.legal_source_required")
         if self.policy_only and (self.legal_basis is not None or self.source_ref is not None):
@@ -80,6 +86,7 @@ class AbsenceType:
                     "absence.limit.invalid", details={"field": field_name, "value": str(value)}
                 )
         object.__setattr__(self, "variants", dict(self.variants))
+        object.__setattr__(self, "payment_config", dict(self.payment_config))
 
     def with_active(self, active: bool) -> AbsenceType:
         """Return a copy with a different active flag (used by tests/admin reads)."""
@@ -106,6 +113,7 @@ def _annual() -> AbsenceType:
             "holidays_excluded": True,
             "first_year_after_months": 6,
         },
+        pending_reform=True,
     )
 
 
@@ -122,7 +130,14 @@ def _sick() -> AbsenceType:
         policy_only=False,
         legal_basis="Sick pay rules and CNAS FAQ; no Codul muncii article for the split",
         source_ref="SPEC/03_POLICIES.yaml#sick_flow",
+        document_kind="medical_certificate",
+        payment_config={
+            "employer_first_calendar_days_per_episode": 5,
+            "employer_max_calendar_days_per_year": 15,
+            "payer_after_cap": "CNAS",
+        },
         variants={"employer_first_days": 5, "employer_max_days_per_year": 15},
+        verify=True,
     )
 
 
@@ -158,6 +173,8 @@ def _maternity() -> AbsenceType:
         max_days_per_year=Decimal("182"),
         legal_basis="Codul muncii art. 124, art. 126",
         source_ref="SPEC/03_POLICIES.yaml#absence_types.maternity",
+        document_kind="medical_certificate",
+        verify=True,
         variants={
             "default_days": 126,
             "prenatal_days": 70,
@@ -181,6 +198,8 @@ def _parental_paid() -> AbsenceType:
         policy_only=False,
         legal_basis="Codul muncii art. 124, art. 126",
         source_ref="SPEC/03_POLICIES.yaml#absence_types.parental_paid",
+        document_kind="birth_certificate",
+        verify=True,
         variants={"max_child_age_months": 36},
     )
 
@@ -198,6 +217,8 @@ def _parental_unpaid() -> AbsenceType:
         policy_only=False,
         legal_basis="Codul muncii art. 124, art. 126",
         source_ref="SPEC/03_POLICIES.yaml#absence_types.parental_unpaid",
+        document_kind="birth_certificate",
+        verify=True,
         variants={"min_child_age_months": 36, "max_child_age_months": 48},
     )
 

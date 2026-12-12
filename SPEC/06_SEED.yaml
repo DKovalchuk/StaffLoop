@@ -5,7 +5,7 @@
 # config/policies/leave_approval_v1.yaml so there is a single source of truth.
 meta:
   id: SPEC/06_SEED
-  version: 1.2.4
+  version: 1.2.5
   status: phase_1_seed
   phase: 1
   owner: W2
@@ -1902,7 +1902,6 @@ seed:
     updated_at: '2025-12-01T00:00:00Z'
     version: 0
     code: annual
-    name_key: absence.annual
     unit: calendar_days
     requires_approval: true
     requires_documents: false
@@ -1936,7 +1935,6 @@ seed:
     updated_at: '2025-12-01T00:00:00Z'
     version: 0
     code: sick
-    name_key: absence.sick
     unit: calendar_days
     requires_approval: false
     requires_documents: true
@@ -1967,7 +1965,6 @@ seed:
     updated_at: '2025-12-01T00:00:00Z'
     version: 0
     code: unpaid
-    name_key: absence.unpaid
     unit: calendar_days
     requires_approval: true
     requires_documents: false
@@ -1994,7 +1991,6 @@ seed:
     updated_at: '2025-12-01T00:00:00Z'
     version: 0
     code: maternity
-    name_key: absence.maternity
     unit: calendar_days
     requires_approval: true
     requires_documents: true
@@ -2026,7 +2022,6 @@ seed:
     updated_at: '2025-12-01T00:00:00Z'
     version: 0
     code: parental_paid
-    name_key: absence.parental_paid
     unit: calendar_days
     requires_approval: true
     requires_documents: true
@@ -2054,7 +2049,6 @@ seed:
     updated_at: '2025-12-01T00:00:00Z'
     version: 0
     code: parental_unpaid
-    name_key: absence.parental_unpaid
     unit: calendar_days
     requires_approval: true
     requires_documents: true
@@ -2082,7 +2076,6 @@ seed:
     updated_at: '2025-12-01T00:00:00Z'
     version: 0
     code: time_off
-    name_key: absence.time_off
     unit: hours
     requires_approval: true
     requires_documents: false

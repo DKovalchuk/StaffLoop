@@ -26,32 +26,13 @@ def absence_type_to_domain(row: Any) -> AbsenceType:
         min_split_part_days=row.min_split_part_days,
         legal_basis=row.legal_basis,
         source_ref=row.source_ref,
+        document_kind=row.document_kind,
+        payment_config=dict(row.payment_config or {}),
         variants=dict(row.variants or {}),
+        verify=row.verify,
+        pending_reform=row.pending_reform,
         is_active=row.is_active,
     )
-
-
-def absence_type_to_row(absence_type: AbsenceType) -> dict[str, Any]:
-    return {
-        "code": absence_type.code.value,
-        "unit": absence_type.unit.value,
-        "requires_approval": absence_type.requires_approval,
-        "requires_documents": absence_type.requires_documents,
-        "document_gate": absence_type.document_gate,
-        "coverage_alert": absence_type.coverage_alert,
-        "paid": absence_type.paid,
-        "statutory": absence_type.statutory,
-        "policy_only": absence_type.policy_only,
-        "max_days_per_year": absence_type.max_days_per_year,
-        "max_days_per_request": absence_type.max_days_per_request,
-        "min_split_part_days": absence_type.min_split_part_days,
-        "variants": dict(absence_type.variants),
-        "legal_basis": absence_type.legal_basis,
-        "source_ref": absence_type.source_ref,
-        "verify": False,
-        "pending_reform": False,
-        "is_active": absence_type.is_active,
-    }
 
 
 def balance_to_domain(row: Any) -> LeaveBalance:
