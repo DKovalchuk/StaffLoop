@@ -1,0 +1,60 @@
+name: CD Staging
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+
+permissions:
+  contents: read
+  packages: read
+  actions: read
+
+concurrency:
+  group: cd-staging
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: >-
+      vars.CD_ENABLED == 'true' &&
+      github.event.workflow_run.conclusion == 'success'
+    runs-on: [self-hosted, linux, staging]
+    timeout-minutes: 25
+    environment: staging
+    env:
+      IMAGE: ghcr.io/dkovalchuk/staffloop
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: image-digest
+          run-id: ${{ github.event.workflow_run.id }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Deploy the tested digest
+        shell: bash
+        run: |
+          set -euo pipefail
+          DIGEST="$(cat image-digest.txt)"
+          echo "IMAGE=${IMAGE}@${DIGEST}" >> "$GITHUB_ENV"
+          docker compose -f compose.staging.yaml --env-file .env.staging pull
+          docker compose -f compose.staging.yaml --env-file .env.staging run --rm migrate
+          docker compose -f compose.staging.yaml --env-file .env.staging up -d --remove-orphans
+          for _ in $(seq 1 60); do
+            if curl -fsS http://127.0.0.1:8001/healthz && \
+               curl -fsS http://127.0.0.1:8001/readyz && \
+               curl -fsS http://127.0.0.1:8001/version; then
+              exit 0
+            fi
+            sleep 2
+          done
+          docker compose -f compose.staging.yaml --env-file .env.staging logs
+          exit 1

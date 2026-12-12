@@ -1,0 +1,46 @@
+name: Rollback Staging
+
+on:
+  workflow_dispatch:
+    inputs:
+      digest:
+        description: Image digest to redeploy (sha256:...)
+        required: true
+        type: string
+
+permissions:
+  contents: read
+  packages: read
+
+concurrency:
+  group: cd-staging
+  cancel-in-progress: false
+
+jobs:
+  rollback:
+    if: vars.CD_ENABLED == 'true'
+    runs-on: [self-hosted, linux, staging]
+    timeout-minutes: 15
+    environment: staging
+    env:
+      IMAGE: ghcr.io/dkovalchuk/staffloop
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Redeploy the previous digest
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "IMAGE=${IMAGE}@${{ inputs.digest }}" >> "$GITHUB_ENV"
+          docker compose -f compose.staging.yaml --env-file .env.staging pull
+          docker compose -f compose.staging.yaml --env-file .env.staging up -d --remove-orphans
+          for _ in $(seq 1 60); do
+            if curl -fsS http://127.0.0.1:8001/healthz; then exit 0; fi
+            sleep 2
+          done
+          docker compose -f compose.staging.yaml --env-file .env.staging logs
+          exit 1
