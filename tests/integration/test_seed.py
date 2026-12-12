@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import UTC, datetime
+from decimal import Decimal
 from pathlib import Path
 from uuid import uuid4
 
@@ -12,10 +13,8 @@ from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from staffloop.bootstrap.seed.absences import (
-    ABSENCE_TYPE_IDS,
     absence_type_rows,
     accrual_rule_rows,
-    delegation_rule_rows,
 )
 from staffloop.bootstrap.seed.personas import (
     ASSIGNMENTS,
@@ -418,13 +417,12 @@ def test_absence_type_seed_metadata_matches_presets(migrated_db: MigratedDb) -> 
         assert row["document_gate"] is absence_type.document_gate
 
 
-def test_seeded_absence_rows_match_the_source_rows(migrated_db: MigratedDb) -> None:
+def test_seeded_absence_rows_match_spec_06(migrated_db: MigratedDb) -> None:
     seed_all(migrated_db.engine)
-    expected_types = {row["code"]: row for row in absence_type_rows(ORG_ID)}
-    expected_rules = {row["code"]: row for row in accrual_rule_rows(ORG_ID)}
-    expected_delegation = delegation_rule_rows(
-        ORG_ID, {index: user_id(index) for index in range(1, 15)}
-    )[0]
+    spec = yaml.safe_load((Path(__file__).resolve().parents[2] / "SPEC/06_SEED.yaml").read_text())
+    spec_types = {row["code"]: row for row in spec["seed"]["absence_types"]}
+    spec_rules = {row["code"]: row for row in spec["seed"]["accrual_rules"]}
+    spec_delegation = spec["seed"]["delegation_rules"][0]
 
     with migrated_db.engine.connect() as connection:
         type_rows = connection.execute(text("SELECT * FROM absence_types")).mappings().all()
@@ -433,7 +431,9 @@ def test_seeded_absence_rows_match_the_source_rows(migrated_db: MigratedDb) -> N
 
     assert len(type_rows) == 7
     for row in type_rows:
-        expected = expected_types[row["code"]]
+        expected = spec_types[row["code"]]
+        assert str(row["id"]) == expected["id"]
+        assert str(row["organization_id"]) == expected["organization_id"]
         for field in (
             "unit",
             "requires_approval",
@@ -449,43 +449,49 @@ def test_seeded_absence_rows_match_the_source_rows(migrated_db: MigratedDb) -> N
             "min_split_part_days",
             "payment_config",
             "variants",
+            "legal_basis",
+            "source_ref",
             "verify",
             "pending_reform",
             "is_active",
         ):
-            assert row[field] == expected[field], (row["code"], field)
+            actual = row[field]
+            wanted = expected.get(field)
+            if field in {"max_days_per_year", "max_days_per_request", "min_split_part_days"}:
+                assert actual == (Decimal(str(wanted)) if wanted is not None else None), (
+                    row["code"],
+                    field,
+                )
+            else:
+                assert actual == wanted, (row["code"], field)
 
     assert len(rule_rows) == 3
     for row in rule_rows:
-        expected = expected_rules[row["code"]]
-        assert (
-            row["absence_type_id"]
-            == ABSENCE_TYPE_IDS[
-                __import__(
-                    "staffloop.bootstrap.seed.absences", fromlist=["ACCRUAL_RULE_TYPES"]
-                ).ACCRUAL_RULE_TYPES[row["code"]]
-            ]
-        )
-        for field in (
-            "method",
-            "days_per_year",
-            "waiting_period_months",
-            "prorate_by_fte",
-            "effective_from",
-            "effective_to",
-            "verify",
-            "pending_reform",
-            "is_active",
-        ):
-            assert row[field] == expected[field], (row["code"], field)
+        expected = spec_rules[row["code"]]
+        assert str(row["id"]) == expected["id"]
+        assert str(row["absence_type_id"]) == expected["absence_type_id"]
+        assert row["method"] == expected["method"]
+        assert row["days_per_year"] == Decimal(str(expected["days_per_year"]))
+        assert row["waiting_period_months"] == expected["waiting_period_months"]
+        assert row["prorate_by_fte"] is expected["prorate_by_fte"]
+        assert row["effective_from"].isoformat() == expected["effective_from"]
+        assert row["legal_basis"] == expected["legal_basis"]
+        assert row["source_ref"] == expected["source_ref"]
+        assert row["verify"] is expected["verify"]
+        assert row["pending_reform"] is expected["pending_reform"]
+        assert row["is_active"] is expected["is_active"]
 
-    assert delegation["delegator_user_id"] == user_id(2)
-    assert delegation["delegate_user_id"] == user_id(1)
-    assert delegation["created_by_user_id"] == user_id(14)
-    assert delegation["scope"] == "all"
-    assert delegation["reason_code"] == "maternity_leave"
-    assert delegation["starts_at"] == expected_delegation["starts_at"]
-    assert delegation["ends_at"] == expected_delegation["ends_at"]
+    assert str(delegation["id"]) == spec_delegation["id"]
+    assert str(delegation["organization_id"]) == spec_delegation["organization_id"]
+    assert str(delegation["delegator_user_id"]) == spec_delegation["delegator_user_id"]
+    assert str(delegation["delegate_user_id"]) == spec_delegation["delegate_user_id"]
+    assert str(delegation["created_by_user_id"]) == spec_delegation["created_by_user_id"]
+    assert delegation["scope"] == spec_delegation["scope"]
+    assert delegation["reason_code"] == spec_delegation["reason_code"]
+    assert delegation["reason"] == spec_delegation["reason"]
+    assert delegation["starts_at"] == datetime.fromisoformat(spec_delegation["starts_at"])
+    assert delegation["ends_at"] == datetime.fromisoformat(spec_delegation["ends_at"])
+    assert delegation["is_active"] is spec_delegation["is_active"]
     assert delegation["revoked_at"] is None
 
 

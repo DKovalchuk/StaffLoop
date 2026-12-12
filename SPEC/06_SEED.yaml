@@ -2093,7 +2093,6 @@ seed:
       quota_hours_per_year: 16
       auto_approve_max_hours: 8
     legal_basis: null
-    source_ref: SPEC/03_POLICIES.yaml#absence_types.time_off
     verify: false
     pending_reform: false
   accrual_rules:

@@ -128,6 +128,15 @@ def test_demo_reset_fails_closed_without_explicit_authorization() -> None:
 
 
 def test_absence_type_ids_are_explicit_and_stable() -> None:
-    assert len(ABSENCE_TYPE_IDS) == 7
-    assert ABSENCE_TYPE_IDS[AbsenceCode.ANNUAL].hex == "0a000000000040008000000000000001"
-    assert ABSENCE_TYPE_IDS[AbsenceCode.TIME_OFF].hex == "0a000000000040008000000000000007"
+    from uuid import UUID
+
+    expected = {
+        AbsenceCode.ANNUAL: UUID("0a000000-0000-4000-8000-000000000001"),
+        AbsenceCode.SICK: UUID("0a000000-0000-4000-8000-000000000002"),
+        AbsenceCode.UNPAID: UUID("0a000000-0000-4000-8000-000000000003"),
+        AbsenceCode.MATERNITY: UUID("0a000000-0000-4000-8000-000000000004"),
+        AbsenceCode.PARENTAL_PAID: UUID("0a000000-0000-4000-8000-000000000005"),
+        AbsenceCode.PARENTAL_UNPAID: UUID("0a000000-0000-4000-8000-000000000006"),
+        AbsenceCode.TIME_OFF: UUID("0a000000-0000-4000-8000-000000000007"),
+    }
+    assert expected == ABSENCE_TYPE_IDS
