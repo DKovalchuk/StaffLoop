@@ -11,7 +11,26 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Docs: Phase 1 roadmap updated after T03 (three stacked PRs) and T04 (conditional); the
   Phase 1 open questions Q-01…Q-10 are resolved from the spec, and SPEC/13 §14.2/§14.6 now
   record the accepted delegation-management gap and the administrator-bootstrap decision.
-- Spec v1.3.0 (T04): `coverage_requirements` now records `applies_on`, `days_of_week` and
+- Policy alternatives (T05c): coverage/blackout/notice-aware alternative-window generation
+  with the SPEC/14 §9.9 unit vector, the deterministic slack/balance/distance ranking, strict
+  blackout and balance-shortfall shortened windows; the engine attaches alternatives only for
+  outcomes whose rule requires or triggers them; AC-02 auto-approve/veto and AC-03 conflict
+  acceptance are bound at the policy boundary. Spec clarifications: sick document gate uses
+  `needs_documents` before recording, and `alternatives.reason_code` carries
+  `NO_VALID_ALTERNATIVE` (SPEC_VERSION `1.3.3`).
+- Policy evaluation (T05b): pre-rule SoD/delegation resolver with the §8.7 golden chains,
+  deterministic first-match evaluator with `G_FACTS_COMPLETE`/`G_SOD` guards and fail-closed
+  `EVALUATION_ERROR`, the full DecisionTrace v1 payload reproducing the §9.5 golden facts hash
+  and veto window, trace replay with `REPLAY_OK`/`TRACE_TAMPERED`/`POLICY_MISMATCH`/
+  `REPLAY_ENGINE_MISMATCH`/`REPLAY_DIFF`, the veto authorization vectors, and the per-day sick
+  pay-split calculator with the cross-year vectors.
+- Policy catalogue foundation (T05a): closed fact vocabulary with canonical SHA-256
+  snapshots, typed `all`/`any`/`not` condition AST with compile-time null guards, depth/leaf
+  limits and fail-closed evaluation; policy document compiler with unique rule IDs and
+  priorities, declared-outcome and fallback-totality checks, immutable content hashes; the
+  executable v1 catalogue plus the 2028 `leave_approval@2` fixture (22 working days, split
+  rule disabled) and Europe/Chisinau effective-dated selection. SPEC/15 clarifies decimal
+  canonicalisation, unit inheritance and later-version supersession (SPEC_VERSION `1.3.1`).- Spec v1.3.0 (T04): `coverage_requirements` now records `applies_on`, `days_of_week` and
   `includes_holidays` (SPEC/02, SPEC/11, migration 0003); SPEC/14 documents the
   working-days/all-days semantics, the 16/192 rotation pattern versus the 15/180 calendar-
   adjusted charge, the §5.3 transfer vectors (2/8 charged days), the paid-hours rule for
@@ -119,3 +138,14 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ### Security
 
 - Private repository; no secrets committed; offline demo remains the default.
+
+### Fixed
+
+- T05 review fixes: replay now reproduces `G_FACTS_COMPLETE` and `G_SOD` guard traces; the
+  engine rejects a forged/requester-containing chain and a `balance.unit` mismatch; policy
+  documents verify their content hash, declared-fact closure, director owner role and trace
+  size; `scope`/`metadata`, veto and alternatives configuration blocks are loaded as policy
+  data; delegation role/org scope and ambiguity are enforced; sick split requires the start
+  year; alternatives carry `NO_VALID_ALTERNATIVE`/`BALANCE_INSUFFICIENT` reasons and a
+  dimension-tested ranking. SPEC_VERSION `1.3.4`.
+

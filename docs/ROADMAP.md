@@ -31,7 +31,9 @@ T03 закрыт тремя stacked-PR: T03a — auth/session и audit actor con
 T03b — RBAC/ABAC, SoD и delegation; T03c — admin API и idempotency (PR #33–#35).
 T04 условно завершён: availability engine и coverage/blackout/accrual влиты, проверка
 AC-02/AC-03/AC-13/AC-16 вынесена в T16.
-Следующий шаг — T05 (policy engine), затем T06 (requests/approvals/outbox).
+T05 (policy engine: AST, версии, trace, replay, veto, alternatives) влит и проверен на
+доменном уровне; AC-02/03/16 API-bound evidence — T16, персистентность — T06.
+Следующий шаг — T06 (requests/approvals/outbox).
 
 ## Phase 1 — реализация Tier-0
 
@@ -41,7 +43,7 @@ AC-02/AC-03/AC-13/AC-16 вынесена в T16.
 | T02 | Домен, SQLAlchemy models/mappers, Alembic, seed, virtual clock, audit/outbox — **готово** (T02a схема/аудит/часы; v2 identity/RBAC/справочники; T02b домен + seed `2.2.0`) | T01 | 6 ч |
 | T03 | Auth/session, RBAC/ABAC, role switcher, SoD, delegation, admin API — **готово** (T03a auth/session + audit; T03b RBAC/ABAC/SoD/delegation; T03c admin API + idempotency; PR #33–#35) | T02 | 2,5 ч |
 | T04 | Availability, schedules, holidays, accrual, coverage — **условно готово** (AC-02/03/13/16 — T16) | T02 | 3,5 ч |
-| T05 | Policy engine, AST, versions, trace, alternatives, veto | T04 | 3,5 ч |
+| T05 | Policy engine, AST, versions, trace, alternatives, veto — **готово условно** (AC-02/03/16 API → T16) | T04 | 3,5 ч |
 | T06 | Requests/approvals, reservations, outbox, idempotency, notifications | T05 | 3,5 ч |
 | T07 | UI shell, cabinet, manager, calendar, NL box, trace viewer, ledger | T06 | 3,5 ч |
 | T08 | Hiring track | T04 | 3,5 ч |

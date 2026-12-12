@@ -1,0 +1,40 @@
+# StaffLoop leave approval policy v2 - 2028 reform fixture (AC-15).
+# Synthetic effective-dating fixture, not a legal prediction and not in force in 2026.
+# Normative sources: SPEC/03_POLICIES.yaml (policy_versions leave_approval@2) and
+# SPEC/15_POLICY_ENGINE.md section 5.5. Every v1 rule is inherited unchanged; only the annual
+# entitlement, its unit and the split rule change because the brief does not specify the 2028
+# split rule (verify: true, OQ-LEGAL-12).
+
+inherits: leave_approval_v1.yaml
+
+policy:
+  version: 2
+  name: Leave approval policy v2 (2028 reform fixture)
+  description: >-
+    AC-15 effective-dating fixture: 22 working days of annual leave from 2028-01-01.
+    Synthetic; not a legal prediction and not applied in 2026.
+  status: fixture
+  effective_from: 2028-01-01
+  effective_to: null
+  approved_by: null
+  approved_on: null
+  fixture_for: AC-15
+  verify: true
+  pending_reform: true
+
+constants:
+  annual_min_days: 22
+  annual_split_min_longest_part_days: null
+
+balance:
+  annual:
+    unit: working_days
+
+rules:
+  - id: annual_split_part
+    when: null
+    enabled: false
+    verify: true
+    note: >-
+      The brief does not specify the 2028 split rule; the fixture disables the v1 14-day
+      rule per SPEC/03_POLICIES.yaml policy_versions leave_approval@2.
