@@ -38,3 +38,9 @@ class InvalidTransition(DomainError):
     """A state machine transition is not allowed from the current state."""
 
     code = "domain.invalid_transition"
+
+
+class ConcurrencyConflict(DomainError):
+    """A stale write lost the optimistic-lock race."""
+
+    code = "domain.concurrency_conflict"
