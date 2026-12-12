@@ -34,6 +34,9 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Request seed (T02b-4c): the leave-approval policy version row, eleven demo requests
   (materialized, pending, recorded, needs-doc, cancelled, vetoed, draft) and four approval
   steps including the HR maternity director approval and the delegated HR request.
+- Absence seed (T02b-4d): five absences including the 126-day HR maternity absence, the
+  sick pay split, coverage snapshots, and the minimal maternity order document/template
+  required by the absence FK.
 - Identity/RBAC/reference slice of T02: `User`/`AuthIdentity`/`LocalCredential`/`UserSession`
   domain and persistence, code-owned 40-permission catalogue, six configurable system roles,
   scoped assignments, locale/label catalogues, and the idempotent demo seed (`make seed`,

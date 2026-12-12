@@ -32,7 +32,13 @@ from staffloop.bootstrap.seed.runner import demo_reset, seed_all
 from staffloop.domain.absences.absence_type import ABSENCE_TYPES, AbsenceCode
 from staffloop.domain.platform.reference import missing_labels
 from staffloop.infrastructure.db.repositories.reference import SqlReferenceRepository
-from staffloop.infrastructure.db.tables.absences import absence_types, accrual_rules, leave_balances
+from staffloop.infrastructure.db.tables.absences import (
+    absence_types,
+    absences,
+    accrual_rules,
+    leave_balances,
+)
+from staffloop.infrastructure.db.tables.documents import document_templates, documents
 from staffloop.infrastructure.db.tables.identity_access import (
     org_units,
     organizations,
@@ -161,6 +167,9 @@ def test_seed_is_idempotent_and_preserves_the_demo_clock(migrated_db: MigratedDb
         "approval_policies": count(migrated_db.engine, "approval_policies"),
         "requests": count(migrated_db.engine, "requests"),
         "approvals": count(migrated_db.engine, "approvals"),
+        "document_templates": count(migrated_db.engine, "document_templates"),
+        "documents": count(migrated_db.engine, "documents"),
+        "absences": count(migrated_db.engine, "absences"),
     }
 
     with migrated_db.engine.begin() as connection:
@@ -205,6 +214,9 @@ def test_seed_is_idempotent_and_preserves_the_demo_clock(migrated_db: MigratedDb
     assert count(migrated_db.engine, "approval_policies") == first_counts["approval_policies"]
     assert count(migrated_db.engine, "requests") == first_counts["requests"]
     assert count(migrated_db.engine, "approvals") == first_counts["approvals"]
+    assert count(migrated_db.engine, "document_templates") == first_counts["document_templates"]
+    assert count(migrated_db.engine, "documents") == first_counts["documents"]
+    assert count(migrated_db.engine, "absences") == first_counts["absences"]
 
     with migrated_db.engine.connect() as connection:
         clock = connection.execute(text("SELECT clock_instant FROM demo_state")).scalar_one()
@@ -266,6 +278,9 @@ def test_demo_reset_restores_the_seed(migrated_db: MigratedDb) -> None:
     assert count(migrated_db.engine, "approval_policies") == 1
     assert count(migrated_db.engine, "requests") == 11
     assert count(migrated_db.engine, "approvals") == 4
+    assert count(migrated_db.engine, "document_templates") == 1
+    assert count(migrated_db.engine, "documents") == 1
+    assert count(migrated_db.engine, "absences") == 5
     with migrated_db.engine.connect() as connection:
         restored = connection.execute(
             text("SELECT is_active FROM work_schedules WHERE code = 'SCH-STD-5-2'")
@@ -787,6 +802,75 @@ SPEC_COLUMNS: dict[str, tuple[str, ...]] = {
         "status",
         "decided_at",
         "comment",
+        "created_at",
+        "updated_at",
+        "version",
+    ),
+    "absences": (
+        "id",
+        "organization_id",
+        "employee_id",
+        "absence_type_id",
+        "request_id",
+        "status",
+        "starts_on",
+        "ends_on",
+        "unit",
+        "days_count",
+        "working_days_count",
+        "hours_count",
+        "document_id",
+        "pay_split",
+        "coverage_snapshot",
+        "coverage_alert",
+        "recorded_by_user_id",
+        "recorded_at",
+        "created_at",
+        "updated_at",
+        "version",
+    ),
+    "document_templates": (
+        "id",
+        "organization_id",
+        "family",
+        "locale",
+        "template_version",
+        "storage_key",
+        "file_name",
+        "sha256",
+        "fields",
+        "is_active",
+        "published_at",
+        "retired_at",
+        "created_at",
+        "updated_at",
+        "version",
+    ),
+    "documents": (
+        "id",
+        "organization_id",
+        "family",
+        "order_type",
+        "locale",
+        "template_id",
+        "template_version",
+        "template_sha256",
+        "status",
+        "doc_number",
+        "issued_on",
+        "employee_id",
+        "candidate_id",
+        "offer_id",
+        "request_id",
+        "offboarding_case_id",
+        "file_name",
+        "storage_key",
+        "mime_type",
+        "size_bytes",
+        "sha256",
+        "generated_at",
+        "voided_at",
+        "voided_reason",
         "created_at",
         "updated_at",
         "version",
@@ -1753,3 +1837,296 @@ def test_seed_reuses_existing_request_and_approval_ids(migrated_db: MigratedDb) 
     assert approval.request_id == existing_request
     assert count(migrated_db.engine, "requests") == 11
     assert count(migrated_db.engine, "approvals") == 4
+
+
+def test_seed_loads_absences_including_hr_maternity(migrated_db: MigratedDb) -> None:
+    report = seed_all(migrated_db.engine)
+
+    assert report.absences == 5
+    assert count(migrated_db.engine, "absences") == 5
+    with migrated_db.engine.connect() as connection:
+        statuses = (
+            connection.execute(text("SELECT status, count(*) AS n FROM absences GROUP BY status"))
+            .mappings()
+            .all()
+        )
+        maternity = (
+            connection.execute(
+                text(
+                    "SELECT a.days_count, a.working_days_count, a.document_id, "
+                    "a.coverage_snapshot, a.recorded_by_user_id "
+                    "FROM absences a JOIN employees e ON e.id = a.employee_id "
+                    "JOIN absence_types t ON t.id = a.absence_type_id "
+                    "WHERE e.employee_no = 'EMP-0002' AND t.code = 'maternity'"
+                )
+            )
+            .mappings()
+            .one()
+        )
+        sick = (
+            connection.execute(
+                text(
+                    "SELECT a.pay_split FROM absences a "
+                    "JOIN absence_types t ON t.id = a.absence_type_id "
+                    "WHERE t.code = 'sick'"
+                )
+            )
+            .mappings()
+            .one()
+        )
+
+    assert {row.status: row.n for row in statuses} == {"active": 2, "planned": 3}
+    assert maternity.days_count == Decimal("126.00")
+    assert maternity.working_days_count == Decimal("86.00")
+    assert str(maternity.document_id) == "1f000000-0000-4000-8000-000000000001"
+    assert maternity.coverage_snapshot["severity"] == "soft"
+    assert str(maternity.recorded_by_user_id) == "05000000-0000-4000-8000-000000000002"
+    assert sick.pay_split["employer_days"] == 5
+    assert sick.pay_split["cnas_days"] == 0
+
+
+def test_absences_match_spec_06(migrated_db: MigratedDb) -> None:
+    seed_all(migrated_db.engine)
+    spec = yaml.safe_load((Path(__file__).resolve().parents[2] / "SPEC/06_SEED.yaml").read_text())
+    spec_seed = spec["seed"]
+
+    with migrated_db.engine.connect() as connection:
+        actual = connection.execute(text("SELECT * FROM absences")).mappings().all()
+
+    assert len(actual) == 5
+    _assert_rows_match_spec(
+        [dict(row) for row in actual],
+        spec_seed["absences"],
+        "id",
+        SPEC_COLUMNS["absences"],
+    )
+
+
+def test_maternity_document_matches_spec_06(migrated_db: MigratedDb) -> None:
+    seed_all(migrated_db.engine)
+    spec = yaml.safe_load((Path(__file__).resolve().parents[2] / "SPEC/06_SEED.yaml").read_text())
+    spec_seed = spec["seed"]
+
+    with migrated_db.engine.connect() as connection:
+        templates = (
+            connection.execute(
+                text("SELECT * FROM document_templates WHERE id = :id"),
+                {"id": "20000000-0000-4000-8000-000000000008"},
+            )
+            .mappings()
+            .all()
+        )
+        documents = (
+            connection.execute(
+                text("SELECT * FROM documents WHERE id = :id"),
+                {"id": "1f000000-0000-4000-8000-000000000001"},
+            )
+            .mappings()
+            .all()
+        )
+
+    assert len(templates) == 1
+    assert len(documents) == 1
+    _assert_rows_match_spec(
+        [dict(row) for row in templates],
+        [spec_seed["document_templates"][7]],
+        "id",
+        SPEC_COLUMNS["document_templates"],
+    )
+    _assert_rows_match_spec(
+        [dict(row) for row in documents],
+        [spec_seed["documents"][0]],
+        "id",
+        SPEC_COLUMNS["documents"],
+    )
+
+
+def test_seed_reuses_existing_document_and_absence_ids(migrated_db: MigratedDb) -> None:
+    existing_template = uuid4()
+    existing_document = uuid4()
+    existing_absence = uuid4()
+    existing_employee = uuid4()
+    existing_user = uuid4()
+    existing_absence_type = uuid4()
+    existing_request = uuid4()
+    existing_schedule = uuid4()
+    with migrated_db.engine.begin() as connection:
+        connection.execute(
+            insert(organizations).values(
+                id=ORG_ID,
+                code="STAFFLOOP-DEMO",
+                name="Demo",
+                legal_name="Demo SRL",
+                country_code="MD",
+            )
+        )
+        connection.execute(
+            insert(org_units).values(
+                id=DOCS_UNIT_ID,
+                organization_id=ORG_ID,
+                code="DOCS",
+                name="Document Services",
+                unit_type="department",
+                path=f"/{DOCS_UNIT_ID}/",
+                is_active=True,
+            )
+        )
+        connection.execute(
+            insert(people).values(
+                id=person_id(2),
+                organization_id=ORG_ID,
+                first_name="Maria",
+                last_name="Ionescu",
+                locale="ru",
+                email="maria.ionescu@example.invalid",
+            )
+        )
+        connection.execute(
+            insert(users).values(
+                id=existing_user,
+                organization_id=ORG_ID,
+                person_id=person_id(2),
+                status="active",
+                is_demo=True,
+            )
+        )
+        connection.execute(
+            insert(work_schedules).values(
+                id=existing_schedule,
+                organization_id=ORG_ID,
+                code="SCH-STD-5-2",
+                name="Existing schedule",
+                kind="weekly",
+                timezone="Europe/Chisinau",
+                weekly_hours=40,
+                workdays=[1, 2, 3, 4, 5],
+                daily_hours=8,
+                break_minutes=60,
+                fte=1,
+                is_active=True,
+                effective_from=date(2026, 1, 1),
+            )
+        )
+        connection.execute(
+            insert(employees).values(
+                id=existing_employee,
+                organization_id=ORG_ID,
+                person_id=person_id(2),
+                employee_no="EMP-0002",
+                org_unit_id=DOCS_UNIT_ID,
+                status="active",
+                hire_date=date(2020, 9, 1),
+                fte=1,
+                schedule_id=existing_schedule,
+            )
+        )
+        type_row = absence_type_rows(ORG_ID)[3]
+        type_row["id"] = existing_absence_type
+        connection.execute(insert(absence_types).values(**type_row))
+        connection.execute(
+            insert(approval_policies).values(
+                id=uuid4(),
+                organization_id=ORG_ID,
+                code="leave_approval",
+                name="Policy",
+                domain="leave",
+                version_no=1,
+                effective_from=date(2026, 1, 1),
+                verify=False,
+                pending_reform=False,
+            )
+        )
+        connection.execute(
+            insert(requests).values(
+                id=existing_request,
+                organization_id=ORG_ID,
+                request_no="REQ-2026-0001",
+                request_type="absence",
+                absence_type_id=existing_absence_type,
+                subject_employee_id=existing_employee,
+                requested_by_user_id=existing_user,
+                created_by_user_id=existing_user,
+                org_unit_id=DOCS_UNIT_ID,
+                status="draft",
+            )
+        )
+        connection.execute(
+            insert(document_templates).values(
+                id=existing_template,
+                organization_id=ORG_ID,
+                family="ordin",
+                locale="ro",
+                template_version=1,
+                storage_key="templates/documents/ordin/ro/v1.docx",
+                file_name="ordin_ro_v1.docx",
+                sha256="3b0e1ab5c510a6b1fdee9913f306a2f9d4b44ae4293b6d1b11433b087ed22e44",
+                fields={"required": []},
+                is_active=True,
+            )
+        )
+        connection.execute(
+            insert(documents).values(
+                id=existing_document,
+                organization_id=ORG_ID,
+                family="ordin",
+                order_type="maternity",
+                locale="ro",
+                template_id=existing_template,
+                template_version=1,
+                template_sha256=(
+                    "3b0e1ab5c510a6b1fdee9913f306a2f9d4b44ae4293b6d1b11433b087ed22e44"
+                ),
+                status="draft",
+                doc_number="ORD-2026-041",
+                employee_id=existing_employee,
+                request_id=existing_request,
+            )
+        )
+        connection.execute(
+            insert(absences).values(
+                id=existing_absence,
+                organization_id=ORG_ID,
+                employee_id=existing_employee,
+                absence_type_id=existing_absence_type,
+                request_id=existing_request,
+                status="planned",
+                starts_on=date(2026, 4, 2),
+                ends_on=date(2026, 8, 5),
+                unit="calendar_days",
+                days_count=126,
+                working_days_count=86,
+                hours_count=0,
+            )
+        )
+
+    seed_all(migrated_db.engine)
+
+    with migrated_db.engine.connect() as connection:
+        template = connection.execute(
+            text("SELECT id FROM document_templates WHERE family = 'ordin' AND locale = 'ro'")
+        ).scalar_one()
+        document = connection.execute(
+            text(
+                "SELECT id, template_id, sha256, storage_key FROM documents "
+                "WHERE doc_number = 'ORD-2026-041'"
+            )
+        ).one()
+        absence = connection.execute(
+            text(
+                "SELECT id, document_id, status, coverage_snapshot FROM absences "
+                "WHERE employee_id = :employee"
+            ),
+            {"employee": existing_employee},
+        ).one()
+    assert template == existing_template
+    assert document.id == existing_document
+    assert document.template_id == existing_template
+    assert document.sha256 == "0273610eccb320884bbb950fe8b141a8065b5d4267103d46657e30efdd8b22b8"
+    assert document.storage_key == "var/documents/2026/ORD-2026-041-ro.docx"
+    assert absence.id == existing_absence
+    assert absence.document_id == existing_document
+    assert absence.status == "active"
+    assert absence.coverage_snapshot["severity"] == "soft"
+    assert count(migrated_db.engine, "document_templates") == 1
+    assert count(migrated_db.engine, "documents") == 1
+    assert count(migrated_db.engine, "absences") == 5

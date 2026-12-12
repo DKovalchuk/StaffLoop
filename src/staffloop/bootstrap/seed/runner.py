@@ -33,6 +33,12 @@ from staffloop.bootstrap.seed.catalogues import (
     SEED_VERSION,
     assert_catalogue_is_consistent,
 )
+from staffloop.bootstrap.seed.documents import (
+    MATERNITY_DOCUMENT_ID,
+    MATERNITY_TEMPLATE_ID,
+    maternity_document_row,
+    maternity_template_row,
+)
 from staffloop.bootstrap.seed.employment import (
     CONTRACTS,
     EMPLOYEES,
@@ -53,6 +59,7 @@ from staffloop.bootstrap.seed.leave import (
     coverage_requirement_rows,
     leave_balance_rows,
 )
+from staffloop.bootstrap.seed.leave_absences import leave_absence_rows
 from staffloop.bootstrap.seed.personas import (
     ASSIGNMENTS,
     AUTH_IDENTITIES,
@@ -73,7 +80,12 @@ from staffloop.bootstrap.seed.requests import (
     request_rows,
 )
 from staffloop.bootstrap.settings import Settings
-from staffloop.infrastructure.db.tables.absences import absence_types, accrual_rules, leave_balances
+from staffloop.infrastructure.db.tables.absences import (
+    absence_types,
+    absences,
+    accrual_rules,
+    leave_balances,
+)
 from staffloop.infrastructure.db.tables.administration import (
     locales,
     permissions,
@@ -83,6 +95,7 @@ from staffloop.infrastructure.db.tables.administration import (
     roles,
     user_role_assignments,
 )
+from staffloop.infrastructure.db.tables.documents import document_templates, documents
 from staffloop.infrastructure.db.tables.identity_access import (
     auth_identities,
     auth_providers,
@@ -155,6 +168,9 @@ class SeedReport:
     approval_policies: int
     requests: int
     approvals: int
+    document_templates: int
+    documents: int
+    absences: int
     people: int
     users: int
     auth_identities: int
@@ -543,7 +559,7 @@ def _seed_requests(
     employment: EmploymentContext,
     absence_type_ids: Mapping[str, UUID],
     user_ids: dict[int, sa.Uuid],
-) -> None:
+) -> dict[int, UUID]:
     existing_policies = {
         (str(row.code), row.version_no): row.id
         for row in connection.execute(
@@ -591,6 +607,77 @@ def _seed_requests(
     for index, row in enumerate(approval_rows_data, start=1):
         row["id"] = existing_approvals.get((row["request_id"], row["step_no"]), approval_id(index))
     _upsert(connection, approvals, approval_rows_data, ["id"])
+    return request_ids
+
+
+def _seed_absences(
+    connection: Connection,
+    context: SeedContext,
+    employment: EmploymentContext,
+    absence_type_ids: Mapping[str, UUID],
+    request_ids: dict[int, UUID],
+    user_ids: dict[int, sa.Uuid],
+    document_id: UUID,
+) -> None:
+    rows = leave_absence_rows(
+        context.organization_id,
+        employee_ids=dict(employment.employee_ids),
+        absence_type_ids=dict(absence_type_ids),
+        request_ids=request_ids,
+        user_ids=cast(dict[int, UUID], user_ids),
+        document_id=document_id,
+    )
+    existing = {
+        (row.employee_id, row.absence_type_id, row.starts_on): row.id
+        for row in connection.execute(
+            select(
+                absences.c.id,
+                absences.c.employee_id,
+                absences.c.absence_type_id,
+                absences.c.starts_on,
+            ).where(absences.c.organization_id == context.organization_id)
+        )
+    }
+    for row in rows:
+        key = (row["employee_id"], row["absence_type_id"], row["starts_on"])
+        row["id"] = existing.get(key, row["id"])
+    _upsert(connection, absences, rows, ["id"])
+
+
+def _seed_documents(
+    connection: Connection,
+    context: SeedContext,
+    employment: EmploymentContext,
+    request_ids: dict[int, UUID],
+) -> tuple[UUID, UUID]:
+    template = maternity_template_row(context.organization_id)
+    existing_template = connection.execute(
+        select(document_templates.c.id).where(
+            document_templates.c.organization_id == context.organization_id,
+            document_templates.c.family == template["family"],
+            document_templates.c.locale == template["locale"],
+            document_templates.c.template_version == template["template_version"],
+        )
+    ).scalar_one_or_none()
+    template["id"] = existing_template or MATERNITY_TEMPLATE_ID
+    _upsert(connection, document_templates, [template], ["id"])
+    template_id = cast(UUID, template["id"])
+
+    document = maternity_document_row(
+        context.organization_id,
+        employee_id=employment.employee_ids[2],
+        request_id=request_ids[6],
+        template_id=template_id,
+    )
+    existing_document = connection.execute(
+        select(documents.c.id).where(
+            documents.c.organization_id == context.organization_id,
+            documents.c.doc_number == document["doc_number"],
+        )
+    ).scalar_one_or_none()
+    document["id"] = existing_document or MATERNITY_DOCUMENT_ID
+    _upsert(connection, documents, [document], ["id"])
+    return template_id, cast(UUID, document["id"])
 
 
 def _seed_roles(connection: Connection, organization_id: UUID) -> dict[str, sa.Uuid]:
@@ -773,7 +860,17 @@ def seed_all(engine: Engine) -> SeedReport:
         employment = _seed_employment(connection, context)
         _seed_leave_data(connection, context, employment, absence_type_ids, user_ids)
         _seed_delegation(connection, context, user_ids)
-        _seed_requests(connection, context, employment, absence_type_ids, user_ids)
+        request_ids = _seed_requests(connection, context, employment, absence_type_ids, user_ids)
+        _, document_id = _seed_documents(connection, context, employment, request_ids)
+        _seed_absences(
+            connection,
+            context,
+            employment,
+            absence_type_ids,
+            request_ids,
+            user_ids,
+            document_id,
+        )
         _seed_demo_state(connection, context, user_ids)
     return SeedReport(
         version=SEED_VERSION,
@@ -789,6 +886,9 @@ def seed_all(engine: Engine) -> SeedReport:
         approval_policies=1,
         requests=11,
         approvals=4,
+        document_templates=1,
+        documents=1,
+        absences=5,
         people=len(PEOPLE_ROWS),
         users=len(USERS_ROWS),
         auth_identities=len(AUTH_IDENTITIES),
