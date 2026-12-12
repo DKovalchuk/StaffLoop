@@ -44,8 +44,9 @@
 | T13 | Observability, prod harness, backup/restore, runbook | T06 | 3 ч |
 | T14 | E2E, security, SBOM, release, README, AGENT_RUN | T10–T13 | 3,5 ч |
 | T15 | Видео 2 мин, director's cut, субтитры/озвучка | T14 | 3 ч |
+| T16 | Проверка AC-02/AC-03/AC-13/AC-16 acceptance после policy/request слоёв; T04 условно завершён | T05, T06, T14 | 0,5 ч |
 
-Итого ~50.5 agent-hours. Критический путь:
+Итого ~51.0 agent-hours. Критический путь:
 `T01 → T02 → T04 → T05 → T06 → T09 → T14 → T15` ≈ **28,5 ч**.
 Параллельно: T03, T07, T08, T10, T11, T12, T13.
 

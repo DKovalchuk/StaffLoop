@@ -56,6 +56,7 @@ src/staffloop/
     identity/          # User, AgentToken, DelegationRule
     people/            # Person, Employee, EmploymentContract, WorkSchedule
     absences/          # LeaveRequest, LeaveBalance, ApprovalPolicy, Absence
+    availability/      # pure calendar/schedule/coverage/blackout/conflict DTOs and calculators
     hiring/            # Requisition, Candidate, Interview, Scorecard, Offer
     offboarding/       # OffboardingCase, LifecycleTask
     documents/         # Document, DocumentTemplate (metadata only)
@@ -82,6 +83,12 @@ src/staffloop/
   bootstrap/           # settings, container, app factory, scheduler
 migrations/            # Alembic revisions and environment
 ```
+
+`availability` is a domain-service package, not a bounded context and not a table owner:
+Absences and People consume it with read-model DTOs. Its `WorkSchedule` is a snapshot of the
+People aggregate (the aggregate and its repository stay in `domain/people` and
+`infrastructure/db`); its `CoverageEmployeeStatus` is a read-model mirror of the People
+lifecycle status, mapped at the read port so the dependency rule holds.
 
 Package path `src/staffloop` is the coverage source. `bootstrap`, `migrations`,
 `interfaces/web/templates`, and `__main__.py` are excluded from coverage with a reason;

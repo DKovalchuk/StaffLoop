@@ -2,8 +2,8 @@
 
 **Status:** normative (Phase 0)
 **Owner:** W4 — engine agent
-**Version:** 1.0.0
-**SPEC_VERSION:** 1.1.0
+**Version:** 1.1.0
+**SPEC_VERSION:** 1.3.0
 **Depends on:** `SPEC/00_INDEX.md` (locked decisions, legal note),
 `SPEC/03_POLICIES.yaml`, `SPEC/02_DOMAIN.yaml`, `docs/legal/md-labor-code-notes.md`;
 `SPEC/06_SEED.yaml`; `SPEC/11_DATA_MODEL.sql`.
@@ -174,17 +174,40 @@ entity/seed/DDL spellings; the engine DTO uses short aliases in the last column.
 | `role` | text null | exact position role; null = any role | `applies_to_role` (alias `role`) |
 | `required_staff` | int | headcount floor; 0 disables the headcount check | `minimum_staff` |
 | `required_fte` | Decimal | FTE floor; 0 disables the FTE check | `minimum_fte` |
-| `days_of_week` | list[int] | ISO weekdays for `working_days`; empty/null = all days | `days_of_week` |
-| `hours_window` | pair[time] null | optional daily window for hourly coverage | `hours_window` |
-| `priority` | int | tie-break when two requirements overlap the same role | `priority` |
-| `includes_holidays` | bool | default false | `includes_holidays` |
+| `applies_on` | enum | `working_days` (default) or `all_days` | `applies_on` |
+| `days_of_week` | list[int] | optional ISO weekday override; empty derives from `applies_on`: Mon-Fri for `working_days`, every weekday for `all_days` | `days_of_week` |
+| `includes_holidays` | bool | default false; a non-working holiday is required only when true | `includes_holidays` |
 | `severity` | enum | `hard` or `soft`; both are computed, policy decides routing | `severity` |
-| `effective_from`, `effective_to` | date / date null | effective range | same |
+| `effective_from`, `effective_to` | date / date null | half-open effective range: `from <= d < to` | same |
+
+`working_days` means Monday-Friday by default and excludes public holidays unless
+`includes_holidays` is true. `all_days` requires every day and relies on the employee's
+scheduled hours; a weekly employee contributes nothing at the weekend and an on-duty rotation
+employee does. When `days_of_week` is present it replaces the default weekday set.
+
+For `working_days` + `includes_holidays=true`, the holiday is a required date but the
+employee is in scope only when `is_working_day(d, schedule, calendar)` is true. A weekly
+employee is therefore excluded on the holiday and the requirement reports a shortfall;
+this is the literal §7.2 rule. Use `all_days` for a continuous-operation requirement where
+pattern-scheduled staff must count on holidays.
+
+`hours_window` and `priority` were part of the Phase 0 DTO sketch but are not persisted or
+implemented in Tier-0: multiple applicable requirements are all evaluated (priority does not
+short-circuit), and hourly coverage windows are explicitly out of scope until a follow-up
+task adds the persisted columns, the migration and the hourly evaluator. They are intentionally
+absent from `SPEC/11_DATA_MODEL.sql` and the engine DTO; T05/T07 must not assume them.
 
 W2 seed: `required_staff` is the hard constraint; `required_fte = 0` for all seed
 requirements. The engine still computes FTE margins and records them in the coverage detail
 for audit. `coverage.requirement_configured` is false when no requirement applies; then
 `coverage.ok` is true and the trace records the absence of a requirement.
+
+The DTO field names follow the canonical DDL where it exists: `daily_hours`,
+`rotation_cycle_days`, `rotation_anchor_date`. `hours_per_day`, `rotation_off_days`,
+`rotation_anchor`, `shift_start`, `shift_hours`, `work_windows` and `holiday_calendar_id` are
+either derived from these values or added by the interview-slot consumer (T08); they are not
+separate persisted columns in v1. `work_windows` must be present before T08 can generate
+slots.
 
 ### 3.5 BlackoutPeriod
 
@@ -253,7 +276,8 @@ employee's absence on the local date.
 
 ### 4.4 FTE rules
 
-- `fte` is `Decimal` in `(0, 1]`.
+- `fte` is `Decimal` in `(0, 1.5]`, matching SPEC/02 and the shared `Fte` value object;
+  a schedule above 1.0 models a contractual combined role, not overtime premium.
 - For `weekly` and `hourly`, `weekly_hours = 40 * fte` and
   `hours_per_day = weekly_hours / len(workdays)`.
 - For `rotation_2_2`, `fte` is contractual (1.0 in seed); `weekly_hours` may differ from
@@ -455,9 +479,28 @@ v1 policy; W1's rule order in `03_POLICIES.yaml` is authoritative.
    fractional-day mismatch); and
 5. for `rotation_2_2`, only on-duty days count as working days.
 
+For an `hours` request, `requested_hours` must be a complete finite non-negative map over
+every date of the inclusive range and its total must equal `requested.charged_amount`;
+otherwise the request is invalid with `conflict.hours.invalid` (fail closed). The classifier
+also requires the holiday calendar for an `hours` request so a transferred working day can
+supply capacity; without it the classifier raises `conflict.calendar_required`.
+
 Same-employee overlap is **not** part of this fact; it is rejected earlier by
 `E2_DOMAIN_VALIDATE` (`OVERLAP_EXISTING_ABSENCE`). Rule `730 conflict_schedule` therefore
 means schedule/FTE/capacity incompatibility, not an overlap.
+
+Some hard conditions are raised at the value-object boundary before a `Conflict` record can
+exist: an inverted range is `date_range.invalid`, an ambiguous schedule version is
+`schedule.ambiguous`, a contradictory calendar is `calendar.conflict`, and a range outside the
+single-year calendar is `calendar.scope.invalid`. `schedule.not_effective` is raised when a
+schedule version does not cover a range. T05/T06 map these typed domain errors to the uppercase
+codes `INVALID_RANGE`, `SCHEDULE_AMBIGUOUS`, `CALENDAR_CONFLICT` and `SCHEDULE_NOT_EFFECTIVE`
+before policy evaluation; the engine never invents a conflict record for an input it cannot
+construct.
+
+A range that crosses 31 December must be split by the caller/API into one request per calendar
+year before evaluation; Tier-0 does not accept a list of calendars in one call. The engine
+fails closed with `calendar.scope.invalid` rather than silently using the wrong year's holidays.
 
 ### 6.4 Sick during annual leave
 
@@ -501,6 +544,12 @@ An employee is in scope on date `d` iff:
 6. `is_working_day(d, schedule, calendar)` is true, or
    `requirement.applies_on == all_days`.
 
+Step 6 is independent of `includes_holidays`: that flag changes whether a holiday is a
+required date, not whether a `working_days` employee is in scope. A weekly employee is
+therefore excluded on a holiday even when `includes_holidays=true`, and the requirement
+reports a shortfall; `all_days` is the continuous-operations variant that keeps pattern-
+scheduled employees in scope.
+
 `last_working_day` comes from the offboarding case; it is a date, not an instant. The
 `leaving` employee is counted through that date, then excluded.
 
@@ -510,6 +559,8 @@ For each in-scope employee on date `d`:
 
 ```text
 scheduled_hours = schedule_hours_on(d)          # 8, 4, 12, or 0
+# on a working_day_override date the daily pattern hours apply even if the
+# weekday is outside the schedule's workdays
 absent_hours = sum over absences overlapping d of daily_hours[d]
 remaining_hours = max(0, scheduled_hours - absent_hours)
 presence_fte = remaining_hours / 8
@@ -530,6 +581,10 @@ When evaluating a request, the requester is projected absent for the request dat
 - Full-day request: remove the requester from `present_staff` and set `presence_fte = 0`.
 - Hourly request: subtract the requested hours from the requester's remaining hours.
 - If the requester is not scheduled on a date, the request has no effect on that date.
+
+The caller passes the candidate's own `period` when the coverage evaluation range is wider
+than the request; a projection without a period applies to every evaluated date for backwards
+compatibility. T05/T06 must set the period for a request-scoped evaluation.
 
 This is equivalent to W2's "exclude the requester" rule and is applied uniformly.
 
@@ -558,6 +613,11 @@ facts exposed to the policy engine are:
 - `coverage.present_staff` = minimum `present_staff` over the required days;
 - `coverage.shortfall` = maximum `shortfall_staff` over the required days;
 - `coverage.affected_units` = sorted list of unit IDs with at least one failed day.
+
+A period with no required day has no failed check: `coverage.ok` is true, `coverage.shortfall`
+is 0 and `coverage.present_staff` is 0 (the minimum over an empty set of required days).
+Non-required detail rows keep their present count but carry `shortfall = 0` and `ok = true`,
+so consumers must gate on `required` before presenting a conflict.
 
 Soft requirements are computed in the detail but do not make `coverage.ok` false; they are
 emitted as alerts. W2 seed marks all requirements `hard` except `COV-HRADM` (`soft`).
@@ -971,9 +1031,14 @@ if unit == calendar_days:
 if unit == working_days:
     return count(d in range where is_working_day(d, schedule, calendar))
 if unit == hours:
-    return sum(scheduled_hours_on(d) - breaks(d) for d in range where is_working_day(...))
+    return sum(scheduled_hours_on(d) for d in range where is_working_day(...))
 error UNKNOWN_UNIT
 ```
+
+`scheduled_hours_on(d)` is the paid scheduled duration of the day. `break_minutes` shapes the
+work window used for interview slots and presence display; it is not deducted a second time
+from the paid hours. The 2026 standard day is 8 paid hours with a 60-minute break inside a
+09:00-18:00 window, and a 0.5 FTE day is 4 paid hours.
 
 Complexity: O(D), D = range length (≤366).
 
@@ -1061,19 +1126,22 @@ holiday weekday (04-13) and one holiday Monday (04-20 is outside), gives 9 worki
 
 | Start | End | Charged annual days | Working days | Explanation |
 |---|---|---|---|---|
-| 2026-03-07 | 2026-03-09 | 1 | 0 | 03-08 and transferred 03-09 are non-working; 03-07 is Saturday |
-| 2026-05-07 | 2026-05-15 | 7 | 6 | 05-09 and transferred 05-11 are non-working; 05-11 excluded from working days |
+| 2026-03-07 | 2026-03-09 | 2 | 0 | 03-09 is the transferred non-working day; 03-07 (Sat) and 03-08 (Sun, the source) are chargeable calendar days |
+| 2026-05-07 | 2026-05-15 | 8 | 6 | 05-11 is the transferred non-working day; 05-09 becomes a chargeable Saturday; 05-11 is excluded from working days |
 
-This vector proves that a transferred holiday reduces both the annual charge and the working
-day count. W1 must decide whether the production 2026 calendar uses these transfers.
+This vector proves the §5.3 mechanism: the source stops being a non-working holiday and the
+target becomes non-working. The source calendar day is therefore chargeable; a transfer does
+not create a second free day. W1 must decide whether the production 2026 calendar uses these
+transfers; `config/calendars/md-2026.yaml` deliberately encodes none, so the default remains
+"a weekend holiday is not automatically transferred".
 
 ### 13.4 Schedule pattern vectors
 
-| Schedule | Range | Expected working days | Expected hours | Notes |
+| Schedule | Range | Expected days (basis below) | Expected hours | Notes |
 |---|---|---|---|---|
 | `SCH-STD-5-2` | 2026-01-01..2026-01-31 | 19 | 152 | 22 weekdays minus 3 holidays; 8 h/day |
 | `SCH-STD-5-2` | 2026-04-01..2026-04-30 | 20 | 160 | 22 weekdays minus 04-13 and 04-20; 04-12 is Sunday |
-| `SCH-HOURLY-20` | 2026-01-01..2026-01-31 | 19 | 76 | 4 h/day, 0.5 FTE |
+| `SCH-PT-0-5` | 2026-01-01..2026-01-31 | 19 | 76 | 4 h/day, 0.5 FTE |
 | `SCH-ROT-2-2` | 2026-01-01..2026-01-31 | 16 | 192 | on-days include weekends; 12 h shifts |
 | `SCH-ROT-2-2` | 2026-03-16..2026-03-22 | 3 | 36 | on-days 03-18, 03-19, 03-22 |
 
@@ -1087,8 +1155,12 @@ Rotation cycle check around the anchor:
 | 2026-01-08 | 3 | no |
 | 2026-01-09 | 0 | yes |
 
-W2's `SCH-ROT-2-2` has `weekly_hours = 42`, FTE 1.0. The 16 on-days in January are 192 h;
-over the 4-day cycle the average is 42 h/week. Overtime premium is out of scope.
+W2's `SCH-ROT-2-2` has `weekly_hours = 42`, FTE 1.0. The 16 on-days in January are 192 h
+of scheduled pattern capacity; over the 4-day cycle the average is 42 h/week. One of those
+on-days is 1 January, a public holiday. Under §4.6 and §5.4 a holiday is not a working day,
+so the calendar-adjusted working-day count for annual/hour charging is 15 days and 180 h.
+The 16/192 row is the schedule-pattern vector, not a charged-leave vector. Overtime premium
+is out of scope.
 
 ### 13.5 FTE and presence vectors
 
@@ -1206,6 +1278,7 @@ See §10.6. Golden assertions:
 | panel member has no schedule on the date | unavailable; not a slot |
 | window spans DST spring forward | nonexistent local slots skipped |
 | window spans DST fall back | ambiguous local slots emitted once with fold 0 |
+| range crosses 31 December | `calendar.scope.invalid`; the caller splits by calendar year |
 | blackout covers the whole search horizon | return fewer than 3 alternatives, `complete: false` |
 | no coverage requirement | `coverage.ok = true`; slack 0 |
 
