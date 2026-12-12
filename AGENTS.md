@@ -1,6 +1,6 @@
 # AGENTS.md — StaffLoop agent contract
 
-Status: normative. Version 1.2, Phase 1, 2026-12-12.
+Status: normative. Version 1.3, Phase 1, 2026-12-12.
 Applies to every AI agent that reads, edits, tests, reviews, or reports on this repository.
 If a task brief conflicts with this contract, stop and report the conflict; the lead resolves
 it before work continues.
@@ -15,9 +15,10 @@ it before work continues.
 6. The normative files for the change: `SPEC/02_DOMAIN.yaml`, `SPEC/03_POLICIES.yaml`,
    `SPEC/04_API.yaml`, `SPEC/11_DATA_MODEL.sql`, `SPEC/12_AGENT_TOOLS.yaml`,
    `SPEC/13_RBAC_MATRIX.md`, and the relevant `SPEC/14`–`SPEC/19`.
-7. The engineering guide for the concern: PATTERNS, DDD, TESTING, VERSIONING, BRANCHING,
-   CI_CD, RELIABILITY, OBSERVABILITY, PROD_HARNESS.
-8. `docs/DECISIONS.md` and the relevant ADR.
+7. The engineering guide for the concern: PATTERNS, DDD, TESTING, TEST_QUALITY, VERSIONING,
+   BRANCHING, CI_CD, RELIABILITY, OBSERVABILITY, PROD_HARNESS.
+8. The matching playbook in [`docs/agents/skills/`](docs/agents/skills/).
+9. `docs/DECISIONS.md` and the relevant ADR.
 
 Do not start implementation from the task title alone. Read the acceptance scenario and the
 normative inputs.
@@ -32,6 +33,8 @@ normative inputs.
   without a test fake, a second use case, or a second implementation is scope creep.
 - Work on exactly one task from `SPEC/09_TASKS.yaml` per branch and per PR.
 - Write the failing acceptance or unit test before the implementation.
+- Fill the qualitative test matrix in [`TEST_QUALITY.md`](docs/engineering/TEST_QUALITY.md):
+  happy, negative, boundary, side effects, error contract. Coverage alone is not a gate.
 - Keep the acceptance coverage for AC-01 through AC-16 green.
 - Meet the gates: domain branch coverage at least **90%**, overall branch coverage at least
   **80%**, changed lines at least **85%**, all AC covered.
@@ -87,6 +90,7 @@ normative inputs.
 ```bash
 make lint
 make type
+make test-quality
 make test-unit
 make test-integration
 make test-acceptance
@@ -173,8 +177,11 @@ A task without these is not ready.
 - Never edit a merged migration; add a new revision.
 - Include a migration test on an empty database and on the previous release schema.
 - Data migrations are idempotent, batched, and do not depend on application code.
-- Use `text` plus `CHECK` for enums, UUID primary keys, `timestamptz` for instants, `date` for
-  date-only values, `numeric` for money and days, and `version` for optimistic locking.
+- Use UUID primary keys, `timestamptz` for instants, `date` for date-only values, `numeric`
+  for money and days, and `version` for optimistic locking.
+- Configurable vocabularies live in lookup tables with FK integrity and translatable labels;
+  state-machine statuses are code enums. Do not encode business rules in `CHECK` constraints
+  or triggers; the database enforces structure, the domain enforces policy.
 - Set `lock_timeout` for DDL; do not block the running app indefinitely.
 - Take a backup before migrating an existing production-harness database.
 
@@ -234,6 +241,7 @@ A task is ready only when all items are true:
 A PR is done only when all items are true:
 
 - the red test existed and the green test passes;
+- the test matrix is filled; negative, boundary, and side-effect paths are covered;
 - the AC scenarios pass and no other AC regresses;
 - domain 90%, overall 80%, changed 85%, all AC covered;
 - lint, type, import-linter, spec-lint, i18n-lint, and security pass;

@@ -8,6 +8,12 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Data-model review (`docs/architecture/DATA_MODEL_REVIEW.md`) and ADR-0011…0014: identity
+  vs account separation, DB-backed RBAC, reference labels in the database, query-driven
+  indexes.
+- Qualitative test-quality contract (`docs/engineering/TEST_QUALITY.md`), agent playbooks
+  under `docs/agents/skills/`, and the `tools/check_test_quality.py` + `tools/check_clock.py`
+  guards wired into `make verify` and CI.
 - Normative architecture and code pattern guide (`docs/engineering/PATTERNS.md`); AGENTS.md,
   RULES.md, and DDD.md updated to reference it (D-22).
 - Canonical PostgreSQL schema applied by the first Alembic revision (`0001`), generated

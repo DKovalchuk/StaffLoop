@@ -41,6 +41,10 @@ specification disagree, the specification wins and this file is patched in the s
     methods, value objects, use cases, ports and adapters, unit of work, explicit data
     mappers, constructor injection, and the rejected-pattern list. An abstraction without a
     witness (a test fake, a second use case, a second implementation) is scope creep.
+17. **Coverage is necessary, not sufficient.** Tests cover happy, negative, boundary, and
+    side-effect paths, not only lines. An assertion-free test, a skipped path, or a test that
+    would pass with the bug reintroduced does not satisfy the gate. See
+    [`TEST_QUALITY.md`](TEST_QUALITY.md).
 
 ## 2. Definition of Ready (DoR)
 
@@ -72,6 +76,9 @@ A PR is done only when all items below are true.
   scenario regresses.
 - New tests were added: unit for domain logic, integration for persistence/outbox/
   idempotency when touched, acceptance for the AC. UI changes include Playwright coverage.
+- The qualitative test matrix in [`TEST_QUALITY.md`](TEST_QUALITY.md) is filled for the
+  changed behaviour: happy, negative, boundary, side effects, error contract. A test that
+  only executes a line without asserting the behaviour is not accepted.
 - Coverage gates pass: domain branch 90%, overall branch 80%, changed lines 85%, all AC
   covered. No threshold was lowered.
 - `ruff format --check`, `ruff check`, `mypy` (strict for `domain` and `application`),
@@ -230,3 +237,23 @@ A PR is done only when all items below are true.
 - Naming and layout follow the tables in `PATTERNS.md` §8; no `utils.py`, `helpers.py`,
   `base_service.py`, `Manager`, `Processor`, or `Impl` dumping grounds.
 - The anti-patterns in `PATTERNS.md` §9 are review blockers.
+
+## 12. Test quality
+
+Quantitative gates live in §3 and `TESTING.md`; the qualitative contract lives in
+[`TEST_QUALITY.md`](TEST_QUALITY.md). The short version:
+
+- every changed behaviour has happy, negative, and boundary tests where a boundary exists;
+- side effects are asserted: audit row, event/outbox row, idempotency record, notification;
+- state machines test every allowed transition and every forbidden transition;
+- authorization tests cover allow and deny for each role/scope, self-approval, delegation,
+  and disabled users;
+- idempotency tests cover replay, payload mismatch, and concurrent duplicate;
+- migrations test upgrade, backfill, downgrade, and a single head;
+- i18n tests cover all locales, fallback, plurals 1/2/5/19/20/101, and glossary terms;
+- no `time.sleep`, no network, no wall clock, no `pytest.skip` for a green path, no
+  `assert True`, no assertion-free test;
+- the PR includes the filled matrix, not just coverage percentages.
+
+Cheap static checks run in CI: `tools/check_test_quality.py` and `tools/check_clock.py`.
+They do not replace the matrix or review.
