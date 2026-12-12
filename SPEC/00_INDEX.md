@@ -1,6 +1,6 @@
 # StaffLoop — Specification Index
 
-**SPEC_VERSION:** 1.3.4 (Phase 1, 2026-12-12)
+**SPEC_VERSION:** 1.4.0 (Phase 1, 2026-12-12)
 **Status:** Phase 1 active — T01 scaffold, T02 (domain, schema v2, audit chain, virtual clock,
 demo seed through hiring), T03 (authentication, sessions, RBAC/ABAC, SoD, delegation, admin
 API) and the T04 availability engine are merged; T04's AC-02/AC-03 acceptance verification is
@@ -37,12 +37,13 @@ automated work and human decisions, and runs locally via Docker without LLM keys
 - **Auth:** local email+password (Argon2id PHC) plus signed server-side session, demo role switcher; SSO
   (OIDC/SAML/LDAP) is schema-ready but not implemented in Tier-0; scoped agent tokens; mutations
   are two-phase (`dry_run → preview → confirm`) with idempotency keys.
-- **Delivery:** private GitHub repo; Docker Compose (app + Postgres + migrate); local
-  production-like harness; no public demo; no real staging.
+- **Delivery:** public GitHub repo under PolyForm Noncommercial 1.0.0; Docker Compose
+  (app + Postgres + migrate); local production-like harness; no public hosted demo; no real
+  staging.
 - **Quality gates:** domain 90% branch, overall 80%, changed lines 85%, all AC covered; qualitative
   test matrix (happy/negative/boundary/side effects) is normative;
   ruff, mypy, pytest, pytest-bdd, Playwright, gitleaks, bandit, semgrep, trivy, SBOM.
-- **License/IP:** deferred; private repo; no public/open-source claim until ownership is known.
+- **License/IP:** owner retains copyright; PolyForm Noncommercial 1.0.0 (source-available, not OSI open source); commercial use needs written permission; no open-source claim.
 
 ## 3. File map
 
@@ -67,7 +68,7 @@ automated work and human decisions, and runs locally via Docker without LLM keys
 | `16_DOCUMENTS.md` | DOCX templates, fields, numbering, hashes, dossier, CSV exports |
 | `17_DEMO_SCRIPT.md` | ≤115 s storyboard, shots, overlays, recording checklist |
 | `18_TEST_PLAN.md` | test pyramid, coverage gates, AC mapping, fault injection, e2e |
-| `19_DELIVERY_SECURITY.md` | private repo/access, AGENT_RUN, compose prod, offline, GHCR, threat model |
+| `19_DELIVERY_SECURITY.md` | public repo/license/access, AGENT_RUN, compose prod, offline, GHCR, threat model |
 
 Supporting artifacts:
 
@@ -118,7 +119,7 @@ government-approved draft, not current law. Details: `docs/legal/md-labor-code-n
 - Legal parameters are configurable and cited; no hardcoded legal truth.
 - No secrets in the repo; no telemetry; no outbound calls except the configured LLM provider
   when AI mode is enabled.
-- Private repo, local delivery, synthetic data.
+- Public repo under PolyForm Noncommercial 1.0.0, local delivery, synthetic data.
 
 ## 8. Change control
 

@@ -63,7 +63,6 @@ non_goals:
   - auto_candidate_rejection
   - auto_termination
   - public_hosted_demo
-  - public_open_source_release_until_ownership_known
 
 scope:
   tier_0:
@@ -154,7 +153,7 @@ success_criteria:
   - "AC-06 HR-disabled anchor passes: all Tier-0 flows complete with the HR account disabled."
   - "AC-07 offline demo passes: no LLM keys, no outbound calls, AI degrades gracefully."
   - "Coverage gate passes in CI; no direct pushes to main; all required checks green."
-  - "A reviewer can clone the private repo with the provided token, run compose, seed, and a smoke checklist."
+  - "A reviewer can clone the public repo, run compose, seed, and a smoke checklist; private GHCR images use a read:packages token."
   - "A ≤120 s video shows real UI only: hire, leave (auto and conflict), offboarding, HR-disabled anchor."
   - "README (EN) and README.ru.md explain setup, architecture, automation boundary, legal caveats, and license status."
 
@@ -189,7 +188,7 @@ engineering:
   ci: github_actions
   observability: tier0_json_logs_metrics_health
   prod_harness: local_compose
-  license_status: deferred
+  license_status: polyform_noncommercial_1_0_0
 
 open_questions:
   - id: Q-01

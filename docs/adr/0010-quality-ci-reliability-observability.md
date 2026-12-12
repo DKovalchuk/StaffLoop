@@ -1,6 +1,6 @@
 # ADR-0010: Quality gates, CI/CD, reliability, observability, prod harness
 
-- **Status:** Accepted
+- **Status:** Accepted; repository/license assumptions superseded in part by ADR-0017
 - **Date:** 2026-12-11
 - **Deciders:** project lead
 

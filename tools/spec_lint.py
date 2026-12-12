@@ -673,8 +673,9 @@ def check_docs() -> None:
         if f"Q-{i:02d}" not in decisions:
             warn(f"docs/DECISIONS.md: missing Q-{i:02d}")
     ip = read("docs/legal/IP.md")
-    if ip and "TBD" not in ip and "deferred" not in ip.lower():
-        warn("docs/legal/IP.md: ownership status not clearly marked TBD/deferred")
+    resolved_markers = ("tbd", "deferred", "polyform noncommercial", "owner retains")
+    if ip and not any(marker in ip.lower() for marker in resolved_markers):
+        warn("docs/legal/IP.md: ownership status not clearly marked TBD/deferred/resolved")
     demo = read("SPEC/17_DEMO_SCRIPT.md")
     if demo and "director's cut" not in demo.lower():
         times = [int(n) for n in re.findall(r"\b(\d{1,3})\s*s\b", demo)]

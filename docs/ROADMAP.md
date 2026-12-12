@@ -23,7 +23,7 @@
 
 Оценка: ~14 agent-hours; 5–6 часов wall clock при 5–6 параллельных агентах.
 **CP0:** завершён 2026-12-11; пакет запушен в приватный репозиторий.
-**Phase 1:** T01–T04 влиты.
+**Phase 1:** T01–T05 влиты.
 T02 закрыт: схема v2 (identity/RBAC/справочники), домен people/absences/administration,
 аудит и виртуальные часы, полный demo seed (employment, leave, requests, absences,
 hiring) версии `2.2.0`.
@@ -106,14 +106,14 @@ T05 (policy engine: AST, версии, trace, replay, veto, alternatives) вли
 6. LLM-парсинг CV (оставить форму и ручной профиль).
 
 **Never cut:** lifecycle core, HR-disabled anchor, offline demo, decision trace,
-coverage gate, spec lint, idempotency, audit, health, private repo access.
+coverage gate, spec lint, idempotency, audit, health, public repo access and license.
 
 ## Phase 2 — после сдачи
 
 Tier-1: PDF через WeasyPrint, MCP-манифест, Telegram, симуляция политик и дашборд
 экономии, evals-отчёт, 3 озвучки и director's cut, e-sign адаптер, расширенные
-графики, exit-интервью. Публичная лицензия/репозиторий — только после ответа
-заказчика о правах на код.
+графики, exit-интервью. Публичный репозиторий и лицензия PolyForm Noncommercial 1.0.0 зафиксированы
+(ADR-0017).
 
 ## Риски расписания
 

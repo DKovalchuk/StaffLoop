@@ -81,7 +81,7 @@ Rules:
    configuration; version data comes from `GET /version`.
 3. **“Estimated” stays estimated.** The hours-saved figure is labelled as a model with
    assumptions, never as a measurement.
-4. **No production language.** The closing frame says “local Docker”, “private repository”,
+4. **No production language.** The closing frame says “local Docker”, “public repository”,
    “synthetic data”. It does not say “live”, “hosted”, “production”, or “SLA”.
 
 ---
@@ -256,7 +256,7 @@ Total planned duration: **108.000 s** (hard cap 115.000 s). Timecode format `mm:
 | S08 | 01:21.000–01:29.000 | 8.000 | Documents: template version + SHA-256, dossier manifest, pontaj/borderou | Director → accountant | `GET /documents/{id}`, `GET /employees/{id}/dossier`, `GET /exports/pontaj`, `GET /exports/borderou` | AC-11 |
 | S09 | 01:29.000–01:36.000 | 7.000 | Offline: no LLM keys, form fallback, deterministic core unchanged | Employee | `GET /me/requests`, `POST /me/requests` | AC-07 |
 | S10 | 01:36.000–01:43.000 | 7.000 | Counters: automation vs human, estimated hours (model) | Director | `GET /demo/ledger` | KPI (§5) |
-| S11 | 01:43.000–01:48.000 | 5.000 | Close: version/digest, private repo, local Docker, synthetic data | Director | `GET /version` | — |
+| S11 | 01:43.000–01:48.000 | 5.000 | Close: version/digest, public repo + PolyForm NC, local Docker, synthetic data | Director | `GET /version` | — |
 
 Arithmetic check: `6 + 17 + 15 + 10 + 13 + 11 + 9 + 8 + 7 + 7 + 5 = 108 s`.
 
@@ -560,7 +560,7 @@ value is visible.
 | O-34 | Машина / человек — по факту ledger | Machine / human — from the ledger | Ledger | KPI |
 | O-35 | 3,75 ч/мес — модель, не измерение | 3.75 h/month — model, not measurement | Model panel | §5.4 |
 | O-36 | v0.1.0 · commit · digest | v0.1.0 · commit · digest | `/version` | Release |
-| O-37 | Приватный репозиторий · локальный Docker · синтетика | Private repo · local Docker · synthetic | Close card | Delivery |
+| O-37 | Публичный репозиторий (PolyForm NC) · локальный Docker · синтетика | Public repo (PolyForm NC) · local Docker · synthetic | Close card | Delivery |
 
 Overlay rules:
 
@@ -766,7 +766,7 @@ No secret, token, key, or personal data is allowed in the manifest.
 | S08 | Приказы и договоры — с версией шаблона и SHA-256. Табель и borderou — готовые CSV. Личное дело — одним архивом. | Ordine și contracte — cu versiunea șablonului și SHA-256. Pontajul și borderoul — CSV gata de folosit. Dosarul personal — o singură arhivă. | Orders and contracts carry a template version and SHA-256. Timesheet and borderou are ready CSV files. The personal dossier is one archive. |
 | S09 | Без ключей LLM: формы вместо чата, баннер деградации. Детерминированное ядро работает так же. | Fără chei LLM: formulare în loc de chat, banner de degradare. Miezul determinist funcționează la fel. | No LLM keys: forms instead of chat, a degradation banner. The deterministic core works the same. |
 | S10 | Счётчики показывают, что сделала машина, а что человек. Экономия часов — модель с допущениями, не измерение. | Contoarele arată ce a făcut mașina și ce a făcut omul. Economia de ore este un model cu ipoteze, nu o măsurătoare. | Counters show what the machine did and what the human did. Hours saved is a model with assumptions, not a measurement. |
-| S11 | StaffLoop. Приватный репозиторий, локальный Docker, синтетические данные. | StaffLoop. Repozitoriu privat, Docker local, date sintetice. | StaffLoop. Private repository, local Docker, synthetic data. |
+| S11 | StaffLoop. Публичный репозиторий (PolyForm NC), локальный Docker, синтетические данные. | StaffLoop. Repozitoriu public (PolyForm NC), Docker local, date sintetice. | StaffLoop. Public repository (PolyForm NC), local Docker, synthetic data. |
 
 ### 12.4 Audio specs
 
@@ -794,7 +794,7 @@ clearly labelled as diagrams (not as UI). All numbers still come from real artif
 | C6 Agent tools | 03:05–03:35 | `dry_run` → preview/trace → confirm token; idempotent replay; audit actor | Tool UI/API evidence, audit |
 | C7 Reliability & i18n | 03:35–04:05 | Offline/circuit breaker, plural values 1/2/5/19/20/101, locale switch | Banner, locale switch, tests? Real UI only |
 | C8 Engineering evidence | 04:05–04:30 | Coverage/CI, SBOM/provenance, compose security, spec lint | Real terminal/CI/report captures, labelled |
-| C9 Close | 04:30–04:40 | Version, digest, private repo, license deferral | `/version`, release page |
+| C9 Close | 04:30–04:40 | Version, digest, public repo, PolyForm NC license | `/version`, release page |
 
 The chapter timings sum to 280 s. C2–C8 are trimmed to their strongest segments during the
 edit, but the total must stay ≤280 s. The cut is Tier-1 and may be dropped by the cut-list;

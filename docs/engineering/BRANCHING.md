@@ -79,9 +79,10 @@ Intended `main` settings:
 - 0 approvals while one maintainer; 1 CODEOWNER after a second;
 - administrators bypass only with a reason in the PR, reviewed at the next checkpoint.
 
-Private-repo caveat: GitHub Free private cannot enforce branch protection (API 403,
-Q-10). Until the plan is upgraded, the same checks are enforced by `AGENTS.md`, CI on every
-PR, and manual review. The intent is never silently dropped.
+Public-repo note: the repository is public, so GitHub Free can enforce branch protection; the
+lead configures the settings above after the visibility change (ADR-0017). Until they are
+configured, the same checks are enforced by `AGENTS.md`, CI on every PR, and manual review.
+The intent is never silently dropped.
 
 ## 6. Releases
 

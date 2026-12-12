@@ -11,8 +11,9 @@ candidate → interview → offer → employee → absences → leaving → term
 The demo thesis: the HR specialist goes on maternity leave, her account is disabled, and
 hiring, leave management, and offboarding continue through policy, delegation, and audit.
 
-> **Status:** Phase 1 — T01 scaffold. Health, version and metrics endpoints plus the local Docker harness run; business flows are not implemented yet.
-> License and IP ownership are not yet determined; this repository is private.
+> **Status:** Phase 1 — T01–T04 merged (scaffold, domain/schema/seed, auth/RBAC/SoD/delegation,
+> availability engine). Business flows follow in T05/T06. Public repository under the
+> PolyForm Noncommercial 1.0.0 license (source-available, not OSI open source).
 
 ## What it demonstrates
 
@@ -94,9 +95,15 @@ approved draft, not current law. See [`docs/legal/md-labor-code-notes.md`](docs/
 
 ## License and access
 
-Private repository; no license has been chosen. Code ownership is TBD. Do not redistribute.
-The reviewer receives a read-only collaborator account and a short-lived fine-grained token;
-see `AGENT_RUN.md` (Phase 1) for the exact checklist.
+Public repository. The code, specifications, documentation, templates, and demo assets are
+copyright © 2026 Dmitry Kovalchuk and licensed under the
+[PolyForm Noncommercial 1.0.0](LICENSE) license: source-available, **noncommercial use only**,
+not OSI open source. Commercial use, sublicensing, or transfer needs separate written
+permission. Third-party dependencies keep their own licenses; see `uv.lock` and
+`sbom.cdx.json`.
+
+The private GHCR images are separate from the source: pull access still needs a
+`read:packages` token when the package is private.
 
 ## Documentation language
 

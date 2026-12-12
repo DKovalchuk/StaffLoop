@@ -1,6 +1,6 @@
 # ADR-0006: Private repository, license deferred
 
-- **Status:** Accepted
+- **Status:** Superseded by ADR-0017 (2026-12-12)
 - **Date:** 2026-12-11
 - **Deciders:** project lead
 - **Supersedes:** earlier working assumption of a public GitHub repo under PolyForm

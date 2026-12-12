@@ -23,7 +23,7 @@
 | D-14 | Надёжность: idempotency, retry только transient, circuit breaker для LLM/HTTP, outbox/DLQ | Требование заказчика и защита демо от сбоев | Fault-injection тесты; см. `docs/engineering/RELIABILITY.md` |
 | D-15 | Coverage gate: domain 90% branch, overall 80%, changed 85%, все AC | Качество не должно деградировать после сдачи | CI блокирует merge; ratchet |
 | D-16 | Trunk-based, короткие ветки, squash, защищённый `main` | Малые PR лучше для агентов и ревью | См. `docs/engineering/BRANCHING.md` |
-| D-17 | Private GitHub repo; license/IP отложены | Пока неизвестно, кому принадлежит код | Нет публичных open-source claim; см. ADR-0006 |
+| D-17 | Public GitHub repo; код под PolyForm Noncommercial 1.0.0 | Задание безоплатное, права не передавались; владелец сохраняет copyright и разрешает только некоммерческое использование | ADR-0017; `LICENSE`; не OSI open source |
 | D-18 | Проверяющий: read-only collaborator + fine-grained PAT | Нужен доступ к коду и приватным GHCR-образам | `AGENT_RUN.md`, 7-дневный токен, revoke; fallback bundle |
 | D-19 | Юридические параметры — конфиг с источниками и датой сверки | Право меняется, ошибка в норме дороже | `verify: true`, `pending_reform`, disclaimer |
 | D-20 | Никаких авто-отказов кандидатам и авто-увольнений | Решения о людях остаются за людьми | Human-in-the-loop, аудит, подпись |
@@ -43,12 +43,13 @@
 | D-34 | Outbox dispatcher/DLQ — T06; T03 пишет события в транзакции | Событие и аудит уже атомарны; dispatcher, retry и DLQ — отдельный reliability-слой, не часть auth/RBAC-среза | SPEC/04 x-audit; `docs/engineering/RELIABILITY.md`; T06 |
 | D-35 | Agent tokens и scope enforcement — T11 | Схема `agent_tokens`/`agent_token_scopes` и модель effective scopes готовы в T02/T03; tool gateway, two-phase и revocation — T11 | SPEC/12; SPEC/13 §10; T11 |
 | D-36 | Login rate limiting — process-local в Tier-0, общий store в T14 | Демо идёт одним процессом; контракт 5/мин/IP, 10/ч/account, demo switcher exempt и 429+Retry-After уже зафиксированы | SPEC/04 x-rate-limits; T14 hardening |
+| D-37 | Публичный repo + PolyForm Noncommercial 1.0.0; copyright остаётся у Dmitry Kovalchuk | Задание безоплатное, права не передавались; публичный исходник нужен для портфолио/ревью, но коммерческое использование и передача прав не разрешены | ADR-0017; `LICENSE`; `LICENSE_STATUS.md`; SPEC/00 §2, SPEC/19 §1–2 |
 
 ## 2. Отменённые/уточнённые решения
 
 | Было | Стало | Причина |
 |---|---|---|
-| Публичный GitHub + PolyForm Noncommercial | Private repo; лицензия отложена | Владелец кода ещё не определён (D-17) |
+| Публичный GitHub + PolyForm Noncommercial | Private repo; лицензия отложена (2026-12-11) | Владелец кода ещё не определён; решение пересмотрено 2026-12-12 — см. D-37 |
 | Полный DDD + CQRS/event sourcing | DDD-lite без CQRS/ES | Риск не успеть к демо; ценность в границах, а не в инфраструктуре |
 | Fluent (.ftl) как основной i18n | JSON + Babel plural categories | Меньше зависимостей/риска; API `t()` остаётся тем же |
 | Реальный staging + CD | Локальный production-like compose | Нет публичного демо и сервера; staging — Tier-1 |
@@ -60,14 +61,14 @@
 
 ## 3. Открытые вопросы
 
-Phase 1 baseline зафиксирован по спеке; единственный юридический вопрос — владение кодом
-(Q-02), для него действует безопасный default: private repo, license deferred, без public
-claim. Остальные вопросы закрыты выбранными вариантами.
+Phase 1 baseline зафиксирован по спеке. Вопрос владения кодом (Q-02) решён 2026-12-12:
+код принадлежит Dmitry Kovalchuk, репозиторий публичный, лицензия PolyForm Noncommercial
+1.0.0; commercial reuse и передача прав требуют отдельного письменного разрешения.
 
 | # | Вопрос | Решение Phase 1 | Источник |
 |---|---|---|---|
-| Q-01 | Дедлайн и формат сдачи | Tier-0 принимается по `make verify-full` и 2-минутному видео; артефакты — private repo, docs, local Docker и demo video; календарный дедлайн в репозитории не фиксируется | ROADMAP CP5/CP6, T15; SPEC/19 §1 |
-| Q-02 | Владение кодом и лицензия | Private repository, license deferred, без public/open-source claim; вопрос владения остаётся за заказчиком и не блокирует Tier-0 | ADR-0006; D-17 |
+| Q-01 | Дедлайн и формат сдачи | Tier-0 принимается по `make verify-full` и 2-минутному видео; артефакты — public repo, docs, local Docker и demo video; календарный дедлайн в репозитории не фиксируется | ROADMAP CP5/CP6, T15; SPEC/19 §1 |
+| Q-02 | Владение кодом и лицензия | Решено 2026-12-12: публичный repo; copyright остаётся у Dmitry Kovalchuk; PolyForm Noncommercial 1.0.0 (source-available, не OSI open source); commercial reuse — только по письменному разрешению | ADR-0017; D-17/D-37; `LICENSE` |
 | Q-03 | Синтетические данные | Только синтетические данные; реальные имена, CV, медицинские данные и документы не используются | AGENTS §10; SPEC/06 |
 | Q-04 | Стек и LLM API | Python 3.12/FastAPI/Postgres фиксированы; offline — default; LLM опционален через OpenAI-compatible адаптер, ключи не требуются для Tier-0 | SPEC/00 §2; SPEC/08; ADR-0001 |
 | Q-05 | Нативная проверка RO и шаблоны | RO UI/субтитры идут по glossary; термины без native review помечаются `pending_native_ro`; native review и клиентские шаблоны — Tier-1; EN fallback | SPEC/07; `config/i18n/glossary.yaml` |
@@ -86,7 +87,8 @@ claim. Остальные вопросы закрыты выбранными в�
 - [ADR-0003](adr/0003-policy-as-data-trace.md) — политики как данные + trace.
 - [ADR-0004](adr/0004-virtual-clock-offline-demo.md) — виртуальные часы и offline.
 - [ADR-0005](adr/0005-documents-first-docx.md) — DOCX и immutable documents.
-- [ADR-0006](adr/0006-private-repo-license-deferred.md) — private repo, IP TBD.
+- [ADR-0006](adr/0006-private-repo-license-deferred.md) — private repo, IP TBD (superseded by ADR-0017).
+- [ADR-0017](adr/0017-public-repo-polyform-noncommercial.md) — public repo, PolyForm Noncommercial 1.0.0.
 - [ADR-0007](adr/0007-i18n-json-babel.md) — JSON + Babel plural categories.
 - [ADR-0008](adr/0008-ddd-lite-modular-monolith.md) — DDD-lite.
 - [ADR-0009](adr/0009-spec-first-pytest-bdd.md) — spec-first и pytest-bdd.
