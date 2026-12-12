@@ -75,6 +75,20 @@ def test_every_label_is_complete_in_all_three_locales() -> None:
     assert not missing_labels(catalog, namespaces=namespaces, locale_codes={"ru", "ro", "en"})
 
 
+def test_labels_use_the_glossary_terms() -> None:
+    by_key = {(namespace, item): (ru, ro, en) for namespace, item, ru, ro, en in LABELS}
+    assert by_key[("role", "employee")][1] == "Salariat"
+    assert by_key[("role", "employee")][0] == "Сотрудник"
+    assert by_key[("role", "hr")] == (
+        "HR-специалист",
+        "Specialist resurse umane",
+        "HR specialist",
+    )
+    assert by_key[("role", "owner")][0] == "Собственник"
+    assert by_key[("agent_scope", "employee")][1] == "Salariat"
+    assert all("angajat" not in ro.lower() for _, _, _, ro, _ in LABELS)
+
+
 def test_personas_are_synthetic_unique_and_role_assigned() -> None:
     assert len(PEOPLE) == 14
     assert len({person.email for person in PEOPLE}) == 14

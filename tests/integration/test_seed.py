@@ -162,8 +162,19 @@ def test_demo_reset_restores_the_seed(migrated_db: MigratedDb) -> None:
         status = connection.execute(
             text("SELECT status FROM users WHERE id = :id"), {"id": user_id(3)}
         ).scalar_one()
+        version = connection.execute(text("SELECT version_num FROM alembic_version")).scalar_one()
     assert status == "active"
+    assert version == "0002"
     assert count(migrated_db.engine, "permissions") == 40
+    assert count(migrated_db.engine, "locales") == 3
+    assert count(migrated_db.engine, "auth_providers") == 4
+    assert count(migrated_db.engine, "delegation_scopes") == 7
+    assert count(migrated_db.engine, "delegation_reasons") == 6
+    assert count(migrated_db.engine, "document_families") == 4
+    assert count(migrated_db.engine, "document_order_types") == 4
+    assert count(migrated_db.engine, "export_kinds") == 2
+    assert count(migrated_db.engine, "pay_codes") == 9
+    assert count(migrated_db.engine, "reference_namespaces") >= 40
 
 
 def test_reference_fallback_and_completeness(migrated_db: MigratedDb) -> None:
@@ -175,7 +186,7 @@ def test_reference_fallback_and_completeness(migrated_db: MigratedDb) -> None:
 
     assert locales.chain("ru") == ("ru", "en")
     assert labels.label("role", "manager", "ru") == "Руководитель"
-    assert labels.label("role", "hr", "ru") == "Специалист по персоналу"
+    assert labels.label("role", "hr", "ru") == "HR-специалист"
     assert labels.label("role", "owner", "ro") == "Proprietar"
     assert (
         missing_labels(
@@ -228,3 +239,99 @@ def test_seed_sections_match_spec_06(migrated_db: MigratedDb) -> None:
     for identifier, row in spec_assignments.items():
         assert row["role_id"] == str(code_assignments[identifier]["role_id"])
         assert row["scope_type"] == code_assignments[identifier]["scope_type"]
+
+
+def test_seed_reconciles_previous_migration_rows(migrated_db: MigratedDb) -> None:
+    """A 0001 -> 0002 upgrade creates random role/user/identity ids; the seed reuses them."""
+    from uuid import uuid4
+
+    from staffloop.bootstrap.seed.personas import ORG_ID, person_id
+
+    existing_user = uuid4()
+    existing_role = uuid4()
+    existing_identity = uuid4()
+    with migrated_db.engine.begin() as connection:
+        connection.execute(
+            text(
+                "INSERT INTO organizations (id, code, name, legal_name, country_code) "
+                "VALUES (:id, 'STAFFLOOP-DEMO', 'Demo', 'Demo SRL', 'MD')"
+            ),
+            {"id": ORG_ID},
+        )
+        connection.execute(
+            text(
+                "INSERT INTO people (id, organization_id, first_name, last_name, locale, email) "
+                "VALUES (:id, :org, 'Andrei', 'Rusu', 'ru', 'andrei.rusu@example.invalid')"
+            ),
+            {"id": person_id(1), "org": ORG_ID},
+        )
+        connection.execute(
+            text(
+                "INSERT INTO users (id, organization_id, person_id, status) "
+                "VALUES (:id, :org, :person, 'active')"
+            ),
+            {"id": existing_user, "org": ORG_ID, "person": person_id(1)},
+        )
+        connection.execute(
+            text(
+                "INSERT INTO auth_identities "
+                "(id, organization_id, user_id, provider, issuer, subject, email_at_provider, "
+                "email_verified) "
+                "VALUES (:id, :org, :user, 'local', 'staffloop', :subject, "
+                "'andrei.rusu@example.invalid', true)"
+            ),
+            {
+                "id": existing_identity,
+                "org": ORG_ID,
+                "user": existing_user,
+                "subject": str(existing_user),
+            },
+        )
+        connection.execute(
+            text(
+                "INSERT INTO roles (id, organization_id, code, scope_kind, rank, is_system) "
+                "VALUES (:id, :org, 'director', 'company', 30, true)"
+            ),
+            {"id": existing_role, "org": ORG_ID},
+        )
+        connection.execute(
+            text(
+                "INSERT INTO user_role_assignments "
+                "(id, user_id, role_id, scope_type, valid_from) "
+                "VALUES (:id, :user, :role, 'company', :from_date)"
+            ),
+            {
+                "id": uuid4(),
+                "user": existing_user,
+                "role": existing_role,
+                "from_date": datetime(2025, 12, 1, tzinfo=UTC),
+            },
+        )
+
+    seed_all(migrated_db.engine)
+
+    with migrated_db.engine.connect() as connection:
+        resolved_user = connection.execute(
+            text("SELECT id FROM users WHERE person_id = :person"), {"person": person_id(1)}
+        ).scalar_one()
+        resolved_role = connection.execute(
+            text("SELECT id FROM roles WHERE code = 'director'")
+        ).scalar_one()
+        assignment_role = connection.execute(
+            text("SELECT role_id FROM user_role_assignments WHERE user_id = :user"),
+            {"user": existing_user},
+        ).scalar_one()
+        identity_id = connection.execute(
+            text(
+                "SELECT id FROM auth_identities WHERE user_id = :user "
+                "AND provider = 'local' AND issuer = 'staffloop'"
+            ),
+            {"user": existing_user},
+        ).scalar_one()
+
+    assert resolved_user == existing_user
+    assert resolved_role == existing_role
+    assert assignment_role == existing_role
+    assert identity_id == existing_identity
+    assert count(migrated_db.engine, "users") == 14
+    assert count(migrated_db.engine, "user_role_assignments") == 14

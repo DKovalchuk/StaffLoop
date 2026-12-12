@@ -11,7 +11,7 @@ from dataclasses import asdict, dataclass
 from typing import Any
 
 import sqlalchemy as sa
-from sqlalchemy import Engine, delete, func, text
+from sqlalchemy import Engine, delete, func, select, text
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.engine import Connection
 
@@ -33,7 +33,9 @@ from staffloop.bootstrap.seed.personas import (
     ORGANIZATION,
     PEOPLE_ROWS,
     ROLE_IDS,
+    USERS,
     USERS_ROWS,
+    person_id,
 )
 from staffloop.bootstrap.settings import Settings
 from staffloop.infrastructure.db.tables.administration import (
@@ -54,6 +56,24 @@ from staffloop.infrastructure.db.tables.identity_access import (
     users,
 )
 from staffloop.infrastructure.db.tables.platform import demo_state
+
+# Migration 0002 owns these lookup/dictionary rows. Demo reset truncates demo data, not the
+# schema's system catalogues; reseeding only the eight labelled namespaces would leave
+# delegation, document and payroll lookups empty.
+PRESERVED_SYSTEM_TABLES = frozenset(
+    {
+        "alembic_version",
+        "locales",
+        "auth_providers",
+        "reference_namespaces",
+        "delegation_scopes",
+        "delegation_reasons",
+        "document_families",
+        "document_order_types",
+        "export_kinds",
+        "pay_codes",
+    }
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -126,10 +146,17 @@ def _seed_organization(connection: Connection) -> None:
     _upsert(connection, people, list(PEOPLE_ROWS), ["id"])
 
 
-def _seed_roles(connection: Connection) -> None:
+def _seed_roles(connection: Connection) -> dict[str, sa.Uuid]:
+    existing = {
+        row.code: row.id
+        for row in connection.execute(
+            select(roles.c.id, roles.c.code).where(roles.c.organization_id == ORGANIZATION["id"])
+        )
+    }
+    role_ids = {role.code: existing.get(role.code, ROLE_IDS[role.code]) for role in ROLE_SEEDS}
     role_rows = [
         {
-            "id": ROLE_IDS[role.code],
+            "id": role_ids[role.code],
             "organization_id": ORGANIZATION["id"],
             "code": role.code,
             "scope_kind": role.scope_kind.value,
@@ -142,7 +169,7 @@ def _seed_roles(connection: Connection) -> None:
     _upsert(connection, roles, role_rows, ["id"])
 
     for role in ROLE_SEEDS:
-        role_id = ROLE_IDS[role.code]
+        role_id = role_ids[role.code]
         codes = sorted(role.permission_codes)
         _upsert(
             connection,
@@ -157,6 +184,7 @@ def _seed_roles(connection: Connection) -> None:
                 role_permissions.c.permission_code.notin_(codes),
             )
         )
+    return role_ids
 
 
 def _seed_labels(connection: Connection) -> None:
@@ -176,14 +204,72 @@ def _seed_labels(connection: Connection) -> None:
     )
 
 
-def _seed_accounts(connection: Connection) -> None:
-    _upsert(connection, users, list(USERS_ROWS), ["id"])
-    _upsert(connection, auth_identities, list(AUTH_IDENTITIES), ["id"])
-    _upsert(connection, user_role_assignments, list(ASSIGNMENTS), ["id"])
+def _seed_accounts(connection: Connection, role_ids: dict[str, sa.Uuid]) -> dict[int, sa.Uuid]:
+    existing_users = {
+        row.person_id: row.id
+        for row in connection.execute(
+            select(users.c.id, users.c.person_id).where(
+                users.c.organization_id == ORGANIZATION["id"]
+            )
+        )
+    }
+    user_ids = {
+        user.index: existing_users.get(person_id(user.index), user.identifier) for user in USERS
+    }
+    user_rows = [{**row, "id": user_ids[index]} for index, row in enumerate(USERS_ROWS, start=1)]
+    _upsert(connection, users, user_rows, ["id"])
+
+    existing_identities = {
+        (row.user_id, row.provider, row.issuer): row.id
+        for row in connection.execute(
+            select(
+                auth_identities.c.id,
+                auth_identities.c.user_id,
+                auth_identities.c.provider,
+                auth_identities.c.issuer,
+            ).where(auth_identities.c.user_id.in_(user_ids.values()))
+        )
+    }
+    identity_rows = [
+        {
+            **row,
+            "id": existing_identities.get(
+                (user_ids[index], row["provider"], row["issuer"]), row["id"]
+            ),
+            "user_id": user_ids[index],
+        }
+        for index, row in enumerate(AUTH_IDENTITIES, start=1)
+    ]
+    _upsert(connection, auth_identities, identity_rows, ["id"])
+
+    assignment_rows = [
+        {**row, "user_id": user_ids[index], "role_id": role_ids[USERS[index - 1].role_code]}
+        for index, row in enumerate(ASSIGNMENTS, start=1)
+    ]
+    connection.execute(
+        delete(user_role_assignments).where(
+            user_role_assignments.c.user_id.in_(user_ids.values()),
+            user_role_assignments.c.role_id.in_(role_ids.values()),
+        )
+    )
+    _upsert(connection, user_role_assignments, assignment_rows, ["id"])
+    return user_ids
 
 
-def _seed_demo_state(connection: Connection) -> None:
-    statement = pg_insert(demo_state).values(**DEMO_STATE)
+def _seed_demo_state(connection: Connection, user_ids: dict[int, sa.Uuid]) -> None:
+    base_anchor = DEMO_STATE["anchor"]
+    if not isinstance(base_anchor, dict):
+        raise TypeError("DEMO_STATE anchor must be a mapping")
+    anchor = {
+        **base_anchor,
+        "hr_user_id": str(user_ids[2]),
+        "delegate_user_id": str(user_ids[1]),
+        "director_user_id": str(user_ids[1]),
+        "owner_user_id": str(user_ids[14]),
+    }
+    state = dict(DEMO_STATE)
+    state["anchor"] = anchor
+    statement = pg_insert(demo_state).values(**state)
     connection.execute(
         statement.on_conflict_do_update(
             index_elements=["id"],
@@ -203,10 +289,10 @@ def seed_all(engine: Engine) -> SeedReport:
     with engine.begin() as connection:
         _seed_reference_catalogue(connection)
         _seed_organization(connection)
-        _seed_roles(connection)
+        role_ids = _seed_roles(connection)
         _seed_labels(connection)
-        _seed_accounts(connection)
-        _seed_demo_state(connection)
+        user_ids = _seed_accounts(connection, role_ids)
+        _seed_demo_state(connection, user_ids)
     return SeedReport(
         version=SEED_VERSION,
         organizations=1,
@@ -232,8 +318,10 @@ def _truncate_all(engine: Engine) -> None:
             connection.execute(
                 text(
                     "SELECT tablename FROM pg_tables "
-                    "WHERE schemaname = current_schema() AND tablename <> 'alembic_version'"
-                )
+                    "WHERE schemaname = current_schema() "
+                    "AND tablename != ALL(:preserved)"
+                ),
+                {"preserved": sorted(PRESERVED_SYSTEM_TABLES)},
             ).scalars()
         )
         if not names:
