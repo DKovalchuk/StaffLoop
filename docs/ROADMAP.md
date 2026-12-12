@@ -33,7 +33,8 @@ T04 условно завершён: availability engine и coverage/blackout/ac
 AC-02/AC-03/AC-13/AC-16 вынесена в T16.
 T05 (policy engine: AST, версии, trace, replay, veto, alternatives) влит и проверен на
 доменном уровне; AC-02/03/16 API-bound evidence — T16, персистентность — T06.
-Следующий шаг — T06 (requests/approvals/outbox).
+Следующий шаг — T06 (requests/approvals/outbox). T08 влит; T17–T19 заведены как его
+follow-up: UI найма, выравнивание сида под AC-01 и evidence найма.
 
 ## Phase 1 — реализация Tier-0
 
@@ -46,7 +47,7 @@ T05 (policy engine: AST, версии, trace, replay, veto, alternatives) вли
 | T05 | Policy engine, AST, versions, trace, alternatives, veto — **готово условно** (AC-02/03/16 API → T16) | T04 | 3,5 ч |
 | T06 | Requests/approvals, reservations, outbox, idempotency, notifications | T05 | 3,5 ч |
 | T07 | UI shell, cabinet, manager, calendar, NL box, trace viewer, ledger | T06 | 3,5 ч |
-| T08 | Hiring track | T04 | 3,5 ч |
+| T08 | Hiring track: заявки, кандидаты, интервью, слепые scorecards, оффер, приём → сотрудник — **готово** (API/домен; UI — T17, сид — T18, evidence — T19) | T04 | 3,5 ч |
 | T09 | Offboarding, revocation, HR-disabled anchor | T06 | 3,5 ч |
 | T10 | DOCX, dossier ZIP, pontaj/borderou | T08, T09 | 3 ч |
 | T11 | AI layer, tool API, offline, circuit breaker/retry, evals | T06 | 4 ч |
@@ -55,8 +56,11 @@ T05 (policy engine: AST, версии, trace, replay, veto, alternatives) вли
 | T14 | E2E, security, SBOM, release, README, AGENT_RUN | T10–T13 | 3,5 ч |
 | T15 | Видео 2 мин, director's cut, субтитры/озвучка | T14 | 3 ч |
 | T16 | Проверка AC-02/AC-03/AC-13/AC-16 acceptance после policy/request слоёв; T04 условно завершён | T05, T06, T14 | 0,5 ч |
+| T17 | UI найма (P08 + страница приёма оффера P13) | T07, T08, T10 | 3 ч |
+| T18 | Выравнивание сида под AC-01: Technology unit + Backend Developer position | T08 | 0,5 ч |
+| T19 | Hire decision evidence: зафиксировать трактовку AC-01 и реализовать выбранный вариант | T08 | 1 ч |
 
-Итого ~53.0 agent-hours. Критический путь:
+Итого ~57.5 agent-hours. Критический путь:
 `T01 → T02 → T04 → T05 → T06 → T09 → T14 → T15` ≈ **30,5 ч**.
 Параллельно: T07, T08, T10, T11, T12, T13; T16 — после T05, T06 и T14.
 

@@ -17,6 +17,10 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   dissent without auto-rejecting. Offer acceptance creates the Employee, EmploymentContract,
   schedule, probation clause, accrual start, onboarding checklist and person in one unit of
   work, with idempotent replay and `409 offer_already_accepted` on a different key.
+- Backlog: T08 follow-ups created and owned — T17 hiring UI (P08 + P13 accept page), T18 seed
+  alignment for the AC-01 Technology unit/Backend Developer position, T19 hire decision
+  evidence; T10 absorbs offer/CIM document wiring, T12 the onboarding i18n keys and T14 the
+  public offer-token rate limit. SPEC_VERSION `1.6.0`.
 - Schema v5 / SPEC_VERSION `1.5.0`: `requisitions.target_start_date` (the API carried it with
   no column) and `offers.end_date` + `offers.work_schedule_id` (a fixed-term offer needs the
   contract end date and the schedule that becomes the employee schedule). SPEC/04 relaxes

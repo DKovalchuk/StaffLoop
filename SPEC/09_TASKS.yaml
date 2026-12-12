@@ -169,6 +169,7 @@ tasks:
       - "immutable document storage; dossier ZIP with metadata/documents/audit manifest"
       - "pontaj and borderou CSV with stable columns and pay codes"
       - "document contract tests for fields and locales"
+      - "wire the generated offer and CIM documents into OfferView and OfferAcceptResponse; the normal flow has a non-null document"
     ac: [AC-01, AC-04, AC-05, AC-11]
 
   - id: T11
@@ -198,6 +199,7 @@ tasks:
       - "plural tests 1/2/5/19/20/101 pass"
       - "glossary lint and missing-key CI test"
       - "DOCX labels localized; legal terms exact"
+      - "resolve the hiring.onboarding.task.* keys added by T08 in ru/ro/en"
     ac: [AC-08]
 
   - id: T13
@@ -226,6 +228,7 @@ tasks:
       - "Playwright e2e for hire, leave auto/conflict, offboarding, HR-disabled anchor"
       - "security scans green; SBOM generated; no secrets"
       - "release workflow builds private GHCR image pinned by digest"
+      - "public offer acceptance rate limit 10/min per token/IP with 429 and Retry-After"
       - "README/README.ru/AGENT_RUN/SECURITY final"
       - "make verify green from a clean checkout"
     ac: [AC-01, AC-02, AC-03, AC-04, AC-05, AC-06, AC-07, AC-08, AC-09, AC-10, AC-11, AC-12, AC-13, AC-14, AC-15, AC-16]
@@ -259,8 +262,50 @@ tasks:
       - "record the result in the T04 checkpoint and remove the conditional completion note"
     ac: [AC-02, AC-03, AC-13, AC-16]
 
+  - id: T17
+    title: hiring_ui_p08_accept_page
+    owner: coder
+    depends_on: [T07, T08, T10]
+    estimate_h: 3
+    critical_path: false
+    spec_refs: [05_UI.md, 07_I18N.yaml, 04_API.yaml, 16_DOCUMENTS.md]
+    dod:
+      - "P08a requisitions two-step wizard and P08b candidate board with the canonical statuses"
+      - "CV citation chips plus the offline manual-entry path; no fabricated citations"
+      - "three slot radio cards with the interviewer multi-select; two blind scorecard forms with sealed 1/2 and dissent"
+      - "offer wizard including the fixed-term end_date control; candidate accept page P13 with the one-time token"
+      - "HTMX partials; empty/error/offline states; no server-side hiring rule duplicated in the UI"
+    ac: [AC-01, AC-07, AC-08]
+
+  - id: T18
+    title: seed_hiring_demo_alignment
+    owner: coder
+    depends_on: [T08]
+    estimate_h: 0.5
+    critical_path: false
+    spec_refs: [06_SEED.yaml, 10_ACCEPTANCE.md]
+    dod:
+      - "seed a Technology org unit and a Backend Developer position with synthetic stable IDs"
+      - "the AC-01 acceptance uses the seeded Technology unit/position instead of DOCS/POS-004"
+      - "update SPEC/06 and the seed tests; no real personal or client data"
+    ac: [AC-01]
+
+  - id: T19
+    title: hiring_decision_evidence
+    owner: coder
+    depends_on: [T08]
+    estimate_h: 1
+    critical_path: false
+    spec_refs: [02_DOMAIN.yaml, 04_API.yaml, 10_ACCEPTANCE.md]
+    dod:
+      - "lead-approved interpretation of the AC-01 decision-trace wording is recorded in SPEC/10 or an ADR"
+      - "if a dedicated hiring decision record is required: schema, API and audit in one unit of work with a migration"
+      - "if the hash-chained audit evidence is accepted: state it explicitly in SPEC/10 AC-01 and the traceability note"
+      - "tests pin the chosen evidence (audit action, payload fields, candidate/employee events)"
+    ac: [AC-01]
+
 critical_path: [T01, T02, T04, T05, T06, T09, T14, T15]
-total_estimate_h: 51.0
+total_estimate_h: 55.5
 critical_path_estimate_h: 28.5
 
 cut_list:

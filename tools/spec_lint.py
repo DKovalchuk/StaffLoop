@@ -217,7 +217,8 @@ def check_tasks() -> dict[str, Any]:
         if task_id in by_id:
             err(f"SPEC/09_TASKS.yaml: duplicate task id {task_id}")
         by_id[task_id] = task
-    expected = {f"T{i:02d}" for i in range(1, 17)}
+    # Phase 1 backlog T01-T19 (T17-T19 are the T08 follow-ups approved by the lead).
+    expected = {f"T{i:02d}" for i in range(1, 20)}
     for missing in sorted(expected - set(by_id)):
         err(f"SPEC/09_TASKS.yaml: missing {missing}")
     for extra in sorted(set(by_id) - expected):
