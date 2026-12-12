@@ -1391,12 +1391,17 @@ entities:
       - {name: chain_seq, type: bigint, required: true, unique: true}
       - {name: actor_user_id, type: uuid, fk: users.id}
       - {name: actor_type, type: text, required: true, check: "user, agent, system"}
+      - {name: actor_role, type: text, note: "effective role code at decision time"}
+      - {name: on_behalf_of_user_id, type: uuid, fk: users.id, note: "delegator for a delegated action"}
+      - {name: delegation_id, type: uuid, fk: delegation_rules.id}
       - {name: agent_token_id, type: uuid, fk: agent_tokens.id}
       - {name: action, type: text, required: true}
       - {name: entity_type, type: text, required: true}
       - {name: entity_id, type: uuid}
       - {name: before_state, type: jsonb}
       - {name: after_state, type: jsonb}
+      - {name: outcome, type: text, required: true, check: "success, denied, error"}
+      - {name: error_code, type: text}
       - {name: hash_payload, type: jsonb, required: true, note: "canonical JSON that was hashed"}
       - {name: prev_hash, type: text, required: true}
       - {name: entry_hash, type: text, required: true}

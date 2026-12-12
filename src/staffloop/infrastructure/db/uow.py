@@ -1,0 +1,49 @@
+"""SQLAlchemy unit of work for the identity/session slice."""
+
+from __future__ import annotations
+
+from sqlalchemy import Engine
+from sqlalchemy.orm import Session
+
+from staffloop.infrastructure.audit.sql import SqlAuditLog
+from staffloop.infrastructure.db.repositories.access import SqlAccessDirectory
+from staffloop.infrastructure.db.repositories.user import (
+    SqlUserRepository,
+    SqlUserSessionRepository,
+)
+from staffloop.infrastructure.events.sql import SqlEventLog
+
+
+class SqlUnitOfWork:
+    """One session, one transaction, one commit by the use case."""
+
+    def __init__(self, engine: Engine) -> None:
+        self._session = Session(engine)
+        self.users = SqlUserRepository(self._session)
+        self.sessions = SqlUserSessionRepository(self._session)
+        self.directory = SqlAccessDirectory(self._session)
+        self.audit = SqlAuditLog(self._session)
+        self.events = SqlEventLog(self._session)
+
+    def __enter__(self) -> SqlUnitOfWork:
+        return self
+
+    def __exit__(self, exc_type: object, exc: object, traceback: object) -> bool | None:
+        self._session.close()
+        return None
+
+    def commit(self) -> None:
+        self._session.commit()
+
+    def rollback(self) -> None:
+        self._session.rollback()
+
+
+class SqlUnitOfWorkFactory:
+    """Build a fresh unit of work per use case."""
+
+    def __init__(self, engine: Engine) -> None:
+        self._engine = engine
+
+    def __call__(self) -> SqlUnitOfWork:
+        return SqlUnitOfWork(self._engine)

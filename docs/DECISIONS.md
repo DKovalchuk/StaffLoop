@@ -38,6 +38,7 @@
 | D-29 | Законодательные absence types — только через релиз/политику; админ меняет параметры и переводы | Новый statutory тип без кода и политики — ложная юридическая функция | `absence_types` не расширяется админом; `reference_labels` переводит названия; policy-only типы — по политике |
 | D-30 | Trunk-based без `develop`; контуры — окружения; build once → promote by digest; прод локально | Долгоживущая `develop` создаёт два источника истины и замедляет CD; ветка не заменяет staging/production | ADR-0015; `main` + короткие ветки + опциональный `release/x.y`; `compose.staging`/`compose.prod`; CI собирает образ на main, release продвигает digest; `CD_ENABLED` для будущего runner |
 | D-31 | `UserSession` — самостоятельный aggregate root, а не член `User` | Сессия создаётся на логин и трогается на каждый запрос; загрузка всех сессий с пользователем даёт N+1 и contention на `users.version`, а хеши попадают в каждый read | ADR-0016; `UserSession` с `user_id`, загрузка по token hash; отзыв сессий при disable — в одной UoW; SPEC/02 исправлен |
+| D-32 | `events.aggregate_type` — свободный текст; CHECK удалён в миграции 0004 | Словарь агрегатов принадлежит домену, а не БД (`RULES.md` §8); T03 добавляет `role`, `user_role_assignment` и `reference_label`, и старый allowlist блокировал бы их | Миграция 0004 удаляет `ck_events_aggregate_type`; downgrade не восстанавливает CHECK, чтобы не падать на существующих событиях и не удалять историю; `SPEC/11_DATA_MODEL.sql` обновлён |
 
 ## 2. Отменённые/уточнённые решения
 

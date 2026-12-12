@@ -19,6 +19,18 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   hourly schedules with FTE; coverage over an organisation subtree and role with headcount
   and FTE margins; blackout matching; ranked conflict classification; and the cumulative
   annual accrual calculator with the six-month gate.
+- T03 authentication and sessions: Argon2id password login with PHC verification, rehash on
+  login, lockout counters, signed server-side `sl_session` cookies with derived CSRF tokens,
+  demo role switcher gated by `DEMO_MODE`, session revocation on logout and disable, and an
+  identity-provider port with a local adapter (OIDC/SAML/LDAP remain schema-ready).
+- Audit actor context (migration `0004`): `actor_role`, `on_behalf_of_user_id`,
+  `delegation_id`, `outcome`, and `error_code`; the hash payload stays backward compatible so
+  a pre-T03 chain still verifies. Denials now record the actor and the stable error code.
+- T03a hardening: per-IP/per-account password login rate limiting with `429 rate_limited`
+  (demo role switches exempt), read auditing for `/me`, request ids on denial audits, and a
+  production `SECRET_KEY` startup check.
+- Tests for the T03a auth/session paths: password login, lockout/rehash, session expiry and
+  revocation, CSRF, disabled users, rate limiting, and the audit actor context.
 - CI/CD promotion model (ADR-0015): trunk-based `main` with optional `release/x.y`, build-once
   GHCR image with SBOM/provenance, digest promotion on release, gated `cd-staging`/`rollback`
   workflows, `compose.staging.yaml` on `:8001`, pinned local prod image, and ADR/docs updates.
