@@ -8,6 +8,9 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- CI/CD promotion model (ADR-0015): trunk-based `main` with optional `release/x.y`, build-once
+  GHCR image with SBOM/provenance, digest promotion on release, gated `cd-staging`/`rollback`
+  workflows, `compose.staging.yaml` on `:8001`, pinned local prod image, and ADR/docs updates.
 - Checkpoint protocol (`docs/engineering/CHECKPOINTS.md`): scaled L0–L3 verification and
   analysis after every significant step, with dimensions, severity/decision rules, feature and
   release checkpoints, PR template section, CI artifact, `make checkpoint`, and the

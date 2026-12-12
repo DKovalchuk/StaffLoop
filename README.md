@@ -72,7 +72,9 @@ make dev            # app + postgres
 make seed           # synthetic demo data
 make demo-reset     # reset and reseed the demo
 make verify         # lint, typecheck, tests, coverage, spec lint, security
-make prod-up        # production-like compose
+make staging-up     # prod-like staging on :8001 (local image)
+make staging-smoke  # health/ready/version on :8001
+make prod-up        # production-like compose on :8000
 make prod-smoke     # smoke test against the running app
 ```
 

@@ -1,160 +1,111 @@
-# Branching and review (StaffLoop)
+# Branching, environments, and review (StaffLoop)
 
-Status: normative. The model is trunk-based development with a protected `main`. There is
-no `develop` branch and no long-lived release branch.
+Status: normative. Model: **trunk-based** with `main` as the only permanent branch. There is
+no `develop` branch. Testing contours are environments, not branches. See ADR-0015.
 
 ## 1. Branches
 
-- `main` is the only permanent branch. It is always releasable.
-- Work happens on short-lived branches created from the current `main`.
-- One task from `SPEC/09_TASKS.yaml` maps to one branch and one pull request.
-- Branch lifetime target: at most one working day. A branch older than two days is split or
-  closed.
-- Rebase on `main` before review and before merge. Do not merge `main` into the branch;
-  keep history linear.
-- Force-push is allowed only on your own task branch, only with `--force-with-lease`, and
-  never after a reviewer has submitted a review without asking. `main` is never
-  force-pushed.
+| Branch | Lifetime | Purpose |
+|---|---|---|
+| `main` | permanent | always releasable; every merge is a deployment candidate |
+| `feat/*`, `fix/*`, `chore/*`, `docs/*`, `test/*`, `refactor/*`, `perf/*`, `build/*`, `ci/*` | hours to one working day | one task/PR |
+| `release/x.y` | only during a stabilization window | release fixes; cut from `main`, merged back, deleted after the tag |
+| `spike/*` | throwaway | investigation; never merged; findings go to an ADR/task |
+
+Rules:
+
+- Branch from the current `main`; rebase on `main` before review and merge.
+- One task from `SPEC/09_TASKS.yaml` maps to one branch and one PR.
+- Branch lifetime target: at most one working day; older than two days → split or close.
+- No direct pushes to `main`. No force-push, no deletion of shared branches.
+- A `release/x.y` branch is not an integration branch: only fixes for that release, and it is
+  merged back to `main` before/at the tag.
 
 ### 1.1 Naming
 
-Pattern: a type prefix, a task or AC identifier, and a short kebab-case slug, joined by
-hyphens. Every segment is lower case.
+`<type>/<task-or-AC>-<slug>`, lower-case kebab-case, at most 60 characters:
+`feat/T05-policy-engine`, `fix/AC-14-sick-cap`, `chore/ci`, `docs/engineering-rules`,
+`test/AC-13-easter`, `refactor/absence-mappers`, `perf/availability-cache`,
+`build/uv-lock`, `ci/coverage-combine`.
 
-| Prefix | Use | Example |
-|---|---|---|
-| `feat/` | new capability | `feat/T05-policy-engine` |
-| `fix/` | defect | `fix/AC-14-sick-cap` |
-| `chore/` | maintenance, tooling | `chore/ci` |
-| `docs/` | documentation | `docs/engineering-rules` |
-| `test/` | tests only | `test/AC-13-easter` |
-| `refactor/` | behaviour-preserving change | `refactor/absence-mappers` |
-| `perf/` | performance | `perf/availability-cache` |
-| `build/` | dependencies, packaging | `build/uv-lock` |
-| `ci/` | pipeline only | `ci/coverage-combine` |
-| `spike/` | throwaway investigation, never merged | `spike/policy-simulation` |
+## 2. Environment contours
 
-Rules: lower case, kebab-case, at most 60 characters, no spaces, no personal names. The
-task or AC identifier comes first so the branch is searchable. A `spike/` branch is deleted
-after the findings are written into an ADR or a task; it is never merged.
+| Contour | Source | Trigger | Purpose |
+|---|---|---|---|
+| Local dev | working tree | `make dev` | development, demo, offline |
+| CI ephemeral | PR | every PR | unit, integration, acceptance, e2e, security, coverage |
+| Preview (optional) | PR | label/manual | UI/demo check; never a merge gate |
+| Staging | `main` | CI success + `CD_ENABLED=true` on a self-hosted runner; locally `make staging-up` | prod-like migrate/smoke/e2e/backup |
+| Production | tag | manual approval (remote) or `make prod-up` (local) | release smoke, rollback |
 
-## 2. Pull requests
+`main` feeds staging; a tag promotes the tested staging artifact to production. There is no
+branch whose only job is "staging".
 
-- Open a draft PR early, then mark it ready when CI is green.
-- Title: Conventional Commits, for example
-  `feat(absences): auto-approve annual leave up to three days`.
-- Body: use `.github/PULL_REQUEST_TEMPLATE.md`. It requires task/AC, what/why, test
-  evidence, risk, rollback, UI screenshots when applicable, and the DoD checklist.
-- Size: at most **400 changed lines**, excluding `uv.lock`, `openapi.v1.json`, and generated
-  SBOM files. If the change is intrinsically larger, split it into vertical slices that each
-  leave `main` green. A size exception is stated in the PR and approved by the lead.
-- Review time target: at most one working day. A PR that cannot be reviewed in a day is too
-  large.
-- One logical change per PR. Do not mix a refactor with a behaviour change, a dependency
-  bump with a feature, or formatting with logic.
-- A PR that changes an AC includes the spec patch, the feature update, and the task mapping
-  in the same PR.
-- A PR that changes the database includes the migration, the migration test, and the
-  changelog entry in the same PR.
-- Do not commit generated artifacts except the committed OpenAPI snapshot, the lockfile, and
-  test fixtures that are intentionally versioned.
+## 3. Pull requests
 
-## 3. Review
+- Open a draft PR early; mark it ready when CI is green.
+- Title: Conventional Commits.
+- Body: `.github/PULL_REQUEST_TEMPLATE.md` with task/AC, what/why, test matrix, checkpoint,
+  risk/rollback, screenshots for UI.
+- Size: at most **400 changed lines**, excluding `uv.lock`, OpenAPI snapshot, SBOM. A larger
+  change is split into vertical slices that keep `main` green, or the lead records an
+  exception.
+- One logical change per PR; no drive-by refactor, dependency bump, or formatting mix.
+- A PR that changes an AC includes the spec/feature/task mapping; a schema change includes
+  the migration, migration test, and changelog.
+- The checkpoint in the PR is generated with `make checkpoint BASE=origin/main SCOPE=task`
+  and follows `CHECKPOINTS.md`.
 
-- Every PR is reviewed by the reviewer agent and by the human owner.
-- The reviewer agent is independent: it did not author the change and does not edit it.
-- The reviewer checks: AC fidelity, spec-first compliance, DDD boundaries, tests-first
-  evidence, coverage, idempotency and resilience, i18n, migration safety, security, and
-  observability. It reports findings by severity and never merges.
-- The human owner makes the final decision, including any exception.
-- The author self-reviews the diff before requesting review: no debug code, no secrets, no
-  unrelated files, no placeholder comments, no stale TODOs.
-- Review comments are resolved or explicitly deferred with an issue. Conversation
-  resolution is required before merge.
+## 4. Review and merge
 
-### 3.1 Approvals
-
-- While there is one maintainer, required approvals are **0**; the human owner reviews and
-  merges, and any admin bypass is recorded in the PR with a reason.
-- When a second maintainer joins, required approvals become **1** from a CODEOWNER, stale
-  approvals are dismissed on new commits, and the last push must be approved.
-- CODEOWNERS default: `* @DKovalchuk` (root `CODEOWNERS`).
-- A reviewer who is also the author cannot approve. An agent cannot approve a human's or
-  another agent's work.
-
-## 4. Merge strategy
-
-- Squash and merge only. The squashed commit subject is the PR title; the body carries the
-  PR description and the AC/task references.
-- Delete the branch after merge.
-- Linear history on `main`; merge commits are not created.
-- No merge queue is assumed: it is not available on every plan. Merge order follows task
-  dependencies (T01 before T02, and so on).
-- After merge, verify that `main` is green. A red `main` blocks new merges until fixed.
-- A revert is a normal PR with `revert:` in the title; it references the reverted commit and
-  the reason.
+- Every PR is reviewed by the independent reviewer agent and the human owner.
+- Reviewer checks: AC/spec fidelity, DDD boundaries, tests/checkpoint, idempotency and
+  resilience, i18n, migration safety, security, observability, scope.
+- Approvals: 0 while there is one maintainer; 1 CODEOWNER after a second maintainer exists.
+  An agent never approves its own work.
+- **Squash and merge only**, delete the branch, linear history on `main`.
+- After merge, verify `main` is green. A red `main` blocks new merges.
+- Revert is a normal PR titled `revert: ...`, referencing the commit and the reason.
 
 ## 5. Branch protection
 
-`main` protection settings:
+Intended `main` settings:
 
-- Require a pull request before merging; direct pushes are disabled.
-- Required status checks: `lint`, `type`, `unit`, `integration`, `acceptance`, `coverage`,
-  `spec-lint`, `i18n-lint`, `security`, `e2e`.
-- Require branches to be up to date before merging.
-- Require conversation resolution before merging.
-- Require linear history.
-- Block force pushes and branch deletion.
-- Approvals: 0 while there is one maintainer; 1 CODEOWNER after a second maintainer exists.
-- Dismiss stale approvals when new commits are pushed (when approvals are enabled).
-- Administrators: the solo maintainer may bypass only with a reason recorded in the PR; the
-  bypass is logged and reviewed at the next checkpoint. Do not disable the protection.
-- Signed commits and signed tags are Tier-1, not Tier-0.
+- require a pull request; no direct pushes;
+- required checks: `lint`, `type`, `unit`, `integration`, `acceptance`, `coverage`,
+  `spec-lint`, `i18n-lint`, `security`, `e2e`, and the image build on `main`;
+- require branches up to date, conversation resolution, linear history;
+- block force pushes and deletion;
+- 0 approvals while one maintainer; 1 CODEOWNER after a second;
+- administrators bypass only with a reason in the PR, reviewed at the next checkpoint.
 
-Private-repository caveat: branch protection and required checks on a private repository
-depend on the GitHub plan. If the repository is on a plan where protection is unavailable,
-the same checks are enforced by the `AGENTS.md` contract, CI on every PR, and the lead's
-manual review; the gap is recorded in `docs/DECISIONS.md` until the plan is upgraded. The
-`main`-protection intent is never silently dropped.
+Private-repo caveat: GitHub Free private cannot enforce branch protection (API 403,
+Q-10). Until the plan is upgraded, the same checks are enforced by `AGENTS.md`, CI on every
+PR, and manual review. The intent is never silently dropped.
 
-## 6. Release tags
+## 6. Releases
 
-- Tags are created only from `main` by the lead, after the release PR is merged and `main`
+- Tags `vX.Y.Z` are annotated and created only from `main` by the lead after the release PR
   is green.
-- Tag format: annotated `vX.Y.Z`, for example `v0.1.0`.
-- Agents never create or move tags and never publish a GitHub Release.
-- A tag is immutable. A defect is fixed in a new patch release.
-- Release branches are not used; the tag points at a commit on `main`.
+- `release.yml` **promotes** the `sha-<commit>` image to `vX.Y.Z`; it does not rebuild.
+- A tag is immutable; a defect is a new patch release.
+- A `release/x.y` branch, if used, is merged back and deleted after tagging.
+- Agents never create/move tags, publish Releases, or push images.
 
 ## 7. Hotfixes
 
-- Create `fix/AC-14-sick-cap` (or the issue-specific equivalent) from the current `main`.
-- Apply the smallest fix; include a regression test that fails without it.
-- Run the full required checks; the patch release increments PATCH.
-- If `main` contains unrelated unreleased work, the lead decides whether to release the
-  current `main` or to revert the unrelated work first. Cherry-picking onto a release branch
-  is not used.
+- Branch `fix/...` from `main`; smallest fix + regression test.
+- Full checks; patch tag.
+- If `main` contains unrelated unreleased work, the lead decides whether to release current
+  `main` or revert the unrelated work; cherry-picking onto a release branch is not used
+  unless a `release/x.y` is already open, in which case the fix goes there and is merged
+  back.
 
 ## 8. Agent rules
 
-- Branch from the current `main`; never commit to `main`.
-- Never force-push `main`; never delete or rewrite shared branches.
-- Never change branch protection, repository settings, secrets, environments, or access.
-- Never create a tag, GitHub Release, or GHCR image.
-- Push only the task branch and open a PR only when the task brief allows it. If the agent
-  cannot push, deliver a patch plus the exact commands to the lead.
-- Keep the branch scoped to the task; if a cross-owner file is needed, stop and report.
-- Record the commit SHA and the test evidence in the final report.
-- Do not resolve a review conversation on behalf of the reviewer; reply and let the reviewer
-  resolve it.
-
-## 9. CODEOWNERS
-
-```text
-# Default owner for the whole repository.
-* @DKovalchuk
-```
-
-The file is at the repository root. When additional maintainers join, path-specific entries
-are added for `SPEC/`, `docs/engineering/`, `.github/`, and `src/staffloop/domain/` so that
-the relevant owner is requested automatically.
+- Branch from current `main`; never commit to `main`.
+- Never force-push `main`, delete shared branches, or change protection/settings/secrets.
+- Never create a tag, Release, or GHCR image.
+- Keep one task per branch; report cross-owner changes instead of editing them.
+- Record the commit SHA, gates, checkpoint, and anything not run in the final report.
+- Do not resolve a reviewer's conversation on the reviewer's behalf.
