@@ -8,6 +8,30 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Requests and approvals (T06): the `Request` aggregate owns the canonical Tier-0 state
+  machine (submitted, auto-approved, pending manager/director, needs-doc, recorded, approved,
+  rejected, materialized, closed, cancelled, vetoed), including `attach_document`, `escalate`
+  and `delegate_approval`; leave submission assembles the SPEC/15 fact snapshot, selects the
+  effective policy, resolves the non-self approver chain and records the DecisionTrace,
+  approval, planned absence, balance reservation/consumption, audit, events and outbox rows in
+  one unit of work. Manager decisions and veto restore or release the balance and cancel the
+  absence. Sick leave is recorded without approval with the employer/CNAS split, coverage
+  alert and `payroll_export_rows` split by payer and calendar year. API:
+  `POST/GET /me/requests`, `POST /me/sick`, `GET /manager/inbox`,
+  `POST /manager/requests/{id}/decide`, `GET /requests/{id}/trace` with server-side RBAC,
+  CSRF, idempotency and SPEC/04-shaped serializers, including approving a ranked alternative
+  by its API UUID. Request/API acceptance covers AC-02, AC-04, AC-09, AC-14 and the
+  conflict/alternatives part of AC-03; T16 re-verifies the API-bound leave evidence.
+- Transactional outbox (T06): dispatcher claims with `FOR UPDATE SKIP LOCKED`, retries
+  transient handler failures with deterministic full-jitter backoff, dead-letters permanent
+  failures immediately and transient ones after five attempts, and delivers in-app
+  notifications plus the offline e-mail stub through `staffloop outbox dispatch`.
+- Policy/trace persistence (T06): the seed stores `leave_approval@1` rules in `policy_rules`;
+  DecisionTraces are append-only and replay rehydrates the rule catalogue from the database by
+  `code + version`, keeping constants/veto/alternatives in the immutable config (D-38).
+- Spec `1.6.1` (T06): SPEC/04 adds `selected_alternative` to the decision response and
+  `alternatives`/`trace_id` to the inbox item; SPEC/09 records the T06 boundary; D-38–D-40
+  record policy replay, guard-trace encoding and alternative-selection evidence.
 - Hiring track (T08): requisitions, candidates, interviews, blind scorecards and offers with
   the `/api/v1/hr/*` routes and the one-time `/api/v1/offers/{token}/accept` endpoint. CV
   profiles carry per-field citations; the offline/manual fallback returns a degraded profile

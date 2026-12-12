@@ -27,8 +27,9 @@ is authoritative for execution, but the change must be reflected here in the sam
 
 Conditional T05 evidence: T05 delivers the policy-engine, trace/replay, veto and alternatives
 acceptance at the domain boundary for AC-02/AC-03/AC-10/AC-15/AC-16. The API-bound
-AC-02/AC-03/AC-16 evidence is verified by T16, and policy/trace persistence plus seed
-regeneration is owned by T06.
+AC-02/AC-03/AC-16 evidence is verified by T16. T06 delivers the request/approval workflow,
+policy header + rule persistence and append-only DecisionTrace persistence; demo-seed
+DecisionTrace regeneration is re-scoped to T07 with the trace viewer (D-38).
 
 ## AC-01 — Hire end-to-end
 

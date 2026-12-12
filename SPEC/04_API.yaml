@@ -4235,6 +4235,17 @@ components:
           format: uuid
         state_transition:
           $ref: '#/components/schemas/StateTransition'
+        selected_alternative:
+          type: object
+          additionalProperties: false
+          required: [alternative_id]
+          properties:
+            alternative_id:
+              type: string
+            rank:
+              type: [integer, "null"]
+              minimum: 1
+              maximum: 3
         sod_rule:
           type: string
     BatchSignItem:
@@ -4378,6 +4389,14 @@ components:
           format: date-time
         delegated:
           type: boolean
+        alternatives:
+          type: array
+          maxItems: 3
+          items:
+            $ref: '#/components/schemas/AlternativeView'
+        trace_id:
+          type: [string, "null"]
+          format: uuid
     InboxResponse:
       type: object
       additionalProperties: false

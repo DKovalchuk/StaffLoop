@@ -33,8 +33,14 @@ T04 условно завершён: availability engine и coverage/blackout/ac
 AC-02/AC-03/AC-13/AC-16 вынесена в T16.
 T05 (policy engine: AST, версии, trace, replay, veto, alternatives) влит и проверен на
 доменном уровне; AC-02/03/16 API-bound evidence — T16, персистентность — T06.
-Следующий шаг — T06 (requests/approvals/outbox). T08 влит; T17–T19 заведены как его
-follow-up: UI найма, выравнивание сида под AC-01 и evidence найма.
+T06 (requests/approvals, reservations, outbox/DLQ, notifications, sick flow) реализован:
+домен заявок и согласований, сборка фактов SPEC/15, DecisionTrace в БД, идемпотентные
+API-мутации, транзакционный outbox с retry/DLQ и заглушкой e-mail, sick-регистрация без
+согласования с payroll-строками. API-bound AC-02/04/09/14 и конфликтная/альтернативная
+часть AC-03 покрыты acceptance-тестами; выбор альтернативы в UI, запись выбора в отдельную
+trace-запись и полная seed-регенерация трасс — T07/T16.
+T08 влит; T17–T19 заведены как его follow-up: UI найма, выравнивание сида под AC-01 и
+evidence найма.
 
 ## Phase 1 — реализация Tier-0
 
@@ -45,7 +51,7 @@ follow-up: UI найма, выравнивание сида под AC-01 и evid
 | T03 | Auth/session, RBAC/ABAC, role switcher, SoD, delegation, admin API — **готово** (T03a auth/session + audit; T03b RBAC/ABAC/SoD/delegation; T03c admin API + idempotency; PR #33–#35) | T02 | 2,5 ч |
 | T04 | Availability, schedules, holidays, accrual, coverage — **условно готово** (AC-02/03/13/16 — T16) | T02 | 3,5 ч |
 | T05 | Policy engine, AST, versions, trace, alternatives, veto — **готово условно** (AC-02/03/16 API → T16) | T04 | 3,5 ч |
-| T06 | Requests/approvals, reservations, outbox, idempotency, notifications | T05 | 3,5 ч |
+| T06 | Requests/approvals, reservations, outbox, idempotency, notifications — **готово условно** (AC-02/04/09/14 и routing/alternatives AC-03 API-bound; выбор в trace и seed-трассы — T07/T16) | T05 | 3,5 ч |
 | T07 | UI shell, cabinet, manager, calendar, NL box, trace viewer, ledger | T06 | 3,5 ч |
 | T08 | Hiring track: заявки, кандидаты, интервью, слепые scorecards, оффер, приём → сотрудник — **готово** (API/домен; UI — T17, сид — T18, evidence — T19) | T04 | 3,5 ч |
 | T09 | Offboarding, revocation, HR-disabled anchor | T06 | 3,5 ч |
