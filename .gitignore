@@ -28,3 +28,7 @@ backups/
 sbom.cdx.json
 .docker/
 .pre-commit/
+
+# Local checkpoint reports
+checkpoint.md
+checkpoint.json
