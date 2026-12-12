@@ -21,6 +21,7 @@ from staffloop.application.ports.identity import (
     UnitOfWork,
     UnitOfWorkFactory,
 )
+from staffloop.domain.identity_access.delegation import DelegationRule
 from staffloop.domain.identity_access.session import UserSession
 from staffloop.domain.identity_access.user import User, UserStatus
 from staffloop.domain.platform.audit import AuditRecord
@@ -44,9 +45,11 @@ class SessionContext:
 
 @dataclass(frozen=True, slots=True)
 class PrincipalDetail:
-    """The /me read model for the auth slice (delegations arrive in the RBAC slice)."""
+    """The /me read model: principal plus outgoing and incoming delegations."""
 
     profile: AccessProfile
+    delegated_to: tuple[DelegationRule, ...]
+    delegated_from: tuple[DelegationRule, ...]
 
 
 @dataclass(frozen=True, slots=True)
@@ -442,6 +445,8 @@ class ReadPrincipal:
                 raise AuthenticationFailed("authentication_required")
             if not profile.is_active:
                 raise AuthenticationFailed("user_disabled", status=403)
+            delegated_to = tuple(uow.delegations.list_for_delegator(user_id))
+            delegated_from = tuple(uow.delegations.list_for_delegate(user_id))
             _audit(
                 uow,
                 organization_id=profile.organization_id,
@@ -453,7 +458,11 @@ class ReadPrincipal:
                 request_id=request_id,
             )
             uow.commit()
-        return PrincipalDetail(profile=profile)
+        return PrincipalDetail(
+            profile=profile,
+            delegated_to=delegated_to,
+            delegated_from=delegated_from,
+        )
 
 
 class Logout:

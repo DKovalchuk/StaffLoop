@@ -1,18 +1,25 @@
-"""Ports for authentication and the identity profile the session exposes.
+"""Ports for authentication, access resolution, and administration.
 
-T03a covers the credential/session surface and the profile read model. RBAC policy,
-delegation, and administration ports are added by the next slices.
+Every adapter dependency of the T03 use cases is declared here: the password hasher, the
+signed session token codec, the repositories, the access directory, and the unit of work.
+The application layer never imports SQLAlchemy or a concrete adapter.
 """
 
 from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import date, datetime
 from typing import Protocol
 from uuid import UUID
 
 from staffloop.application.ports.platform import AuditLog, EventLog
+from staffloop.domain.identity_access.access import (
+    AccessGrant,
+    DelegatedGrant,
+    RoleGrant,
+)
+from staffloop.domain.identity_access.delegation import DelegationRule
 from staffloop.domain.identity_access.session import UserSession
 from staffloop.domain.identity_access.user import User
 from staffloop.domain.shared.errors import DomainError
@@ -42,6 +49,17 @@ class RateLimited(DomainError):
         super().__init__("rate_limited")
 
 
+@dataclass(frozen=True, slots=True)
+class IssuedSessionTokens:
+    """Raw values produced once; only their hashes are persisted."""
+
+    token: str
+    token_hash: str
+    csrf_token: str
+    csrf_hash: str
+    cookie_value: str
+
+
 class PasswordHasher(Protocol):
     """Argon2id password hashing and verification."""
 
@@ -56,7 +74,11 @@ class PasswordHasher(Protocol):
 
 
 class IdentityProvider(Protocol):
-    """Verify one credential for a named provider."""
+    """Verify one credential for a named provider.
+
+    Tier-0 registers the ``local`` adapter only. OIDC, SAML, and LDAP rows exist in
+    ``auth_providers`` and are schema-ready; their adapters land with a later task.
+    """
 
     provider: str
 
@@ -68,17 +90,6 @@ class IdentityProvider(Protocol):
 
     def verify_unknown(self, password: str) -> None:
         """Run a dummy verification so an unknown account is not a timing oracle."""
-
-
-@dataclass(frozen=True, slots=True)
-class IssuedSessionTokens:
-    """Raw values produced once; only their hashes are persisted."""
-
-    token: str
-    token_hash: str
-    csrf_token: str
-    csrf_hash: str
-    cookie_value: str
 
 
 class SessionTokenCodec(Protocol):
@@ -96,7 +107,7 @@ class SessionTokenCodec(Protocol):
 
 @dataclass(frozen=True, slots=True)
 class AccessProfile:
-    """Resolved principal identity: account, employee link, roles, and locale."""
+    """Resolved principal: identity, roles, permissions, delegations, and active scopes."""
 
     user_id: UUID
     organization_id: UUID
@@ -108,14 +119,48 @@ class AccessProfile:
     org_unit_ids: tuple[UUID, ...]
     role_codes: tuple[str, ...]
     primary_role_code: str | None
+    role_grants: tuple[RoleGrant, ...]
+    delegated_grants: tuple[DelegatedGrant, ...]
     preferred_locale: str
     is_active: bool
+
+    @property
+    def permissions(self) -> frozenset[str]:
+        delegated: set[str] = set()
+        for delegated_grant in self.delegated_grants:
+            delegated |= delegated_grant.permissions
+        own: set[str] = set()
+        for role_grant in self.role_grants:
+            own |= role_grant.permissions
+        return frozenset(own | delegated)
+
+    def grant(self) -> AccessGrant:
+        return AccessGrant(
+            user_id=self.user_id,
+            employee_id=self.employee_id,
+            role_codes=self.role_codes,
+            role_grants=self.role_grants,
+            delegated_grants=self.delegated_grants,
+        )
+
+
+@dataclass(frozen=True, slots=True)
+class DirectoryEmployee:
+    """One employee row with the linked login account, for ABAC and routing."""
+
+    employee_id: UUID
+    organization_id: UUID
+    user_id: UUID | None
+    org_unit_id: UUID
+    manager_employee_id: UUID | None
+    user_active: bool
 
 
 class UserRepository(Protocol):
     def get(self, user_id: UUID) -> User | None: ...
 
-    def find_by_local_email(self, email: str) -> User | None: ...
+    def find_by_local_email(self, email: str) -> User | None:
+        """Find the active-or-disabled local account by its login email."""
 
     def add(self, user: User) -> None: ...
 
@@ -134,17 +179,52 @@ class SessionRepository(Protocol):
     def revoke_all_for_user(self, user_id: UUID, now: datetime) -> int: ...
 
 
-class AccessDirectory(Protocol):
-    """Read model for the principal profile returned by the session."""
+class DelegationRepository(Protocol):
+    def get(self, delegation_id: UUID) -> DelegationRule | None: ...
 
-    def default_organization_id(self) -> UUID: ...
+    def list_for_delegate(self, delegate_user_id: UUID) -> list[DelegationRule]: ...
+
+    def list_for_delegator(self, delegator_user_id: UUID) -> list[DelegationRule]: ...
+
+    def add(self, rule: DelegationRule) -> None: ...
+
+    def save(self, rule: DelegationRule, *, expected_version: int) -> None: ...
+
+
+class AccessDirectory(Protocol):
+    """Read model queries for ABAC and approval routing."""
+
+    def default_organization_id(self) -> UUID:
+        """The single Phase 0 organisation, used for auditing unknown login attempts."""
 
     def load_profile(self, user_id: UUID, *, now: datetime) -> AccessProfile | None: ...
 
+    def employee_for_user(self, user_id: UUID) -> DirectoryEmployee | None: ...
+
+    def employee(self, employee_id: UUID) -> DirectoryEmployee | None: ...
+
+    def user_is_active(self, user_id: UUID) -> bool: ...
+
+    def user_ids_for_role(
+        self, organization_id: UUID, role_code: str, *, now: datetime
+    ) -> tuple[UUID, ...]: ...
+
+    def is_absent_on(self, employee_id: UUID, on_date: date) -> bool: ...
+
+    def subtree_unit_ids(self, org_unit_id: UUID) -> tuple[UUID, ...]: ...
+
+    def active_delegate_for(
+        self, delegator_user_id: UUID, *, now: datetime, on_date: date
+    ) -> UUID | None:
+        """Delegate of an active approval-relevant delegation, if any."""
+
 
 class UnitOfWork(Protocol):
+    """One use-case transaction with the repositories the T03 use cases need."""
+
     users: UserRepository
     sessions: SessionRepository
+    delegations: DelegationRepository
     directory: AccessDirectory
     audit: AuditLog
     events: EventLog
