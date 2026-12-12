@@ -12,6 +12,10 @@ meta:
   language: en
   last_updated: '2026-12-11'
   synthetic: true
+  schema_v2_pending: >
+    The users block below still uses the v1 shape (email, role, is_active). T02b rewrites it to
+    users.status + auth_identities + user_role_assignments; demo passwords are provisioned at
+    runtime and never committed. Do not load the users block until T02b updates it.
   disclaimer: All organisations, persons, contacts, identifiers, documents and amounts are fictional and synthetic.
     Emails use the reserved .invalid domain. Do not insert real personal data, CV text, medical details or document
     content.

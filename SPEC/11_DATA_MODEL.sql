@@ -1,14 +1,59 @@
 -- StaffLoop canonical data model
+-- Revision: 2.0 (2026-12-12) — identity/auth, RBAC, reference labels, query indexes.
 -- Target: PostgreSQL 16
--- Owner: W2 (Phase 0). This file is normative: SPEC/02_DOMAIN.yaml maps every entity to a table here.
--- Conventions: UUID primary keys, text + CHECK instead of enum types, timestamptz instants,
--- date for date-only values, numeric for money and days, version integer for optimistic locking,
--- created_at/updated_at on mutable tables. Business rows are never hard deleted.
+-- Owner: W2 (Phase 0), W3 (Phase 1). This file is normative: SPEC/02_DOMAIN.yaml maps every entity to a table here.
+-- Conventions: UUID primary keys, timestamptz instants, date for date-only values, numeric for
+-- money and days, version integer for optimistic locking, created_at/updated_at on mutable tables.
+-- Business policy lives in the domain; the database enforces structure, FK integrity and
+-- append-only guarantees. Configurable vocabularies use lookup tables + reference_labels.
 -- Apply with a role that can create tables, indexes, functions and triggers.
 
 -- ---------------------------------------------------------------------------
 -- Identity & Access
 -- ---------------------------------------------------------------------------
+
+
+CREATE TABLE locales (
+    code text PRIMARY KEY,
+    bcp47 text NOT NULL,
+    is_default boolean NOT NULL DEFAULT false,
+    fallback_code text REFERENCES locales (code) ON DELETE RESTRICT,
+    sort_order integer NOT NULL DEFAULT 0,
+    is_active boolean NOT NULL DEFAULT true,
+    CONSTRAINT ck_locales_code CHECK (code ~ '^[a-z]{2}(-[A-Z]{2})?$'),
+    CONSTRAINT ck_locales_bcp47 CHECK (bcp47 <> '')
+);
+COMMENT ON TABLE locales IS 'UI and reference-data locales; formatting tags stay in the application.';
+
+CREATE TABLE auth_providers (
+    code text PRIMARY KEY,
+    kind text NOT NULL,
+    sort_order integer NOT NULL DEFAULT 0,
+    is_active boolean NOT NULL DEFAULT true,
+    CONSTRAINT ck_auth_providers_code CHECK (code ~ '^[a-z][a-z0-9_]*$')
+);
+COMMENT ON TABLE auth_providers IS 'local | oidc | saml | ldap; corporate passwords are never stored.';
+
+CREATE TABLE reference_namespaces (
+    code text PRIMARY KEY,
+    is_extensible boolean NOT NULL DEFAULT false,
+    description text,
+    CONSTRAINT ck_reference_namespaces_code CHECK (code ~ '^[a-z][a-z0-9_]*$')
+);
+COMMENT ON TABLE reference_namespaces IS 'Label namespaces; extensible=false means code owns the item list.';
+
+CREATE TABLE reference_labels (
+    namespace_code text NOT NULL REFERENCES reference_namespaces (code) ON DELETE RESTRICT,
+    item_code text NOT NULL,
+    locale_code text NOT NULL REFERENCES locales (code) ON DELETE RESTRICT,
+    label text NOT NULL,
+    description text,
+    PRIMARY KEY (namespace_code, item_code, locale_code),
+    CONSTRAINT ck_reference_labels_item CHECK (item_code <> ''),
+    CONSTRAINT ck_reference_labels_label CHECK (label <> '')
+);
+CREATE INDEX ix_reference_labels_locale ON reference_labels (locale_code, namespace_code);
+COMMENT ON TABLE reference_labels IS 'Translated labels for dictionary items and code-defined vocabularies.';
 
 CREATE TABLE organizations (
     id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -17,7 +62,7 @@ CREATE TABLE organizations (
     legal_name text NOT NULL,
     country_code text NOT NULL,
     timezone text NOT NULL DEFAULT 'Europe/Chisinau',
-    default_locale text NOT NULL DEFAULT 'ru',
+    default_locale text NOT NULL DEFAULT 'ru' REFERENCES locales (code) ON DELETE RESTRICT,
     idno text,
     fiscal_code text GENERATED ALWAYS AS (idno) STORED,
     address text,
@@ -31,7 +76,7 @@ CREATE TABLE organizations (
     CONSTRAINT ck_organizations_idno CHECK (idno IS NULL OR idno ~ '^[0-9]{13}$'),
     CONSTRAINT ck_organizations_bank_iban CHECK (bank_iban IS NULL OR bank_iban ~ '^[A-Z]{2}[0-9]{2}[A-Z0-9]{10,30}$'),
     CONSTRAINT ck_organizations_country_code CHECK (country_code ~ '^[A-Z]{2}$'),
-    CONSTRAINT ck_organizations_locale CHECK (default_locale IN ('ru', 'ro', 'en')),
+    
     CONSTRAINT ck_organizations_currency CHECK (base_currency ~ '^[A-Z]{3}$')
 );
 COMMENT ON TABLE organizations IS 'Tenant root. Tier-0 is single tenant but every business row stays tenant scoped.';
@@ -56,7 +101,7 @@ CREATE TABLE org_units (
     version integer NOT NULL DEFAULT 0,
     CONSTRAINT uq_org_units_code UNIQUE (organization_id, code),
     CONSTRAINT uq_org_units_path UNIQUE (organization_id, path),
-    CONSTRAINT ck_org_units_unit_type CHECK (unit_type IN ('company', 'division', 'department', 'team')),
+    
     CONSTRAINT ck_org_units_path CHECK (path ~ '^/[-0-9a-f]+(/[-0-9a-f]+)*/$'),
     CONSTRAINT ck_org_units_not_own_parent CHECK (parent_id IS NULL OR parent_id <> id),
     CONSTRAINT ck_org_units_headcount CHECK (headcount_target IS NULL OR headcount_target >= 0)
@@ -89,18 +134,12 @@ CREATE TABLE work_schedules (
     updated_at timestamptz NOT NULL DEFAULT now(),
     version integer NOT NULL DEFAULT 0,
     CONSTRAINT uq_work_schedules_code UNIQUE (organization_id, code),
-    CONSTRAINT ck_work_schedules_kind CHECK (kind IN ('weekly', 'rotation', 'hourly')),
+    
     CONSTRAINT ck_work_schedules_weekly_hours CHECK (weekly_hours >= 0),
-    CONSTRAINT ck_work_schedules_fte CHECK (fte > 0 AND fte <= 1.5),
+    
     CONSTRAINT ck_work_schedules_break CHECK (break_minutes >= 0),
-    CONSTRAINT ck_work_schedules_rotation_required CHECK (
-        kind <> 'rotation'
-        OR (rotation_cycle_days IS NOT NULL AND rotation_on_days IS NOT NULL AND rotation_anchor_date IS NOT NULL)
-    ),
-    CONSTRAINT ck_work_schedules_rotation_shape CHECK (
-        rotation_cycle_days IS NULL
-        OR (rotation_cycle_days > 0 AND rotation_on_days > 0 AND rotation_on_days < rotation_cycle_days)
-    ),
+    
+    
     CONSTRAINT ck_work_schedules_dates CHECK (effective_to IS NULL OR effective_to > effective_from)
 );
 CREATE INDEX ix_work_schedules_org ON work_schedules (organization_id, is_active);
@@ -120,11 +159,7 @@ CREATE TABLE positions (
     created_at timestamptz NOT NULL DEFAULT now(),
     updated_at timestamptz NOT NULL DEFAULT now(),
     version integer NOT NULL DEFAULT 0,
-    CONSTRAINT uq_positions_code UNIQUE (organization_id, code),
-    CONSTRAINT ck_positions_role_family CHECK (
-        role_family IN ('leadership', 'hr', 'document_specialist', 'client_coordinator', 'finance', 'support')
-    ),
-    CONSTRAINT ck_positions_fte CHECK (fte > 0 AND fte <= 1.5)
+    CONSTRAINT uq_positions_code UNIQUE (organization_id, code)
 );
 CREATE INDEX ix_positions_org_unit ON positions (org_unit_id);
 CREATE INDEX ix_positions_schedule ON positions (default_schedule_id);
@@ -137,18 +172,18 @@ CREATE TABLE people (
     last_name text NOT NULL,
     middle_name text,
     birth_date date,
-    email text NOT NULL,
+    email text,
     phone text,
     national_id text,
     address text,
-    locale text NOT NULL DEFAULT 'ru',
+    locale text NOT NULL DEFAULT 'ru' REFERENCES locales (code) ON DELETE RESTRICT,
     created_at timestamptz NOT NULL DEFAULT now(),
     updated_at timestamptz NOT NULL DEFAULT now(),
     version integer NOT NULL DEFAULT 0,
-    CONSTRAINT ck_people_email CHECK (email ~* '^[^@[:space:]]+@[^@[:space:]]+\.[^@[:space:]]+$'),
-    CONSTRAINT ck_people_locale CHECK (locale IN ('ru', 'ro', 'en'))
+    CONSTRAINT ck_people_email CHECK (email ~* '^[^@[:space:]]+@[^@[:space:]]+\.[^@[:space:]]+$')
 );
-CREATE UNIQUE INDEX uq_people_org_email_lower ON people (organization_id, lower(email));
+CREATE UNIQUE INDEX uq_people_org_email_lower ON people (organization_id, lower(email))
+    WHERE email IS NOT NULL;
 CREATE INDEX ix_people_org ON people (organization_id);
 COMMENT ON TABLE people IS 'Natural person. Seed rows are synthetic; never insert real personal data.';
 COMMENT ON COLUMN people.national_id IS 'Synthetic identifier in demo data; excluded from logs and exports.';
@@ -157,25 +192,135 @@ CREATE TABLE users (
     id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
     organization_id uuid NOT NULL REFERENCES organizations (id) ON DELETE RESTRICT,
     person_id uuid NOT NULL REFERENCES people (id) ON DELETE RESTRICT,
-    email text NOT NULL,
-    password_hash text,
-    role text NOT NULL,
-    is_active boolean NOT NULL DEFAULT true,
+    status text NOT NULL DEFAULT 'active',
+    preferred_locale text REFERENCES locales (code) ON DELETE RESTRICT,
+    is_demo boolean NOT NULL DEFAULT false,
+    is_active boolean GENERATED ALWAYS AS (status = 'active') STORED,
+    last_login_at timestamptz,
     deactivated_at timestamptz,
     deactivation_reason text,
-    last_login_at timestamptz,
     created_at timestamptz NOT NULL DEFAULT now(),
     updated_at timestamptz NOT NULL DEFAULT now(),
     version integer NOT NULL DEFAULT 0,
-    CONSTRAINT uq_users_person UNIQUE (person_id),
-    CONSTRAINT ck_users_role CHECK (role IN ('employee', 'manager', 'director', 'hr', 'accountant', 'owner')),
-    CONSTRAINT ck_users_email CHECK (email ~* '^[^@[:space:]]+@[^@[:space:]]+\.[^@[:space:]]+$'),
-    CONSTRAINT ck_users_deactivated CHECK (is_active OR deactivated_at IS NOT NULL)
+    CONSTRAINT uq_users_person UNIQUE (person_id)
 );
-CREATE UNIQUE INDEX uq_users_org_email_lower ON users (organization_id, lower(email));
-CREATE INDEX ix_users_role ON users (organization_id, role, is_active);
-COMMENT ON TABLE users IS 'Login account. HR account in the demo is inactive while rights are delegated.';
-COMMENT ON COLUMN users.password_hash IS 'Null in seed. Demo credentials are provisioned at runtime and are never committed.';
+CREATE INDEX ix_users_org_status ON users (organization_id, status);
+COMMENT ON TABLE users IS 'Login account. Contact data lives on people; roles live in user_role_assignments.';
+COMMENT ON COLUMN users.status IS 'invited | active | suspended | disabled; validated by the domain, not by a CHECK.';
+
+CREATE TABLE auth_identities (
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    organization_id uuid NOT NULL REFERENCES organizations (id) ON DELETE RESTRICT,
+    user_id uuid NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    provider text NOT NULL REFERENCES auth_providers (code) ON DELETE RESTRICT,
+    issuer text NOT NULL,
+    subject text NOT NULL,
+    email_at_provider text,
+    email_verified boolean NOT NULL DEFAULT false,
+    created_at timestamptz NOT NULL DEFAULT now(),
+    last_used_at timestamptz,
+    CONSTRAINT uq_auth_identities_subject UNIQUE (provider, issuer, subject),
+    CONSTRAINT uq_auth_identities_user_provider UNIQUE (user_id, provider, issuer),
+    CONSTRAINT ck_auth_identities_subject CHECK (subject <> '')
+);
+CREATE UNIQUE INDEX uq_auth_identities_local_email
+    ON auth_identities (organization_id, lower(email_at_provider))
+    WHERE provider = 'local' AND email_at_provider IS NOT NULL;
+CREATE INDEX ix_auth_identities_user ON auth_identities (user_id);
+COMMENT ON TABLE auth_identities IS 'One row per external or local identity; subject is the stable provider key.';
+
+CREATE TABLE local_credentials (
+    user_id uuid PRIMARY KEY REFERENCES users (id) ON DELETE CASCADE,
+    password_hash text NOT NULL,
+    password_algo text NOT NULL DEFAULT 'argon2id',
+    password_updated_at timestamptz NOT NULL DEFAULT now(),
+    must_change boolean NOT NULL DEFAULT false,
+    failed_attempts integer NOT NULL DEFAULT 0,
+    locked_until timestamptz,
+    created_at timestamptz NOT NULL DEFAULT now(),
+    updated_at timestamptz NOT NULL DEFAULT now(),
+    CONSTRAINT ck_local_credentials_hash CHECK (password_hash <> ''),
+    CONSTRAINT ck_local_credentials_failures CHECK (failed_attempts >= 0)
+);
+COMMENT ON TABLE local_credentials IS 'Argon2id PHC string (salt and parameters embedded); no separate salt column.';
+
+CREATE TABLE user_sessions (
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    token_hash text NOT NULL,
+    user_id uuid NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    csrf_hash text NOT NULL,
+    created_at timestamptz NOT NULL DEFAULT now(),
+    last_seen_at timestamptz NOT NULL DEFAULT now(),
+    idle_expires_at timestamptz NOT NULL,
+    absolute_expires_at timestamptz NOT NULL,
+    revoked_at timestamptz,
+    ip_address inet,
+    user_agent text,
+    CONSTRAINT uq_user_sessions_token UNIQUE (token_hash),
+    CONSTRAINT ck_user_sessions_token CHECK (token_hash ~ '^[0-9a-f]{64}$'),
+    CONSTRAINT ck_user_sessions_csrf CHECK (csrf_hash ~ '^[0-9a-f]{64}$'),
+    CONSTRAINT ck_user_sessions_expiry CHECK (
+        idle_expires_at > created_at AND absolute_expires_at > created_at
+    )
+);
+CREATE INDEX ix_user_sessions_active ON user_sessions (user_id) WHERE revoked_at IS NULL;
+COMMENT ON TABLE user_sessions IS 'Server-side sessions; only the SHA-256 of the cookie token is stored.';
+
+CREATE TABLE permissions (
+    code text PRIMARY KEY,
+    resource text NOT NULL,
+    action text NOT NULL,
+    is_system boolean NOT NULL DEFAULT true,
+    created_at timestamptz NOT NULL DEFAULT now(),
+    CONSTRAINT ck_permissions_code CHECK (code ~ '^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)+$'),
+    CONSTRAINT ck_permissions_resource CHECK (resource <> '')
+);
+CREATE INDEX ix_permissions_resource_action ON permissions (resource, action);
+COMMENT ON TABLE permissions IS 'Code-seeded capability catalogue; roles map to it, code enforces it.';
+
+CREATE TABLE roles (
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    organization_id uuid NOT NULL REFERENCES organizations (id) ON DELETE RESTRICT,
+    code text NOT NULL,
+    scope_kind text NOT NULL DEFAULT 'self',
+    rank integer NOT NULL DEFAULT 0,
+    is_system boolean NOT NULL DEFAULT false,
+    created_at timestamptz NOT NULL DEFAULT now(),
+    updated_at timestamptz NOT NULL DEFAULT now(),
+    version integer NOT NULL DEFAULT 0,
+    CONSTRAINT uq_roles_code UNIQUE (organization_id, code),
+    CONSTRAINT ck_roles_code CHECK (code ~ '^[a-z][a-z0-9_]*$')
+);
+CREATE INDEX ix_roles_system ON roles (organization_id, is_system);
+COMMENT ON TABLE roles IS 'Configurable role; system roles are protected from deletion.';
+
+CREATE TABLE role_permissions (
+    role_id uuid NOT NULL REFERENCES roles (id) ON DELETE CASCADE,
+    permission_code text NOT NULL REFERENCES permissions (code) ON DELETE RESTRICT,
+    PRIMARY KEY (role_id, permission_code)
+);
+CREATE INDEX ix_role_permissions_permission ON role_permissions (permission_code);
+
+CREATE TABLE user_role_assignments (
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id uuid NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    role_id uuid NOT NULL REFERENCES roles (id) ON DELETE CASCADE,
+    scope_type text NOT NULL DEFAULT 'self',
+    scope_id uuid,
+    valid_from timestamptz NOT NULL DEFAULT now(),
+    valid_to timestamptz,
+    granted_by_user_id uuid REFERENCES users (id) ON DELETE SET NULL,
+    reason text,
+    created_at timestamptz NOT NULL DEFAULT now(),
+    updated_at timestamptz NOT NULL DEFAULT now(),
+    version integer NOT NULL DEFAULT 0,
+    CONSTRAINT ck_user_role_assignments_window CHECK (valid_to IS NULL OR valid_to > valid_from),
+    CONSTRAINT ck_user_role_assignments_scope CHECK (scope_type <> 'org_unit' OR scope_id IS NOT NULL)
+);
+CREATE INDEX ix_user_role_assignments_active ON user_role_assignments (user_id)
+    WHERE valid_to IS NULL;
+CREATE INDEX ix_user_role_assignments_role ON user_role_assignments (role_id);
+COMMENT ON TABLE user_role_assignments IS 'Scoped, time-bounded role assignment; scope belongs to the assignment.';
 
 CREATE TABLE employees (
     id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -198,16 +343,11 @@ CREATE TABLE employees (
     updated_at timestamptz NOT NULL DEFAULT now(),
     version integer NOT NULL DEFAULT 0,
     CONSTRAINT uq_employees_no UNIQUE (organization_id, employee_no),
-    CONSTRAINT ck_employees_status CHECK (status IN ('active', 'on_leave', 'leaving', 'terminated', 'alumni')),
-    CONSTRAINT ck_employees_termination_reason CHECK (
-        termination_reason IS NULL
-        OR termination_reason IN ('resignation', 'mutual_agreement', 'fixed_term_end', 'probation_fail', 'dismissal', 'other')
-    ),
-    CONSTRAINT ck_employees_fte CHECK (fte > 0 AND fte <= 1.5),
+    
+    
+    
     CONSTRAINT ck_employees_not_own_manager CHECK (manager_employee_id IS NULL OR manager_employee_id <> id),
-    CONSTRAINT ck_employees_terminated_dates CHECK (
-        status NOT IN ('terminated', 'alumni') OR termination_date IS NOT NULL
-    ),
+    
     CONSTRAINT ck_employees_hire_termination CHECK (termination_date IS NULL OR termination_date >= hire_date),
     CONSTRAINT ck_employees_probation_order CHECK (
         probation_end_date IS NULL OR probation_start_date IS NULL OR probation_end_date >= probation_start_date
@@ -247,15 +387,13 @@ CREATE TABLE employment_contracts (
     updated_at timestamptz NOT NULL DEFAULT now(),
     version integer NOT NULL DEFAULT 0,
     CONSTRAINT uq_employment_contracts_no UNIQUE (organization_id, contract_no),
-    CONSTRAINT ck_employment_contracts_type CHECK (contract_type = 'cim'),
-    CONSTRAINT ck_employment_contracts_term CHECK (term_type IN ('indefinite', 'fixed_term')),
-    CONSTRAINT ck_employment_contracts_fixed_term CHECK (term_type <> 'fixed_term' OR end_date IS NOT NULL),
-    CONSTRAINT ck_employment_contracts_indefinite CHECK (term_type <> 'indefinite' OR end_date IS NULL),
+    
+    
+    
+    
     CONSTRAINT ck_employment_contracts_dates CHECK (end_date IS NULL OR end_date > start_date),
-    CONSTRAINT ck_employment_contracts_probation CHECK (
-        probation_end_date IS NULL OR probation_end_date <= (start_date + INTERVAL '6 months')::date
-    ),
-    CONSTRAINT ck_employment_contracts_fte CHECK (fte > 0 AND fte <= 1.5),
+    
+    
     CONSTRAINT ck_employment_contracts_hours CHECK (weekly_hours >= 0),
     CONSTRAINT ck_employment_contracts_salary CHECK (gross_salary >= 0),
     CONSTRAINT ck_employment_contracts_currency CHECK (currency ~ '^[A-Z]{3}$'),
@@ -264,15 +402,27 @@ CREATE TABLE employment_contracts (
 CREATE UNIQUE INDEX uq_employment_contracts_current ON employment_contracts (employee_id) WHERE is_current;
 CREATE INDEX ix_employment_contracts_employee ON employment_contracts (employee_id, start_date DESC);
 COMMENT ON TABLE employment_contracts IS 'CIM only. Service contracts are civil contracts and out of scope (brief section 2).';
-COMMENT ON COLUMN employment_contracts.probation_end_date IS 'Art. 60: probation at most 6 months; enforced by CHECK and by the domain.';
+COMMENT ON COLUMN employment_contracts.probation_end_date IS 'Art. 60: probation at most 6 months; validated by the domain and policy.';
+
+CREATE TABLE delegation_scopes (
+    code text PRIMARY KEY,
+    sort_order integer NOT NULL DEFAULT 0,
+    is_active boolean NOT NULL DEFAULT true
+);
+
+CREATE TABLE delegation_reasons (
+    code text PRIMARY KEY,
+    sort_order integer NOT NULL DEFAULT 0,
+    is_active boolean NOT NULL DEFAULT true
+);
 
 CREATE TABLE delegation_rules (
     id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
     organization_id uuid NOT NULL REFERENCES organizations (id) ON DELETE RESTRICT,
     delegator_user_id uuid NOT NULL REFERENCES users (id) ON DELETE RESTRICT,
     delegate_user_id uuid NOT NULL REFERENCES users (id) ON DELETE RESTRICT,
-    scope text NOT NULL,
-    reason_code text NOT NULL,
+    scope text NOT NULL REFERENCES delegation_scopes (code) ON DELETE RESTRICT,
+    reason_code text NOT NULL REFERENCES delegation_reasons (code) ON DELETE RESTRICT,
     reason text,
     starts_at timestamptz NOT NULL,
     ends_at timestamptz NOT NULL,
@@ -282,15 +432,10 @@ CREATE TABLE delegation_rules (
     created_at timestamptz NOT NULL DEFAULT now(),
     updated_at timestamptz NOT NULL DEFAULT now(),
     version integer NOT NULL DEFAULT 0,
-    CONSTRAINT ck_delegation_rules_scope CHECK (
-        scope IN ('all', 'leave', 'sick', 'hiring', 'offboarding', 'documents', 'policies')
-    ),
-    CONSTRAINT ck_delegation_rules_reason CHECK (
-        reason_code IN ('maternity_leave', 'parental_leave', 'vacation', 'sick_leave', 'business_trip', 'other')
-    ),
+    
+    
     CONSTRAINT ck_delegation_rules_distinct CHECK (delegator_user_id <> delegate_user_id),
-    CONSTRAINT ck_delegation_rules_window CHECK (ends_at > starts_at),
-    CONSTRAINT ck_delegation_rules_revoked CHECK (revoked_at IS NULL OR is_active = false)
+    CONSTRAINT ck_delegation_rules_window CHECK (ends_at > starts_at)
 );
 CREATE INDEX ix_delegation_rules_delegator ON delegation_rules (delegator_user_id, is_active);
 CREATE INDEX ix_delegation_rules_delegate ON delegation_rules (delegate_user_id, is_active);
@@ -327,7 +472,6 @@ CREATE TABLE absence_types (
     id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
     organization_id uuid NOT NULL REFERENCES organizations (id) ON DELETE RESTRICT,
     code text NOT NULL,
-    name_key text NOT NULL,
     unit text NOT NULL,
     requires_approval boolean NOT NULL DEFAULT true,
     requires_documents boolean NOT NULL DEFAULT false,
@@ -351,13 +495,11 @@ CREATE TABLE absence_types (
     updated_at timestamptz NOT NULL DEFAULT now(),
     version integer NOT NULL DEFAULT 0,
     CONSTRAINT uq_absence_types_code UNIQUE (organization_id, code),
-    CONSTRAINT ck_absence_types_code CHECK (
-        code IN ('annual', 'sick', 'unpaid', 'maternity', 'parental_paid', 'parental_unpaid', 'time_off')
-    ),
-    CONSTRAINT ck_absence_types_unit CHECK (unit IN ('calendar_days', 'working_days', 'hours')),
-    CONSTRAINT ck_absence_types_policy_only CHECK (NOT policy_only OR code = 'time_off'),
-    CONSTRAINT ck_absence_types_policy_not_statutory CHECK (NOT policy_only OR NOT statutory),
-    CONSTRAINT ck_absence_types_sick_no_approval CHECK (code <> 'sick' OR requires_approval = false),
+    
+    
+    
+    
+    
     CONSTRAINT ck_absence_types_non_negative CHECK (
         (max_days_per_year IS NULL OR max_days_per_year >= 0)
         AND (max_days_per_request IS NULL OR max_days_per_request >= 0)
@@ -388,9 +530,7 @@ CREATE TABLE accrual_rules (
     updated_at timestamptz NOT NULL DEFAULT now(),
     version integer NOT NULL DEFAULT 0,
     CONSTRAINT uq_accrual_rules_code UNIQUE (organization_id, code),
-    CONSTRAINT ck_accrual_rules_method CHECK (
-        method IN ('monthly_accrual', 'annual_grant', 'per_worked_day', 'entitlement_cap')
-    ),
+    
     CONSTRAINT ck_accrual_rules_days CHECK (days_per_year > 0),
     CONSTRAINT ck_accrual_rules_waiting CHECK (waiting_period_months >= 0),
     CONSTRAINT ck_accrual_rules_dates CHECK (effective_to IS NULL OR effective_to > effective_from)
@@ -415,14 +555,10 @@ CREATE TABLE leave_balances (
     updated_at timestamptz NOT NULL DEFAULT now(),
     version integer NOT NULL DEFAULT 0,
     CONSTRAINT uq_leave_balances_scope UNIQUE (employee_id, absence_type_id, period_year),
-    CONSTRAINT ck_leave_balances_unit CHECK (unit IN ('calendar_days', 'working_days', 'hours')),
+    
     CONSTRAINT ck_leave_balances_year CHECK (period_year BETWEEN 2000 AND 2100),
     CONSTRAINT ck_leave_balances_non_negative CHECK (
         entitlement_days >= 0 AND carried_over_days >= 0 AND used_days >= 0 AND pending_days >= 0
-    ),
-    CONSTRAINT ck_leave_balances_pool CHECK (entitlement_days + carried_over_days + adjustment_days >= 0),
-    CONSTRAINT ck_leave_balances_no_overdraw CHECK (
-        used_days + pending_days <= entitlement_days + carried_over_days + adjustment_days
     )
 );
 CREATE INDEX ix_leave_balances_employee ON leave_balances (employee_id, period_year);
@@ -447,13 +583,13 @@ CREATE TABLE coverage_requirements (
     updated_at timestamptz NOT NULL DEFAULT now(),
     version integer NOT NULL DEFAULT 0,
     CONSTRAINT uq_coverage_requirements_code UNIQUE (organization_id, code),
-    CONSTRAINT ck_coverage_requirements_scope CHECK (scope IN ('org_unit', 'position', 'role')),
-    CONSTRAINT ck_coverage_requirements_role CHECK (scope <> 'role' OR applies_to_role IS NOT NULL),
+    
+    
     CONSTRAINT ck_coverage_requirements_staff CHECK (minimum_staff >= 0 AND minimum_fte >= 0),
     CONSTRAINT ck_coverage_requirements_concurrent CHECK (
         max_concurrent_absence IS NULL OR max_concurrent_absence >= 0
     ),
-    CONSTRAINT ck_coverage_requirements_severity CHECK (severity IN ('hard', 'soft')),
+    
     CONSTRAINT ck_coverage_requirements_dates CHECK (effective_to IS NULL OR effective_to > effective_from)
 );
 CREATE INDEX ix_coverage_requirements_unit ON coverage_requirements (org_unit_id, is_active);
@@ -505,7 +641,7 @@ CREATE TABLE approval_policies (
     updated_at timestamptz NOT NULL DEFAULT now(),
     version integer NOT NULL DEFAULT 0,
     CONSTRAINT uq_approval_policies_version UNIQUE (organization_id, code, version_no),
-    CONSTRAINT ck_approval_policies_domain CHECK (domain IN ('leave', 'sick', 'hiring', 'offboarding', 'documents')),
+    
     CONSTRAINT ck_approval_policies_version_no CHECK (version_no > 0),
     CONSTRAINT ck_approval_policies_dates CHECK (effective_to IS NULL OR effective_to > effective_from)
 );
@@ -529,10 +665,7 @@ CREATE TABLE policy_rules (
     CONSTRAINT uq_policy_rules_code UNIQUE (approval_policy_id, code),
     CONSTRAINT uq_policy_rules_priority UNIQUE (approval_policy_id, priority),
     CONSTRAINT ck_policy_rules_priority CHECK (priority >= 0),
-    CONSTRAINT ck_policy_rules_reason CHECK (reason_code <> ''),
-    CONSTRAINT ck_policy_rules_outcome CHECK (
-        outcome IN ('auto_approve', 'record_only', 'require_manager', 'require_director', 'require_owner', 'needs_documents', 'reject')
-    )
+    CONSTRAINT ck_policy_rules_reason CHECK (reason_code <> '')
 );
 CREATE UNIQUE INDEX uq_policy_rules_one_fallback ON policy_rules (approval_policy_id) WHERE is_fallback;
 CREATE INDEX ix_policy_rules_policy ON policy_rules (approval_policy_id, priority);
@@ -557,14 +690,10 @@ CREATE TABLE notice_rules (
     updated_at timestamptz NOT NULL DEFAULT now(),
     version integer NOT NULL DEFAULT 0,
     CONSTRAINT uq_notice_rules_code UNIQUE (organization_id, code),
-    CONSTRAINT ck_notice_rules_effect CHECK (
-        effect IN ('resignation', 'termination', 'probation_fail', 'fixed_term_end')
-    ),
-    CONSTRAINT ck_notice_rules_position CHECK (
-        position_kind IS NULL OR position_kind IN ('employee', 'head_of_unit', 'deputy', 'chief_accountant')
-    ),
+    
+    
     CONSTRAINT ck_notice_rules_days CHECK (notice_days >= 0 AND (withdrawal_days IS NULL OR withdrawal_days >= 0)),
-    CONSTRAINT ck_notice_rules_unit CHECK (notice_unit IN ('calendar_days', 'working_days', 'calendar_month')),
+    
     CONSTRAINT ck_notice_rules_dates CHECK (effective_to IS NULL OR effective_to > effective_from)
 );
 COMMENT ON TABLE notice_rules IS 'Art. 85 notice periods and the 7 calendar-day withdrawal window; art. 63(2) for probation failure.';
@@ -588,11 +717,11 @@ CREATE TABLE compensation_rules (
     updated_at timestamptz NOT NULL DEFAULT now(),
     version integer NOT NULL DEFAULT 0,
     CONSTRAINT uq_compensation_rules_code UNIQUE (organization_id, code),
-    CONSTRAINT ck_compensation_rules_method CHECK (method IN ('unused_leave', 'severance', 'notice_pay')),
-    CONSTRAINT ck_compensation_rules_basis CHECK (rate_basis IN ('average_daily', 'monthly_base', 'none')),
+    
+    
     CONSTRAINT ck_compensation_rules_multiplier CHECK (multiplier >= 0),
-    CONSTRAINT ck_compensation_rules_unused CHECK (method <> 'unused_leave' OR absence_type_id IS NOT NULL),
-    CONSTRAINT ck_compensation_rules_none CHECK (rate_basis <> 'none' OR multiplier = 0),
+    
+    
     CONSTRAINT ck_compensation_rules_dates CHECK (effective_to IS NULL OR effective_to > effective_from)
 );
 COMMENT ON TABLE compensation_rules IS 'Art. 119 unused leave compensation and art. 63(2) no severance on probation failure.';
@@ -633,20 +762,11 @@ CREATE TABLE requests (
     updated_at timestamptz NOT NULL DEFAULT now(),
     version integer NOT NULL DEFAULT 0,
     CONSTRAINT uq_requests_no UNIQUE (organization_id, request_no),
-    CONSTRAINT ck_requests_type CHECK (request_type IN ('absence', 'resignation')),
-    CONSTRAINT ck_requests_status CHECK (
-        status IN (
-            'draft', 'submitted', 'auto_approved', 'pending_manager', 'pending_director',
-            'needs_doc', 'approved', 'rejected', 'cancelled', 'materialized', 'recorded',
-            'closed', 'vetoed'
-        )
-    ),
-    CONSTRAINT ck_requests_unit CHECK (unit IS NULL OR unit IN ('calendar_days', 'working_days', 'hours')),
+    
+    
+    
     CONSTRAINT ck_requests_dates CHECK (ends_on IS NULL OR starts_on IS NULL OR ends_on >= starts_on),
-    CONSTRAINT ck_requests_absence_shape CHECK (
-        request_type <> 'absence'
-        OR (absence_type_id IS NOT NULL AND starts_on IS NOT NULL AND ends_on IS NOT NULL AND unit IS NOT NULL)
-    ),
+    
     CONSTRAINT ck_requests_non_negative CHECK (
         (days_count IS NULL OR days_count >= 0) AND (hours_count IS NULL OR hours_count >= 0)
     ),
@@ -676,7 +796,7 @@ CREATE TABLE approvals (
     updated_at timestamptz NOT NULL DEFAULT now(),
     version integer NOT NULL DEFAULT 0,
     CONSTRAINT uq_approvals_step UNIQUE (request_id, step_no),
-    CONSTRAINT ck_approvals_status CHECK (status IN ('pending', 'approved', 'rejected', 'delegated', 'vetoed')),
+    
     CONSTRAINT ck_approvals_step CHECK (step_no > 0),
     CONSTRAINT ck_approvals_decided CHECK (status = 'pending' OR decided_at IS NOT NULL)
 );
@@ -706,8 +826,8 @@ CREATE TABLE absences (
     created_at timestamptz NOT NULL DEFAULT now(),
     updated_at timestamptz NOT NULL DEFAULT now(),
     version integer NOT NULL DEFAULT 0,
-    CONSTRAINT ck_absences_status CHECK (status IN ('planned', 'active', 'completed', 'cancelled')),
-    CONSTRAINT ck_absences_unit CHECK (unit IN ('calendar_days', 'working_days', 'hours')),
+    
+    
     CONSTRAINT ck_absences_dates CHECK (ends_on >= starts_on),
     CONSTRAINT ck_absences_non_negative CHECK (
         days_count >= 0 AND working_days_count >= 0 AND hours_count >= 0
@@ -746,16 +866,8 @@ CREATE TABLE decision_traces (
     duration_ms integer,
     created_at timestamptz NOT NULL DEFAULT now(),
     CONSTRAINT ck_decision_traces_policy_version CHECK (policy_version > 0),
-    CONSTRAINT ck_decision_traces_outcome CHECK (
-        outcome IN ('auto_approve', 'record_only', 'require_manager', 'require_director', 'require_owner', 'needs_documents', 'reject')
-    ),
-    CONSTRAINT ck_decision_traces_status CHECK (
-        request_status_after IN (
-            'draft', 'submitted', 'auto_approved', 'pending_manager', 'pending_director',
-            'needs_doc', 'approved', 'rejected', 'cancelled', 'materialized', 'recorded',
-            'closed', 'vetoed'
-        )
-    ),
+    
+    
     CONSTRAINT ck_decision_traces_facts_hash CHECK (facts_hash ~ '^[0-9a-f]{64}$'),
     CONSTRAINT ck_decision_traces_rule CHECK (matched_rule_id <> ''),
     CONSTRAINT ck_decision_traces_reason CHECK (reason_code <> ''),
@@ -797,11 +909,11 @@ CREATE TABLE requisitions (
     version integer NOT NULL DEFAULT 0,
     CONSTRAINT uq_requisitions_code UNIQUE (organization_id, code),
     CONSTRAINT ck_requisitions_headcount CHECK (headcount > 0),
-    CONSTRAINT ck_requisitions_term CHECK (term_type IN ('indefinite', 'fixed_term')),
+    
     CONSTRAINT ck_requisitions_fte CHECK (fte > 0 AND fte <= 1.5),
     CONSTRAINT ck_requisitions_salary CHECK (salary_min >= 0 AND salary_max >= salary_min),
     CONSTRAINT ck_requisitions_currency CHECK (currency ~ '^[A-Z]{3}$'),
-    CONSTRAINT ck_requisitions_reason CHECK (reason IN ('growth', 'replacement', 'backfill')),
+    
     CONSTRAINT ck_requisitions_window CHECK (closed_at IS NULL OR opened_at IS NULL OR closed_at >= opened_at),
     CONSTRAINT ck_requisitions_filled CHECK (filled_at IS NULL OR closed_at IS NOT NULL)
 );
@@ -828,9 +940,7 @@ CREATE TABLE candidates (
     created_at timestamptz NOT NULL DEFAULT now(),
     updated_at timestamptz NOT NULL DEFAULT now(),
     version integer NOT NULL DEFAULT 0,
-    CONSTRAINT ck_candidates_status CHECK (
-        status IN ('applied', 'screening', 'interview', 'decision', 'offer_sent', 'offer_accepted', 'hired', 'rejected')
-    ),
+    
     CONSTRAINT ck_candidates_email CHECK (email ~* '^[^@[:space:]]+@[^@[:space:]]+\.[^@[:space:]]+$'),
     CONSTRAINT ck_candidates_rejected CHECK (status <> 'rejected' OR rejected_at IS NOT NULL)
 );
@@ -857,7 +967,7 @@ CREATE TABLE interviews (
     version integer NOT NULL DEFAULT 0,
     CONSTRAINT ck_interviews_round CHECK (round > 0),
     CONSTRAINT ck_interviews_duration CHECK (duration_minutes > 0),
-    CONSTRAINT ck_interviews_mode CHECK (mode IN ('onsite', 'video', 'phone')),
+    
     CONSTRAINT ck_interviews_interviewers CHECK (cardinality(interviewer_employee_ids) >= 1),
     CONSTRAINT ck_interviews_outcome CHECK (NOT (completed_at IS NOT NULL AND cancelled_at IS NOT NULL))
 );
@@ -884,16 +994,12 @@ CREATE TABLE scorecards (
     updated_at timestamptz NOT NULL DEFAULT now(),
     version integer NOT NULL DEFAULT 0,
     CONSTRAINT uq_scorecards_interviewer UNIQUE (interview_id, interviewer_user_id),
-    CONSTRAINT ck_scorecards_recommendation CHECK (
-        recommendation IS NULL OR recommendation IN ('strong_hire', 'hire', 'no_hire', 'strong_no_hire')
-    ),
+    
     CONSTRAINT ck_scorecards_submitted CHECK (
         (submitted_at IS NULL AND recommendation IS NULL) OR (submitted_at IS NOT NULL AND recommendation IS NOT NULL)
     ),
     CONSTRAINT ck_scorecards_hash CHECK (content_hash IS NULL OR content_hash ~ '^[0-9a-f]{64}$')
 );
-CREATE INDEX ix_scorecards_interview ON scorecards (interview_id);
-CREATE INDEX ix_scorecards_interviewer ON scorecards (interviewer_user_id);
 COMMENT ON TABLE scorecards IS 'Blind scorecards. Blind rows are hidden from the other interviewer until both are submitted.';
 
 CREATE TABLE offers (
@@ -922,8 +1028,8 @@ CREATE TABLE offers (
     updated_at timestamptz NOT NULL DEFAULT now(),
     version integer NOT NULL DEFAULT 0,
     CONSTRAINT uq_offers_no UNIQUE (organization_id, offer_no),
-    CONSTRAINT ck_offers_status CHECK (status IN ('draft', 'sent', 'accepted', 'declined', 'expired')),
-    CONSTRAINT ck_offers_term CHECK (term_type IN ('indefinite', 'fixed_term')),
+    
+    
     CONSTRAINT ck_offers_fte CHECK (fte > 0 AND fte <= 1.5),
     CONSTRAINT ck_offers_salary CHECK (salary_amount >= 0),
     CONSTRAINT ck_offers_currency CHECK (currency ~ '^[A-Z]{3}$'),
@@ -933,7 +1039,6 @@ CREATE TABLE offers (
 );
 CREATE INDEX ix_offers_candidate ON offers (candidate_id, status);
 CREATE INDEX ix_offers_status ON offers (organization_id, status);
-CREATE INDEX ix_offers_expiry ON offers (expires_at);
 COMMENT ON TABLE offers IS 'Offer with a hashed single use acceptance token. Plaintext token is never stored.';
 
 -- ---------------------------------------------------------------------------
@@ -968,27 +1073,12 @@ CREATE TABLE offboarding_cases (
     updated_at timestamptz NOT NULL DEFAULT now(),
     version integer NOT NULL DEFAULT 0,
     CONSTRAINT uq_offboarding_cases_no UNIQUE (organization_id, case_no),
-    CONSTRAINT ck_offboarding_cases_status CHECK (
-        status IN ('initiated', 'notice_running', 'handover', 'settled', 'terminated', 'archived')
-    ),
-    CONSTRAINT ck_offboarding_cases_reason CHECK (
-        reason IN ('resignation', 'mutual_agreement', 'fixed_term_end', 'probation_fail', 'dismissal')
-    ),
-    CONSTRAINT ck_offboarding_cases_notice CHECK (
-        (notice_days IS NULL OR notice_days >= 0)
-        AND (unused_leave_days IS NULL OR unused_leave_days >= 0)
-        AND (compensation_amount IS NULL OR compensation_amount >= 0)
-    ),
+    
+    
+    
     CONSTRAINT ck_offboarding_cases_window CHECK (
         last_working_day IS NULL OR notice_start_date IS NULL OR last_working_day >= notice_start_date
-    ),
-    CONSTRAINT ck_offboarding_cases_termination CHECK (
-        termination_date IS NULL OR last_working_day IS NULL OR termination_date >= last_working_day
-    ),
-    CONSTRAINT ck_offboarding_cases_resignation CHECK (
-        reason <> 'resignation' OR (resignation_received_on IS NOT NULL AND withdrawal_deadline IS NOT NULL)
-    ),
-    CONSTRAINT ck_offboarding_cases_archived CHECK (status <> 'archived' OR archived_at IS NOT NULL)
+    )
 );
 CREATE INDEX ix_offboarding_cases_employee ON offboarding_cases (employee_id);
 CREATE INDEX ix_offboarding_cases_status ON offboarding_cases (organization_id, status);
@@ -1013,17 +1103,10 @@ CREATE TABLE lifecycle_tasks (
     created_at timestamptz NOT NULL DEFAULT now(),
     updated_at timestamptz NOT NULL DEFAULT now(),
     version integer NOT NULL DEFAULT 0,
-    CONSTRAINT ck_lifecycle_tasks_type CHECK (
-        task_type IN (
-            'onboarding', 'offboarding', 'handover', 'document', 'access_revocation',
-            'payroll', 'exit_interview', 'asset_return', 'other'
-        )
-    ),
-    CONSTRAINT ck_lifecycle_tasks_status CHECK (status IN ('pending', 'in_progress', 'done', 'blocked')),
+    
+    
     CONSTRAINT ck_lifecycle_tasks_parent CHECK (employee_id IS NOT NULL OR offboarding_case_id IS NOT NULL),
-    CONSTRAINT ck_lifecycle_tasks_sequence CHECK (sequence >= 0),
-    CONSTRAINT ck_lifecycle_tasks_done CHECK (status <> 'done' OR completed_at IS NOT NULL),
-    CONSTRAINT ck_lifecycle_tasks_blocked CHECK (status <> 'blocked' OR blocked_reason IS NOT NULL)
+    CONSTRAINT ck_lifecycle_tasks_sequence CHECK (sequence >= 0)
 );
 CREATE INDEX ix_lifecycle_tasks_case ON lifecycle_tasks (offboarding_case_id, status);
 CREATE INDEX ix_lifecycle_tasks_employee ON lifecycle_tasks (employee_id, status);
@@ -1035,11 +1118,23 @@ COMMENT ON TABLE lifecycle_tasks IS 'Onboarding and offboarding checklist items,
 -- Documents and notifications
 -- ---------------------------------------------------------------------------
 
+CREATE TABLE document_families (
+    code text PRIMARY KEY,
+    sort_order integer NOT NULL DEFAULT 0,
+    is_active boolean NOT NULL DEFAULT true
+);
+
+CREATE TABLE document_order_types (
+    code text PRIMARY KEY,
+    sort_order integer NOT NULL DEFAULT 0,
+    is_active boolean NOT NULL DEFAULT true
+);
+
 CREATE TABLE document_templates (
     id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
     organization_id uuid NOT NULL REFERENCES organizations (id) ON DELETE RESTRICT,
-    family text NOT NULL,
-    locale text NOT NULL,
+    family text NOT NULL REFERENCES document_families (code) ON DELETE RESTRICT,
+    locale text NOT NULL REFERENCES locales (code) ON DELETE RESTRICT,
     template_version integer NOT NULL,
     storage_key text NOT NULL,
     file_name text NOT NULL,
@@ -1052,8 +1147,8 @@ CREATE TABLE document_templates (
     updated_at timestamptz NOT NULL DEFAULT now(),
     version integer NOT NULL DEFAULT 0,
     CONSTRAINT uq_document_templates_version UNIQUE (organization_id, family, locale, template_version),
-    CONSTRAINT ck_document_templates_family CHECK (family IN ('offer', 'cim', 'ordin', 'adeverinta')),
-    CONSTRAINT ck_document_templates_locale CHECK (locale IN ('ru', 'ro', 'en')),
+    
+    
     CONSTRAINT ck_document_templates_version CHECK (template_version > 0),
     CONSTRAINT ck_document_templates_sha CHECK (sha256 ~ '^[0-9a-f]{64}$'),
     CONSTRAINT ck_document_templates_retired CHECK (retired_at IS NULL OR is_active = false)
@@ -1065,7 +1160,7 @@ CREATE TABLE documents (
     id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
     organization_id uuid NOT NULL REFERENCES organizations (id) ON DELETE RESTRICT,
     family text NOT NULL,
-    order_type text,
+    order_type text REFERENCES document_order_types (code) ON DELETE RESTRICT,
     locale text NOT NULL,
     template_id uuid NOT NULL REFERENCES document_templates (id) ON DELETE RESTRICT,
     template_version integer NOT NULL,
@@ -1089,12 +1184,10 @@ CREATE TABLE documents (
     created_at timestamptz NOT NULL DEFAULT now(),
     updated_at timestamptz NOT NULL DEFAULT now(),
     version integer NOT NULL DEFAULT 0,
-    CONSTRAINT ck_documents_family CHECK (family IN ('offer', 'cim', 'ordin', 'adeverinta')),
-    CONSTRAINT ck_documents_order_type CHECK (
-        order_type IS NULL OR order_type IN ('leave', 'termination', 'maternity', 'other')
-    ),
-    CONSTRAINT ck_documents_locale CHECK (locale IN ('ru', 'ro', 'en')),
-    CONSTRAINT ck_documents_status CHECK (status IN ('draft', 'generated', 'voided')),
+    
+    
+    
+    
     CONSTRAINT ck_documents_template_version CHECK (template_version > 0),
     CONSTRAINT ck_documents_template_sha CHECK (template_sha256 ~ '^[0-9a-f]{64}$'),
     CONSTRAINT ck_documents_sha CHECK (sha256 IS NULL OR sha256 ~ '^[0-9a-f]{64}$'),
@@ -1102,13 +1195,7 @@ CREATE TABLE documents (
     CONSTRAINT ck_documents_subject CHECK (
         employee_id IS NOT NULL OR candidate_id IS NOT NULL OR offer_id IS NOT NULL
         OR request_id IS NOT NULL OR offboarding_case_id IS NOT NULL
-    ),
-    CONSTRAINT ck_documents_ordin CHECK (family <> 'ordin' OR order_type IS NOT NULL),
-    CONSTRAINT ck_documents_generated CHECK (
-        status <> 'generated'
-        OR (sha256 IS NOT NULL AND generated_at IS NOT NULL AND storage_key IS NOT NULL)
-    ),
-    CONSTRAINT ck_documents_voided CHECK (status <> 'voided' OR voided_at IS NOT NULL)
+    )
 );
 CREATE UNIQUE INDEX uq_documents_no ON documents (organization_id, doc_number) WHERE doc_number IS NOT NULL;
 CREATE INDEX ix_documents_family ON documents (organization_id, family, locale);
@@ -1138,13 +1225,15 @@ CREATE TABLE notifications (
     created_at timestamptz NOT NULL DEFAULT now(),
     updated_at timestamptz NOT NULL DEFAULT now(),
     version integer NOT NULL DEFAULT 0,
-    CONSTRAINT ck_notifications_channel CHECK (channel IN ('email', 'in_app', 'push')),
-    CONSTRAINT ck_notifications_locale CHECK (locale IN ('ru', 'ro', 'en')),
+    
+    
     CONSTRAINT ck_notifications_failures CHECK (failure_count >= 0),
     CONSTRAINT ck_notifications_read CHECK (read_at IS NULL OR sent_at IS NOT NULL),
     CONSTRAINT ck_notifications_failed CHECK (failed_at IS NULL OR last_error IS NOT NULL)
 );
 CREATE INDEX ix_notifications_recipient ON notifications (recipient_user_id, read_at);
+CREATE INDEX ix_notifications_unread ON notifications (recipient_user_id, created_at DESC)
+    INCLUDE (related_entity_type, related_entity_id) WHERE read_at IS NULL;
 CREATE INDEX ix_notifications_related ON notifications (related_entity_type, related_entity_id);
 CREATE INDEX ix_notifications_queued ON notifications (queued_at) WHERE sent_at IS NULL AND failed_at IS NULL;
 COMMENT ON TABLE notifications IS 'Notification record. Delivery state is expressed by timestamps; retries are driven by outbox_events.';
@@ -1212,19 +1301,32 @@ CREATE TABLE audit_logs (
     CONSTRAINT ck_audit_logs_entity_type CHECK (entity_type <> '')
 );
 CREATE INDEX ix_audit_logs_org_time ON audit_logs (organization_id, occurred_at DESC);
-CREATE INDEX ix_audit_logs_entity ON audit_logs (entity_type, entity_id);
+CREATE INDEX ix_audit_logs_entity ON audit_logs (entity_type, entity_id, chain_seq DESC);
+CREATE INDEX ix_audit_logs_trace ON audit_logs (trace_id) WHERE trace_id IS NOT NULL;
 CREATE INDEX ix_audit_logs_actor ON audit_logs (actor_user_id, occurred_at DESC);
 COMMENT ON TABLE audit_logs IS 'Immutable hash chained audit trail. Updates and deletes are rejected by trigger.';
 COMMENT ON COLUMN audit_logs.hash_payload IS 'Canonical JSON canonicalized with sorted keys and compact separators; entry_hash = sha256(prev_hash || canonical_json(hash_payload)).';
+
+CREATE TABLE export_kinds (
+    code text PRIMARY KEY,
+    sort_order integer NOT NULL DEFAULT 0,
+    is_active boolean NOT NULL DEFAULT true
+);
+
+CREATE TABLE pay_codes (
+    code text PRIMARY KEY,
+    description text,
+    is_active boolean NOT NULL DEFAULT true
+);
 
 CREATE TABLE payroll_export_rows (
     id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
     organization_id uuid NOT NULL REFERENCES organizations (id) ON DELETE RESTRICT,
     employee_id uuid NOT NULL REFERENCES employees (id) ON DELETE RESTRICT,
     absence_id uuid REFERENCES absences (id) ON DELETE SET NULL,
-    export_kind text NOT NULL,
+    export_kind text NOT NULL REFERENCES export_kinds (code) ON DELETE RESTRICT,
     period_month date NOT NULL,
-    pay_code text NOT NULL,
+    pay_code text NOT NULL REFERENCES pay_codes (code) ON DELETE RESTRICT,
     absence_type_code text,
     days numeric(8, 2) NOT NULL DEFAULT 0,
     hours numeric(8, 2) NOT NULL DEFAULT 0,
@@ -1239,7 +1341,7 @@ CREATE TABLE payroll_export_rows (
     CONSTRAINT uq_payroll_export_rows_scope UNIQUE NULLS NOT DISTINCT (
         employee_id, absence_id, export_kind, period_month, pay_code
     ),
-    CONSTRAINT ck_payroll_export_rows_kind CHECK (export_kind IN ('pontaj', 'borderou')),
+    
     CONSTRAINT ck_payroll_export_rows_month CHECK (period_month = date_trunc('month', period_month::timestamp)::date),
     CONSTRAINT ck_payroll_export_rows_days CHECK (days >= 0 AND hours >= 0),
     CONSTRAINT ck_payroll_export_rows_amount CHECK (amount IS NULL OR amount >= 0),
@@ -1256,7 +1358,6 @@ CREATE TABLE agent_tokens (
     name text NOT NULL,
     token_prefix text NOT NULL,
     token_hash text NOT NULL,
-    scopes text[] NOT NULL,
     status text NOT NULL DEFAULT 'active',
     expires_at timestamptz NOT NULL,
     last_used_at timestamptz,
@@ -1266,18 +1367,22 @@ CREATE TABLE agent_tokens (
     updated_at timestamptz NOT NULL DEFAULT now(),
     version integer NOT NULL DEFAULT 0,
     CONSTRAINT uq_agent_tokens_hash UNIQUE (token_hash),
-    CONSTRAINT ck_agent_tokens_status CHECK (status IN ('active', 'revoked', 'expired')),
+    
     CONSTRAINT ck_agent_tokens_hash CHECK (token_hash ~ '^[0-9a-f]{64}$'),
-    CONSTRAINT ck_agent_tokens_scopes CHECK (
-        cardinality(scopes) >= 1
-        AND scopes <@ ARRAY['employee', 'manager', 'director', 'hr', 'interviewer', 'candidate_token', 'accountant', 'task_owner']::text[]
-    ),
-    CONSTRAINT ck_agent_tokens_expiry CHECK (expires_at > created_at),
-    CONSTRAINT ck_agent_tokens_revoked CHECK (status <> 'revoked' OR revoked_at IS NOT NULL)
+    
+    CONSTRAINT ck_agent_tokens_expiry CHECK (expires_at > created_at)
 );
 CREATE INDEX ix_agent_tokens_user ON agent_tokens (user_id, status);
 CREATE INDEX ix_agent_tokens_expiry ON agent_tokens (expires_at);
 COMMENT ON TABLE agent_tokens IS 'Scoped agent credentials stored as sha256 hashes only. Offboarding revokes them on the last working day.';
+
+CREATE TABLE agent_token_scopes (
+    agent_token_id uuid NOT NULL REFERENCES agent_tokens (id) ON DELETE CASCADE,
+    scope_code text NOT NULL,
+    PRIMARY KEY (agent_token_id, scope_code),
+    CONSTRAINT ck_agent_token_scopes_code CHECK (scope_code <> '')
+);
+CREATE INDEX ix_agent_token_scopes_code ON agent_token_scopes (scope_code);
 
 CREATE TABLE demo_state (
     id uuid PRIMARY KEY DEFAULT '26000000-0000-4000-8000-000000000001'::uuid,
@@ -1320,9 +1425,9 @@ CREATE TABLE idempotency_keys (
     CONSTRAINT uq_idempotency_keys_scope UNIQUE NULLS NOT DISTINCT (
         principal_type, principal_id, idempotency_key
     ),
-    CONSTRAINT ck_idempotency_keys_principal CHECK (principal_type IN ('user', 'agent', 'system')),
-    CONSTRAINT ck_idempotency_keys_method CHECK (method IN ('POST', 'PUT', 'PATCH', 'DELETE')),
-    CONSTRAINT ck_idempotency_keys_state CHECK (state IN ('in_progress', 'completed', 'failed')),
+    
+    
+    
     CONSTRAINT ck_idempotency_keys_hash CHECK (request_hash ~ '^[0-9a-f]{64}$'),
     CONSTRAINT ck_idempotency_keys_completed CHECK (
         state <> 'completed' OR (response_status IS NOT NULL AND response_body IS NOT NULL)
@@ -1386,6 +1491,54 @@ CREATE TABLE dead_letter_events (
 CREATE INDEX ix_dead_letter_events_failed ON dead_letter_events (failed_at DESC);
 CREATE INDEX ix_dead_letter_events_type ON dead_letter_events (event_type);
 COMMENT ON TABLE dead_letter_events IS 'Terminal outbox failures kept with payload for inspection and replay.';
+
+
+-- ---------------------------------------------------------------------------
+-- Query-driven indexes (ADR-0014, T02 schema v2)
+-- ---------------------------------------------------------------------------
+
+CREATE UNIQUE INDEX uq_holiday_calendars_year
+    ON holiday_calendars (organization_id, country_code, year);
+CREATE INDEX ix_employees_org_unit_active
+    ON employees (organization_id, org_unit_id) WHERE status IN ('active', 'on_leave');
+CREATE INDEX ix_employees_position ON employees (position_id);
+CREATE INDEX ix_employees_schedule ON employees (schedule_id);
+CREATE INDEX ix_employees_current_contract ON employees (current_contract_id);
+CREATE INDEX ix_employment_contracts_expiring
+    ON employment_contracts (organization_id, end_date)
+    WHERE term_type = 'fixed_term' AND end_date IS NOT NULL;
+CREATE INDEX ix_delegation_rules_active
+    ON delegation_rules (delegate_user_id, starts_at, ends_at)
+    WHERE is_active AND revoked_at IS NULL;
+CREATE INDEX ix_requests_requester ON requests (requested_by_user_id, created_at DESC);
+CREATE INDEX ix_requests_calendar
+    ON requests (organization_id, starts_on)
+    WHERE status IN ('approved', 'auto_approved', 'materialized');
+CREATE INDEX ix_requests_inbox
+    ON requests (current_approver_user_id, status, created_at DESC)
+    INCLUDE (subject_employee_id, absence_type_id, starts_on, ends_on)
+    WHERE status IN ('pending_manager', 'pending_director');
+CREATE INDEX ix_absences_calendar
+    ON absences (organization_id, starts_on, ends_on)
+    WHERE status IN ('planned', 'active');
+CREATE INDEX ix_approvals_request_timeline ON approvals (request_id, created_at);
+CREATE UNIQUE INDEX uq_offers_active ON offers (candidate_id) WHERE status IN ('draft', 'sent');
+CREATE INDEX ix_offers_expiry ON offers (status, expires_at) WHERE status = 'sent';
+CREATE UNIQUE INDEX uq_offboarding_cases_open
+    ON offboarding_cases (employee_id) WHERE status NOT IN ('terminated', 'archived');
+CREATE INDEX ix_lifecycle_tasks_assignee_due ON lifecycle_tasks (assigned_user_id, status, due_at);
+CREATE INDEX ix_documents_employee_created ON documents (employee_id, created_at DESC);
+CREATE INDEX ix_events_correlation ON events (correlation_id) WHERE correlation_id IS NOT NULL;
+CREATE INDEX ix_outbox_events_due_at
+    ON outbox_events (available_at) WHERE status IN ('pending', 'failed');
+CREATE INDEX ix_outbox_events_processing
+    ON outbox_events (locked_at) WHERE status = 'processing';
+CREATE INDEX ix_payroll_export_rows_employee
+    ON payroll_export_rows (employee_id, period_month);
+CREATE INDEX ix_candidates_email ON candidates (organization_id, lower(email));
+CREATE INDEX ix_interviews_org_scheduled ON interviews (organization_id, scheduled_at);
+CREATE INDEX ix_positions_org_active ON positions (organization_id, is_active);
+CREATE INDEX ix_work_schedules_org_kind ON work_schedules (organization_id, kind, is_active);
 
 -- ---------------------------------------------------------------------------
 -- Deferred foreign keys for circular references

@@ -15,12 +15,12 @@ from tests.integration.support import ROOT, MigratedDb, database_url
 
 pytestmark = pytest.mark.integration
 
-CANONICAL_TABLE_COUNT = 41
+CANONICAL_TABLE_COUNT = 59
 
 
 def test_single_head() -> None:
     script = ScriptDirectory.from_config(Config(str(ROOT / "alembic.ini")))
-    assert script.get_heads() == ["0001"]
+    assert script.get_heads() == ["0002"]
 
 
 def test_upgrade_creates_every_canonical_table(migrated_db: MigratedDb) -> None:
@@ -41,7 +41,7 @@ def test_upgrade_creates_every_canonical_table(migrated_db: MigratedDb) -> None:
             {"schema": migrated_db.schema},
         ).scalar_one()
 
-    assert version == "0001"
+    assert version == "0002"
     assert len(names - {"alembic_version"}) == CANONICAL_TABLE_COUNT
     assert {"organizations", "employees", "audit_logs", "outbox_events"} <= names
     assert triggers == 3
@@ -81,3 +81,46 @@ def test_downgrade_removes_the_schema() -> None:
         with admin.connect() as connection:
             connection.execute(text(f'DROP SCHEMA IF EXISTS "{schema}" CASCADE'))
         admin.dispose()
+
+
+def test_v2_identity_and_reference_shape(migrated_db: MigratedDb) -> None:
+    with migrated_db.engine.connect() as connection:
+        user_columns = set(
+            connection.execute(
+                text(
+                    "SELECT column_name FROM information_schema.columns "
+                    "WHERE table_schema = :schema AND table_name = 'users'"
+                ),
+                {"schema": migrated_db.schema},
+            ).scalars()
+        )
+        check_names = set(
+            connection.execute(
+                text(
+                    "SELECT conname FROM pg_constraint c "
+                    "JOIN pg_class t ON t.oid = c.conrelid "
+                    "JOIN pg_namespace n ON n.oid = t.relnamespace "
+                    "WHERE n.nspname = :schema AND c.contype = 'c'"
+                ),
+                {"schema": migrated_db.schema},
+            ).scalars()
+        )
+        locale_count = connection.execute(text("SELECT count(*) FROM locales")).scalar_one()
+        pay_codes = connection.execute(text("SELECT count(*) FROM pay_codes")).scalar_one()
+        token_columns = set(
+            connection.execute(
+                text(
+                    "SELECT column_name FROM information_schema.columns "
+                    "WHERE table_schema = :schema AND table_name = 'agent_tokens'"
+                ),
+                {"schema": migrated_db.schema},
+            ).scalars()
+        )
+
+    assert {"status", "preferred_locale", "is_demo", "is_active"} <= user_columns
+    assert not {"email", "password_hash", "role"} & user_columns
+    assert "ck_requests_status" not in check_names
+    assert "ck_absence_types_code" not in check_names
+    assert "scopes" not in token_columns
+    assert locale_count == 3
+    assert pay_codes == 9

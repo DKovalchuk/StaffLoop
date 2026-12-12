@@ -1,8 +1,9 @@
 # ADR-0011: Separate person contact, account, and authentication identities
 
-- **Status:** Proposed (needs owner approval)
+- **Status:** Accepted (owner approved 2026-12-12)
 - **Date:** 2026-12-12
 - **Deciders:** product owner, project lead
+- **Owner decision:** schema and port only; the demo uses email + password, SSO is Tier-1.
 - **Related:** `docs/architecture/DATA_MODEL_REVIEW.md` §1; `SPEC/11_DATA_MODEL.sql`
 
 ## Context

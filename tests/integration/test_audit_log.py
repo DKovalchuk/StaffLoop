@@ -48,15 +48,10 @@ def seed_organization(engine: Engine, organization_id: UUID = ORG) -> None:
         )
         connection.execute(
             text(
-                "INSERT INTO users (id, organization_id, person_id, email, role) "
-                "VALUES (:actor, :org, :person, :email, 'hr')"
+                "INSERT INTO users (id, organization_id, person_id, status) "
+                "VALUES (:actor, :org, :person, 'active')"
             ),
-            {
-                "actor": ACTOR,
-                "org": organization_id,
-                "person": PERSON,
-                "email": f"actor-{organization_id.hex[:6]}@example.test",
-            },
+            {"actor": ACTOR, "org": organization_id, "person": PERSON},
         )
 
 

@@ -1,8 +1,9 @@
 # ADR-0013: Reference data and translations in the database; UI messages in catalogs
 
-- **Status:** Proposed (needs owner approval)
+- **Status:** Accepted (owner approved 2026-12-12)
 - **Date:** 2026-12-12
 - **Deciders:** product owner, project lead
+- **Owner decision:** statutory absence types stay code/policy-owned; admins edit labels and policy parameters only.
 - **Related:** `docs/architecture/DATA_MODEL_REVIEW.md` §4; `SPEC/07_I18N.yaml`; ADR-0007
 
 ## Context
