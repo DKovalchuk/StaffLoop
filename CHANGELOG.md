@@ -14,6 +14,11 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   adjusted charge, the §5.3 transfer vectors (2/8 charged days), the paid-hours rule for
   breaks, the 1.5 FTE bound and the single-year calendar contract. T16 tracks AC-02/AC-03
   and the API-bound AC-13/AC-16 verification after T05/T06/T14.
+- Availability engine (T04): calendar-day, working-day and hours arithmetic with computed
+  Orthodox Easter, configurable local hram and rest-day transfers; weekly, rotation 2/2 and
+  hourly schedules with FTE; coverage over an organisation subtree and role with headcount
+  and FTE margins; blackout matching; ranked conflict classification; and the cumulative
+  annual accrual calculator with the six-month gate.
 - CI/CD promotion model (ADR-0015): trunk-based `main` with optional `release/x.y`, build-once
   GHCR image with SBOM/provenance, digest promotion on release, gated `cd-staging`/`rollback`
   workflows, `compose.staging.yaml` on `:8001`, pinned local prod image, and ADR/docs updates.
