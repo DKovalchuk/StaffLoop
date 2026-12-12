@@ -100,6 +100,14 @@ uv run diff-cover coverage.xml --compare-branch=origin/main --fail-under=85
 
 CI fetches full history (`fetch-depth: 0`) so `origin/main` is available for `diff-cover`.
 
+### 2.3 Qualitative test quality
+
+Branch coverage is a floor. The normative contract is
+[`TEST_QUALITY.md`](TEST_QUALITY.md): the required matrix (happy, negative, boundary, side
+effects), test design rules, traceability, mutation testing, flaky policy, and PR evidence.
+`make test-quality` runs the static guards (`tools/check_test_quality.py`,
+`tools/check_clock.py`); the matrix and the review cover what static analysis cannot.
+
 ## 3. Commands
 
 Local commands, from a bootstrapped checkout:
@@ -116,8 +124,9 @@ make test-e2e                  # compose up; pytest -m e2e
 make coverage                  # combine and enforce 90/80/85
 make spec                      # python3 tools/spec_lint.py
 make i18n                      # uv run python -m staffloop.i18n.lint
-make security                  # gitleaks, bandit, semgrep, trivy, pip-audit
-make verify                    # lint + type + unit + integration + acceptance + coverage + spec + i18n + security
+make security                  # bandit, pip-audit, SBOM (gitleaks runs in CI)
+make test-quality              # static test-quality and wall-clock guards
+make verify                    # lint + type + test-quality + coverage + spec + i18n
 make verify-full               # verify + contract + e2e + prod smoke
 ```
 

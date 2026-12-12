@@ -29,6 +29,10 @@
 | D-20 | Никаких авто-отказов кандидатам и авто-увольнений | Решения о людях остаются за людьми | Human-in-the-loop, аудит, подпись |
 | D-21 | T01 использует workspace-local `UV_CACHE_DIR`/`UV_PYTHON_INSTALL_DIR` и `DOCKER_CONFIG` | Домашние cache-каталоги в среде агента read-only; иначе `uv`/buildx не работают | Кэши в `.gitignore`; Makefile экспортирует пути; Dockerfile делает файлы читаемыми для UID 10001 |
 | D-22 | Паттерны архитектуры и кода зафиксированы нормативно в `docs/engineering/PATTERNS.md` | «Лучшие практики» без проверяемых формулировок нельзя ни реализовать, ни отревьюить | Правила слоёв, каталог паттернов, naming, запрещённые анти-паттерны, enforcement через import-linter и architecture tests; AGENTS и RULES ссылаются на файл |
+| D-23 | Контакт человека, аккаунт и идентичности входа разделены; SSO — через `auth_identities` | Один email на две роли создаёт дрейф и блокирует корпоративный вход; смена почты не должна ломать аккаунт | ADR-0011; `people.email` nullable, `users` без email/пароля/роли, `auth_identities`, `local_credentials`, `user_sessions`; миграция 0002 |
+| D-24 | Роли и permissions — данные в БД, проверка — в коде | Админ должен настраивать роли без релиза, но permission, который никто не проверяет, — ложная безопасность | ADR-0012; `permissions` — seed-каталог, `roles`/`role_permissions`/`user_role_assignments` — конфигурация; SoD и ABAC в domain service |
+| D-25 | Справочные названия — в `reference_labels`, UI-строки — в JSON, документы — в шаблонах | Смешивание типов контента ломает либо ревью, либо immutability, либо админку | ADR-0013; `locales` + `reference_labels`; никаких `name_ru/ro/en`; fallback en; кэш и outbox-инвалидация |
+| D-26 | Индекс — под запрос, с доказательством через EXPLAIN | Слепое индексирование замедляет запись и миграции, не ускоряя нужные пути | ADR-0014; FK-индексы, partial для горячих подмножеств, covering только по EXPLAIN; пересмотр `pg_stat_user_indexes` |
 
 ## 2. Отменённые/уточнённые решения
 
@@ -58,6 +62,8 @@
 | Q-08 | E-sign/API и число сотрудников | заказчик | Tier-1, KPI-модель |
 | Q-09 | GitHub org/имя репозитория | владелец | По умолчанию `DKovalchuk/StaffLoop` |
 | Q-10 | GitHub plan (Free/Pro/Team) | владелец | CodeQL, минуты Actions, branch protection; текущий Free private не даёт protection — fallback в `docs/engineering/BRANCHING.md`, попытка 2026-12-11 вернула 403 |
+| Q-11 | Нужен ли SSO в demo, или только схема/порт | владелец | Tier-0 остаётся на role switcher; SSO — Tier-1 |
+| Q-12 | Достаточно ли T03 (API) + T07 (UI) для админки | владелец | Объём T03/T07 и наличие отдельного экрана ролей/справочников |
 
 ## 4. ADR
 
@@ -71,3 +77,7 @@
 - [ADR-0008](adr/0008-ddd-lite-modular-monolith.md) — DDD-lite.
 - [ADR-0009](adr/0009-spec-first-pytest-bdd.md) — spec-first и pytest-bdd.
 - [ADR-0010](adr/0010-quality-ci-reliability-observability.md) — quality gates, CI/CD, reliability, observability, prod harness.
+- [ADR-0011](adr/0011-identity-auth-separation.md) — person/account/auth identities.
+- [ADR-0012](adr/0012-database-backed-rbac.md) — DB-backed RBAC, code-owned enforcement.
+- [ADR-0013](adr/0013-reference-data-i18n.md) — reference labels in DB, UI catalogs in JSON.
+- [ADR-0014](adr/0014-index-strategy.md) — query-driven index policy.

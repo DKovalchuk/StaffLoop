@@ -9,7 +9,7 @@ export DOCKER_CONFIG
 APP := staffloop.bootstrap.app:create_app
 
 .PHONY: help setup env dev down run lint fmt type test test-unit test-integration \
-	test-acceptance test-e2e coverage spec i18n security verify verify-full \
+	test-acceptance test-e2e test-quality coverage spec i18n security verify verify-full \
 	migrate seed demo-reset images prod-up prod-down prod-migrate prod-smoke \
 	prod-backup prod-restore
 
@@ -20,7 +20,8 @@ help:
 	@echo "  run              uvicorn with reload (no docker)"
 	@echo "  lint fmt type    static checks"
 	@echo "  test-*           unit / integration / acceptance / e2e"
-	@echo "  coverage         unit+acceptance coverage gates (80% overall, 90% domain)"
+	@echo "  test-quality     qualitative test guards and wall-clock guard"
+	@echo "  coverage         unit+acceptance+integration coverage gates (80/90)"
 	@echo "  spec i18n        spec_lint and glossary lint"
 	@echo "  verify           lint + type + coverage + spec + i18n"
 	@echo "  verify-full      verify + integration + e2e + security"
@@ -72,6 +73,10 @@ test-e2e:
 test-contract:
 	@echo "contract tests are introduced with T14; no contract tests yet"
 
+test-quality:
+	$(UV_ENV) $(UV) run python tools/check_test_quality.py
+	$(UV_ENV) $(UV) run python tools/check_clock.py
+
 coverage:
 	$(UV_ENV) $(UV) run coverage erase
 	$(UV_ENV) $(UV) run coverage run --parallel-mode -m pytest -m "unit or acceptance"
@@ -91,7 +96,7 @@ security:
 	$(UV_ENV) $(UV) run pip-audit
 	$(UV_ENV) $(UV) run cyclonedx-py environment -o sbom.cdx.json
 
-verify: lint type coverage spec i18n
+verify: lint type test-quality coverage spec i18n
 
 verify-full: verify test-integration test-e2e security
 
