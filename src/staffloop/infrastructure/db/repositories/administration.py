@@ -129,6 +129,14 @@ class SqlUserRoleAssignmentRepository:
         ).one_or_none()
         return assignment_to_domain(row) if row is not None else None
 
+    def list_for_user(self, user_id: UUID) -> list[UserRoleAssignment]:
+        rows = self._session.execute(
+            select(user_role_assignments)
+            .where(user_role_assignments.c.user_id == user_id)
+            .order_by(user_role_assignments.c.valid_from.desc(), user_role_assignments.c.id)
+        ).all()
+        return [assignment_to_domain(row) for row in rows]
+
     def add(self, assignment: UserRoleAssignment) -> None:
         self._session.execute(insert(user_role_assignments).values(**assignment_to_row(assignment)))
         self._session.flush()

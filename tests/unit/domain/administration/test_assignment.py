@@ -86,10 +86,12 @@ def test_revoke_closes_the_window_and_is_idempotent() -> None:
     assert assignment.version == 1
 
 
-def test_revoke_before_start_is_rejected() -> None:
+def test_revoke_before_or_at_start_is_rejected() -> None:
     assignment = make_assignment()
     with pytest.raises(InvariantViolation):
         assignment.revoke(at=NOW - timedelta(seconds=1))
+    with pytest.raises(InvariantViolation):
+        assignment.revoke(at=NOW)
 
 
 def test_assignment_for_a_future_window_is_not_active_yet() -> None:

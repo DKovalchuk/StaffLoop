@@ -13,7 +13,9 @@ from datetime import date, datetime
 from typing import Protocol
 from uuid import UUID
 
-from staffloop.application.ports.platform import AuditLog, EventLog
+from staffloop.application.ports.platform import AuditLog, EventLog, IdempotencyStore
+from staffloop.domain.administration.assignment import UserRoleAssignment
+from staffloop.domain.administration.role import Role
 from staffloop.domain.identity_access.access import (
     AccessGrant,
     DelegatedGrant,
@@ -22,6 +24,7 @@ from staffloop.domain.identity_access.access import (
 from staffloop.domain.identity_access.delegation import DelegationRule
 from staffloop.domain.identity_access.session import UserSession
 from staffloop.domain.identity_access.user import User
+from staffloop.domain.platform.reference import ReferenceLabel
 from staffloop.domain.shared.errors import DomainError
 
 
@@ -156,6 +159,17 @@ class DirectoryEmployee:
     user_active: bool
 
 
+@dataclass(frozen=True, slots=True)
+class ReferenceLabelView:
+    """Read model for one translated dictionary label."""
+
+    namespace_code: str
+    item_code: str
+    locale_code: str
+    label: str
+    description: str | None = None
+
+
 class UserRepository(Protocol):
     def get(self, user_id: UUID) -> User | None: ...
 
@@ -179,6 +193,26 @@ class SessionRepository(Protocol):
     def revoke_all_for_user(self, user_id: UUID, now: datetime) -> int: ...
 
 
+class RoleRepository(Protocol):
+    def get(self, role_id: UUID) -> Role | None: ...
+
+    def get_by_code(self, organization_id: UUID, code: str) -> Role | None: ...
+
+    def list_for_organization(self, organization_id: UUID) -> list[Role]: ...
+
+    def save(self, role: Role, *, expected_version: int) -> None: ...
+
+
+class AssignmentRepository(Protocol):
+    def get(self, assignment_id: UUID) -> UserRoleAssignment | None: ...
+
+    def list_for_user(self, user_id: UUID) -> list[UserRoleAssignment]: ...
+
+    def add(self, assignment: UserRoleAssignment) -> None: ...
+
+    def save(self, assignment: UserRoleAssignment, *, expected_version: int) -> None: ...
+
+
 class DelegationRepository(Protocol):
     def get(self, delegation_id: UUID) -> DelegationRule | None: ...
 
@@ -189,6 +223,19 @@ class DelegationRepository(Protocol):
     def add(self, rule: DelegationRule) -> None: ...
 
     def save(self, rule: DelegationRule, *, expected_version: int) -> None: ...
+
+
+class ReferenceLabelRepository(Protocol):
+    def list_labels(self, namespace_code: str | None = None) -> tuple[ReferenceLabel, ...]: ...
+
+    def namespace_is_extensible(self, code: str) -> bool | None:
+        """Return the extensibility flag, or None when the namespace does not exist."""
+
+    def locale_exists(self, code: str) -> bool: ...
+
+    def item_exists(self, namespace_code: str, item_code: str) -> bool: ...
+
+    def upsert_label(self, label: ReferenceLabel) -> None: ...
 
 
 class AccessDirectory(Protocol):
@@ -224,10 +271,14 @@ class UnitOfWork(Protocol):
 
     users: UserRepository
     sessions: SessionRepository
+    roles: RoleRepository
+    assignments: AssignmentRepository
     delegations: DelegationRepository
+    references: ReferenceLabelRepository
     directory: AccessDirectory
     audit: AuditLog
     events: EventLog
+    idempotency: IdempotencyStore
 
     def __enter__(self) -> UnitOfWork: ...
 

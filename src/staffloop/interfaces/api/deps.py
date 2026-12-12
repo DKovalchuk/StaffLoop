@@ -1,4 +1,4 @@
-"""Request-scoped dependencies: session authentication and CSRF.
+"""Request-scoped dependencies: session authentication, CSRF, idempotency header.
 
 The composition root (``bootstrap.app``) builds the adapters once and stores them on
 ``app.state``; these providers only read them, so the interfaces layer never constructs an
@@ -7,8 +7,12 @@ adapter itself.
 
 from __future__ import annotations
 
+import hashlib
 import hmac
 import ipaddress
+import json
+import re
+from collections.abc import Mapping
 from typing import Annotated, Any
 from urllib.parse import urlsplit
 
@@ -23,6 +27,8 @@ from staffloop.application.ports.identity import (
 )
 
 SESSION_COOKIE = "sl_session"
+IDEMPOTENCY_HEADER = "Idempotency-Key"
+_IDEMPOTENCY_PATTERN = re.compile(r"^[A-Za-z0-9._:-]{8,128}$")
 
 
 def get_settings(request: Request) -> Any:
@@ -94,6 +100,18 @@ def _check_origin(request: Request) -> None:
         raise AuthenticationFailed("csrf_failed", status=403)
 
 
+def require_idempotency_key(request: Request) -> str:
+    """Require a syntactically valid idempotency key on every admin mutation."""
+    value = request.headers.get(IDEMPOTENCY_HEADER)
+    if value is None or not _IDEMPOTENCY_PATTERN.match(value):
+        raise ApplicationError("invalid_idempotency_key", status=400)
+    return value
+
+
+IdempotencyKey = Annotated[str, Depends(require_idempotency_key)]
+CsrfProtected = Annotated[None, Depends(require_csrf)]
+
+
 def client_ip(request: Request) -> str | None:
     if request.client is None:
         return None
@@ -105,3 +123,14 @@ def client_ip(request: Request) -> str | None:
 
 def user_agent(request: Request) -> str | None:
     return request.headers.get("user-agent")
+
+
+def canonical_request_hash(method: str, path: str, body: Mapping[str, Any]) -> str:
+    """SHA-256 over the method, path, and canonical JSON body (SPEC/04 x-idempotency)."""
+    material = json.dumps(
+        {"method": method, "path": path, "body": body},
+        sort_keys=True,
+        separators=(",", ":"),
+        default=str,
+    )
+    return hashlib.sha256(material.encode("utf-8")).hexdigest()

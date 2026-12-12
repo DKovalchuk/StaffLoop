@@ -23,21 +23,28 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   login, lockout counters, signed server-side `sl_session` cookies with derived CSRF tokens,
   demo role switcher gated by `DEMO_MODE`, session revocation on logout and disable, and an
   identity-provider port with a local adapter (OIDC/SAML/LDAP remain schema-ready).
+- T03 RBAC/ABAC/SoD/delegation: code-owned permission checks, company/finance/self and
+  manager org-unit-subtree scopes, SoD-01…SoD-06, approval routing with the
+  `manager.manager → director → owner` fallback, a delegation aggregate with windows and
+  revocation, and delegated HR authority resolution for the disabled-HR anchor (the
+  end-to-end anchor completes with T09).
+- T03 administration API: `GET /admin/roles`, `PUT /admin/roles/{code}/permissions`,
+  `GET, POST /admin/assignments`, `POST /admin/assignments/{id}/revoke`,
+  `GET /admin/reference-labels`, and `PUT /admin/reference-labels/{namespace}/{item}/{locale}`
+  with `admin.*` authorization, optimistic locking, audit, and role/assignment/reference
+  events. No separate super-admin screen in Tier-0.
 - Audit actor context (migration `0004`): `actor_role`, `on_behalf_of_user_id`,
   `delegation_id`, `outcome`, and `error_code`; the hash payload stays backward compatible so
   a pre-T03 chain still verifies. Denials now record the actor and the stable error code.
-- T03b RBAC/ABAC/SoD/delegation: code-owned permission checks, company/finance/self and
-  manager org-unit-subtree scopes, assignment scope narrowing, SoD-01…SoD-06, approval
-  routing with the `manager.manager → director → owner` fallback, a delegation aggregate with
-  windows and revocation, delegated HR authority for the disabled-HR anchor, and the
-  accountant data-minimization veto on the effective set.
-- Tests for the T03b allow/deny matrix: ABAC subtree, assignment scope, finance scope, SoD,
-  delegation expiry, disabled users, and approval routing.
-- T03a hardening: per-IP/per-account password login rate limiting with `429 rate_limited`
-  (demo role switches exempt), read auditing for `/me`, request ids on denial audits, and a
+- T03 hardening: per-IP/per-account password login rate limiting with `429 rate_limited`
+  (demo role switches exempt), an idempotency guard for the admin mutations
+  (`Idempotency-Replayed`, key-reuse 409, TTL reclaim), read auditing for `/me` and admin
+  lists, request ids and target ids on denial audits, company-scoped `admin.*`
+  enforcement, the accountant data-minimization veto on the effective set, and a
   production `SECRET_KEY` startup check.
-- Tests for the T03a auth/session paths: password login, lockout/rehash, session expiry and
-  revocation, CSRF, disabled users, rate limiting, and the audit actor context.
+- Tests for the T03 allow/deny matrix: auth/session, ABAC subtree, assignment scope and
+  finance scope, SoD, delegation expiry, disabled users, admin API authorization and
+  idempotency, and the Argon2id verify/rehash/lockout paths.
 - CI/CD promotion model (ADR-0015): trunk-based `main` with optional `release/x.y`, build-once
   GHCR image with SBOM/provenance, digest promotion on release, gated `cd-staging`/`rollback`
   workflows, `compose.staging.yaml` on `:8001`, pinned local prod image, and ADR/docs updates.
