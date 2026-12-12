@@ -227,6 +227,11 @@ def test_demo_reset_restores_the_seed(migrated_db: MigratedDb) -> None:
     assert count(migrated_db.engine, "delegation_rules") == 1
     assert count(migrated_db.engine, "work_schedules") == 3
     assert count(migrated_db.engine, "positions") == 13
+    with migrated_db.engine.connect() as connection:
+        restored = connection.execute(
+            text("SELECT is_active FROM work_schedules WHERE code = 'SCH-STD-5-2'")
+        ).scalar_one()
+    assert restored is True
 
 
 def test_reference_fallback_and_completeness(migrated_db: MigratedDb) -> None:
@@ -710,6 +715,7 @@ def test_schedules_and_positions_match_spec_06(migrated_db: MigratedDb) -> None:
 
 def test_seed_reuses_existing_schedule_and_position_ids(migrated_db: MigratedDb) -> None:
     existing_schedule = uuid4()
+    existing_part_time = uuid4()
     existing_position = uuid4()
     with migrated_db.engine.begin() as connection:
         connection.execute(
@@ -750,6 +756,23 @@ def test_seed_reuses_existing_schedule_and_position_ids(migrated_db: MigratedDb)
             )
         )
         connection.execute(
+            insert(work_schedules).values(
+                id=existing_part_time,
+                organization_id=ORG_ID,
+                code="SCH-PT-0-5",
+                name="Existing part time",
+                kind="hourly",
+                timezone="Europe/Chisinau",
+                weekly_hours=20,
+                workdays=[1, 2, 3, 4, 5],
+                daily_hours=4,
+                break_minutes=30,
+                fte=0.5,
+                is_active=True,
+                effective_from=date(2026, 1, 1),
+            )
+        )
+        connection.execute(
             insert(positions).values(
                 id=existing_position,
                 organization_id=ORG_ID,
@@ -759,7 +782,7 @@ def test_seed_reuses_existing_schedule_and_position_ids(migrated_db: MigratedDb)
                 role_family="leadership",
                 fte=1,
                 is_manager=True,
-                default_schedule_id=existing_schedule,
+                default_schedule_id=existing_part_time,
                 is_active=True,
             )
         )
