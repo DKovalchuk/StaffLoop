@@ -47,6 +47,11 @@ failures are `403 csrf_failed`; disabled users are `403 user_disabled`.
 
 ## 3. Roles
 
+Roles are **configuration data**, not a CHECK constraint: `roles`, `role_permissions`, and
+`user_role_assignments` in `SPEC/11_DATA_MODEL.sql`. The six roles below are seeded system
+roles (`is_system = true`); an administrator may add custom roles and change the
+permission matrix, but code owns the permission catalogue. See ADR-0012.
+
 | Role | Purpose | Default scope |
 |---|---|---|
 | `employee` | Own data, own requests, sick report, resignation, own documents and calendar | self |
@@ -60,6 +65,53 @@ failures are `403 csrf_failed`; disabled users are `403 user_disabled`.
 self-service in Phase 0. The only operational write granted to `owner` by role is the
 approval of escalated requests and policy override; demo endpoints are separately gated by
 `DEMO_MODE=1`.
+
+### 3.1 Permission catalogue
+
+`permissions.code` is `resource.action[.qualifier]`. The catalogue is seeded by code and is
+the single source of truth; an administrator assigns permissions to roles, but cannot invent a
+permission that no code path checks. New codes are added only together with the check and a
+test.
+
+| Group | Permissions |
+|---|---|
+| Employee | `employee.self.read`, `employee.read`, `employee.read_compensation`, `employee.manage` |
+| Leave | `leave.request.create`, `leave.request.read_own`, `leave.request.read_team`, `leave.request.decide`, `leave.request.veto` |
+| Absence | `absence.read`, `absence.read_medical`, `balance.read` |
+| Calendar | `calendar.read_team`, `calendar.read_company` |
+| Hiring | `hiring.requisition.manage`, `hiring.candidate.read`, `hiring.candidate.manage`, `hiring.interview.manage`, `hiring.scorecard.submit`, `hiring.offer.manage` |
+| Offboarding | `offboarding.initiate`, `offboarding.read`, `offboarding.task.complete`, `offboarding.access.revoke` |
+| Documents | `document.generate`, `document.read`, `document.download`, `dossier.download` |
+| Payroll | `payroll.read`, `payroll.export` |
+| Policy | `policy.read`, `policy.manage`, `policy.override` |
+| Audit | `audit.read`, `audit.verify` |
+| Administration | `admin.role.manage`, `admin.assignment.manage`, `admin.reference.manage`, `admin.calendar.manage` |
+| Demo | `demo.control` |
+
+Role → permission baseline (seed; the admin matrix is authoritative at runtime):
+
+| Role | Baseline permissions |
+|---|---|
+| `employee` | `employee.self.read`, `leave.request.create`, `leave.request.read_own`, `absence.read`, `balance.read`, `calendar.read_team`, `document.read`, `document.download` (own records only) |
+| `manager` | employee baseline + `employee.read`, `leave.request.read_team`, `leave.request.decide`, `leave.request.veto`, `calendar.read_team`, `hiring.scorecard.submit` (assigned), `offboarding.task.complete` (assigned) |
+| `director` | manager baseline + `calendar.read_company`, `hiring.requisition.manage`, `hiring.candidate.read`, `hiring.candidate.manage`, `hiring.interview.manage`, `hiring.offer.manage`, `offboarding.initiate`, `offboarding.read`, `offboarding.access.revoke`, `policy.read`, `policy.manage`, `document.generate`, `dossier.download` |
+| `hr` | `employee.read`, `hiring.*`, `offboarding.*`, `document.*`, `dossier.download`, `absence.read_medical`, `policy.read`, `calendar.read_company` |
+| `accountant` | `employee.read` (finance fields only), `absence.read`, `payroll.read`, `payroll.export`, `calendar.read_company` |
+| `owner` | `audit.read`, `audit.verify`, `policy.read`, `policy.override`, `employee.read`, `leave.request.decide` (escalated only), `dossier.download` (audit only) |
+
+Scoped and assignment permissions are still filtered by ABAC: a permission does not widen
+scope. `admin.*` is not granted to `owner` by default; administration is a separate role and
+is audited.
+
+### 3.2 Administration
+
+The `administration` context owns `roles`, `permissions`, `role_permissions`,
+`user_role_assignments`, `reference_labels`, `locales`, and the configurable dictionaries
+(`delegation_scopes`, `delegation_reasons`, `document_families`, `document_order_types`,
+`export_kinds`, `pay_codes`). The admin API is T03; the UI is T07. There is no separate
+"super-admin" screen in Tier-0. Every mutation is authorized by `admin.*`, written with an
+idempotency key, optimistic locking, an audit entry, and a `role.updated` /
+`reference.updated` outbox event that invalidates the permission cache.
 
 ## 4. Scopes
 

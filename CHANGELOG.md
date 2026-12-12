@@ -8,6 +8,16 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Schema v2 (migration `0002`): identity vs account separation (`auth_identities`,
+  `local_credentials` with Argon2id PHC, `user_sessions`), DB-backed RBAC (`roles`,
+  `permissions`, `role_permissions`, `user_role_assignments`, `agent_token_scopes`),
+  reference labels (`locales`, `reference_namespaces`, `reference_labels`), delegation/
+  document/pay-code dictionaries, and query-driven indexes.
+- Business CHECK constraints removed from the schema; policy and state transitions are now
+  owned by the domain. Technical/structural checks remain.
+- Owner decisions: demo local email+password with SSO schema-only, no separate admin screen,
+  statutory absence types release-only.
+
 - Data-model review (`docs/architecture/DATA_MODEL_REVIEW.md`) and ADR-0011…0014: identity
   vs account separation, DB-backed RBAC, reference labels in the database, query-driven
   indexes.

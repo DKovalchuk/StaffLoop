@@ -1,8 +1,9 @@
 # ADR-0012: Database-backed roles and permissions, code-owned enforcement
 
-- **Status:** Proposed (needs owner approval)
+- **Status:** Accepted (owner approved 2026-12-12)
 - **Date:** 2026-12-12
 - **Deciders:** product owner, project lead
+- **Owner decision:** no separate super-admin screen yet; T03 API first, T07 UI only if the scope justifies it.
 - **Related:** `docs/architecture/DATA_MODEL_REVIEW.md` §2; `SPEC/13_RBAC_MATRIX.md`
 
 ## Context

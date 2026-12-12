@@ -59,9 +59,9 @@ conventions:
 contexts:
   - id: identity_access
     name: Identity & Access
-    purpose: Organizations, org structure, people, accounts, employees, contracts, delegation of authority.
-    aggregates: [Organization, Person, User, Employee, EmploymentContract, DelegationRule]
-    domain_services: [authorization, scope_resolution, delegation_resolution]
+    purpose: Organizations, org structure, people, accounts, identities, sessions, employees, contracts, delegation, roles and permissions.
+    aggregates: [Organization, Person, User, Role, Employee, EmploymentContract, DelegationRule]
+    domain_services: [authorization, scope_resolution, delegation_resolution, identity_linking]
   - id: people_contracts
     name: People & Contracts
     purpose: Employment lifecycle facts, schedules, holiday calendar, documents and dossier.
@@ -85,8 +85,13 @@ contexts:
     aggregates: [Document, DocumentTemplate, Notification, PayrollExportRow]
   - id: platform
     name: Platform
-    purpose: Event bus persistence, audit trail, outbox and DLQ, idempotency, demo control plane, agent tokens.
-    aggregates: [Event, AuditLog, OutboxEvent, DeadLetterEvent, IdempotencyKey, DemoState, AgentToken]
+    purpose: Event bus persistence, audit trail, outbox and DLQ, idempotency, demo control plane, agent tokens, reference labels.
+    aggregates: [Event, AuditLog, OutboxEvent, DeadLetterEvent, IdempotencyKey, DemoState, AgentToken, ReferenceLabel, Locale]
+  - id: administration
+    name: Administration
+    purpose: Configurable roles, permission assignments, reference labels, absence-type parameters, calendars and policies.
+    aggregates: [Role, UserRoleAssignment, ReferenceLabel]
+    domain_services: [role_catalogue, reference_data]
 
 enums:
   canonical_statuses:
@@ -104,15 +109,29 @@ enums:
   canonical_absence_types: [annual, sick, unpaid, maternity, parental_paid, parental_unpaid, time_off]
   canonical_absence_units: [calendar_days, working_days, hours]
   canonical_roles: [employee, manager, director, hr, accountant, owner]
+  roles_note: >
+    The six canonical roles are seeded system roles (`roles.is_system = true`). They are not a
+    CHECK constraint: roles are configurable data, permissions are a code-seeded catalogue, and
+    assignments carry scope and validity. See SPEC/13_RBAC_MATRIX.md and ADR-0012.
   supporting:
     note: >
       Supporting vocabularies are engineering choices for tables that have no canonical status
-      in the brief. They never replace a canonical status and must be validated by CHECK
-      constraints, not by free text.
+      in the brief. They never replace a canonical status. Configurable sets have lookup tables;
+      behavioural statuses are code enums validated by the domain. The database no longer carries
+      business CHECK constraints; labels live in reference_labels.
     user_role:
       canonical: true
       values: [employee, manager, director, hr, accountant, owner]
-      source: "brief section 4 roles and scopes"
+      source: "brief section 4 roles and scopes; seeded into roles, not a CHECK"
+    user_status:
+      canonical: false
+      values: [invited, active, suspended, disabled]
+    auth_provider:
+      canonical: false
+      values: [local, oidc, saml, ldap]
+    role_scope_kind:
+      canonical: false
+      values: [self, org_unit_subtree, company, finance, assignment]
     employment_contract_type:
       canonical: false
       values: [cim]
@@ -318,15 +337,15 @@ entities:
       - {name: last_name, type: text, required: true}
       - {name: middle_name, type: text}
       - {name: birth_date, type: date}
-      - {name: email, type: text, required: true}
+      - {name: email, type: text, note: "contact email; nullable; unique per organization when present"}
       - {name: phone, type: text}
       - {name: national_id, type: text, note: "synthetic in seed; never real personal data"}
       - {name: address, type: text}
-      - {name: locale, type: text, required: true}
+      - {name: locale, type: text, required: true, fk: locales.code}
       - {name: created_at, type: timestamptz, required: true}
       - {name: updated_at, type: timestamptz, required: true}
       - {name: version, type: integer, required: true}
-    invariants: ["email is unique per organization, case insensitive", "email matches ^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$"]
+    invariants: ["email, when present, is unique per organization case insensitive", "email matches ^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$"]
   - name: User
     table: users
     context: identity_access
@@ -337,10 +356,10 @@ entities:
       - {name: id, type: uuid, key: pk, required: true}
       - {name: organization_id, type: uuid, required: true, fk: organizations.id}
       - {name: person_id, type: uuid, required: true, fk: people.id, unique: true}
-      - {name: email, type: text, required: true}
-      - {name: password_hash, type: text, note: "null in seed; demo credentials are provisioned at runtime, never committed"}
-      - {name: role, type: text, required: true, check: "canonical_roles"}
-      - {name: is_active, type: boolean, required: true}
+      - {name: status, type: text, required: true, note: "invited | active | suspended | disabled"}
+      - {name: preferred_locale, type: text, fk: locales.code}
+      - {name: is_demo, type: boolean, required: true, note: "demo accounts only; no committed credentials"}
+      - {name: is_active, type: boolean, generated: "status = 'active'"}
       - {name: deactivated_at, type: timestamptz}
       - {name: deactivation_reason, type: text}
       - {name: last_login_at, type: timestamptz}
@@ -348,10 +367,124 @@ entities:
       - {name: updated_at, type: timestamptz, required: true}
       - {name: version, type: integer, required: true}
     invariants:
-      - "is_active false requires deactivated_at"
-      - "role is one of the six canonical roles"
-      - "one account per person"
-    events: [user.disabled, user.enabled]
+      - "status is disabled or suspended only with deactivated_at"
+      - "one account per person per organization"
+      - "an active account has at least one auth identity"
+      - "roles come from user_role_assignments, never a column"
+    events: [user.disabled, user.enabled, user.created]
+  - name: AuthIdentity
+    table: auth_identities
+    context: identity_access
+    aggregate: User
+    mutable: false
+    fields:
+      - {name: id, type: uuid, key: pk, required: true}
+      - {name: organization_id, type: uuid, required: true, fk: organizations.id}
+      - {name: user_id, type: uuid, required: true, fk: users.id}
+      - {name: provider, type: text, required: true, fk: auth_providers.code}
+      - {name: issuer, type: text, required: true}
+      - {name: subject, type: text, required: true}
+      - {name: email_at_provider, type: text}
+      - {name: email_verified, type: boolean, required: true}
+      - {name: created_at, type: timestamptz, required: true}
+      - {name: last_used_at, type: timestamptz}
+    invariants:
+      - "(provider, issuer, subject) is unique"
+      - "local provider email is unique per organization when present"
+      - "subject is the stable key; email is an attribute"
+  - name: LocalCredential
+    table: local_credentials
+    context: identity_access
+    aggregate: User
+    mutable: true
+    fields:
+      - {name: user_id, type: uuid, key: pk, required: true, fk: users.id}
+      - {name: password_hash, type: text, required: true, note: "Argon2id PHC string with embedded per-password salt"}
+      - {name: password_algo, type: text, required: true}
+      - {name: password_updated_at, type: timestamptz, required: true}
+      - {name: must_change, type: boolean, required: true}
+      - {name: failed_attempts, type: integer, required: true}
+      - {name: locked_until, type: timestamptz}
+    invariants: ["only the local provider has credentials", "hash is never logged or serialized"]
+  - name: UserSession
+    table: user_sessions
+    context: identity_access
+    aggregate: User
+    mutable: true
+    fields:
+      - {name: id, type: uuid, key: pk, required: true}
+      - {name: token_hash, type: text, required: true, unique: true}
+      - {name: user_id, type: uuid, required: true, fk: users.id}
+      - {name: csrf_hash, type: text, required: true}
+      - {name: idle_expires_at, type: timestamptz, required: true}
+      - {name: absolute_expires_at, type: timestamptz, required: true}
+      - {name: revoked_at, type: timestamptz}
+    invariants: ["raw session token is never stored", "revoked and disabled users cannot authenticate"]
+  - name: Role
+    table: roles
+    context: administration
+    aggregate: Role
+    aggregate_root: true
+    mutable: true
+    fields:
+      - {name: id, type: uuid, key: pk, required: true}
+      - {name: organization_id, type: uuid, required: true, fk: organizations.id}
+      - {name: code, type: text, required: true, unique: "organization_id, code"}
+      - {name: scope_kind, type: text, required: true, note: "self | org_unit_subtree | company | finance | assignment"}
+      - {name: rank, type: integer, required: true}
+      - {name: is_system, type: boolean, required: true}
+      - {name: version, type: integer, required: true}
+    invariants: ["system roles are not deleted", "permission codes are checked by code, not invented by admins"]
+  - name: Permission
+    table: permissions
+    context: administration
+    aggregate: Role
+    mutable: false
+    fields:
+      - {name: code, type: text, key: pk, required: true, note: "resource.action[.qualifier]"}
+      - {name: resource, type: text, required: true}
+      - {name: action, type: text, required: true}
+      - {name: is_system, type: boolean, required: true}
+    invariants: ["catalogue is seeded; a permission without a code check is forbidden"]
+  - name: UserRoleAssignment
+    table: user_role_assignments
+    context: administration
+    aggregate: UserRoleAssignment
+    aggregate_root: true
+    mutable: true
+    fields:
+      - {name: id, type: uuid, key: pk, required: true}
+      - {name: user_id, type: uuid, required: true, fk: users.id}
+      - {name: role_id, type: uuid, required: true, fk: roles.id}
+      - {name: scope_type, type: text, required: true}
+      - {name: scope_id, type: uuid}
+      - {name: valid_from, type: timestamptz, required: true}
+      - {name: valid_to, type: timestamptz}
+      - {name: granted_by_user_id, type: uuid, fk: users.id}
+      - {name: version, type: integer, required: true}
+    invariants: ["scope belongs to the assignment", "expired assignment is inert", "every assignment is audited"]
+  - name: Locale
+    table: locales
+    context: platform
+    aggregate: Locale
+    mutable: false
+    fields:
+      - {name: code, type: text, key: pk, required: true}
+      - {name: bcp47, type: text, required: true}
+      - {name: is_default, type: boolean, required: true}
+      - {name: fallback_code, type: text, fk: locales.code}
+    invariants: ["fallback chain terminates", "at least one default locale"]
+  - name: ReferenceLabel
+    table: reference_labels
+    context: platform
+    aggregate: ReferenceLabel
+    mutable: true
+    fields:
+      - {name: namespace_code, type: text, key: "pk, fk reference_namespaces.code", required: true}
+      - {name: item_code, type: text, key: "pk", required: true}
+      - {name: locale_code, type: text, key: "pk, fk locales.code", required: true}
+      - {name: label, type: text, required: true}
+    invariants: ["no empty label", "fallback resolves to en, never an empty string", "status namespaces are not extensible"]
   - name: Employee
     table: employees
     context: identity_access
@@ -948,7 +1081,7 @@ entities:
       - {name: person_id, type: uuid, fk: people.id}
       - {name: first_name, type: text, required: true}
       - {name: last_name, type: text, required: true}
-      - {name: email, type: text, required: true}
+      - {name: email, type: text, note: "contact email; nullable; unique per organization when present"}
       - {name: phone, type: text}
       - {name: source, type: text}
       - {name: status, type: text, required: true, check: "canonical candidate statuses"}
@@ -1444,8 +1577,20 @@ aggregates:
     invariants: [email unique per organization]
   - name: User
     root: User
+    members: [AuthIdentity, LocalCredential, UserSession]
+    invariants: [one account per person, status transitions, active account has an identity]
+  - name: Role
+    root: Role
+    members: [Permission]
+    invariants: [system role protected, permissions code-seeded, assignment has scope and validity]
+  - name: UserRoleAssignment
+    root: UserRoleAssignment
     members: []
-    invariants: [one account per person, role is canonical]
+    invariants: [scope belongs to assignment, expired assignment inert]
+  - name: ReferenceLabel
+    root: ReferenceLabel
+    members: []
+    invariants: [label non-empty, locale exists, namespace item known]
   - name: Employee
     root: Employee
     members: [EmploymentContract]
@@ -1873,6 +2018,14 @@ canonical_table_mapping:
   - {entity: Position, table: positions}
   - {entity: Person, table: people}
   - {entity: User, table: users}
+  - {entity: AuthIdentity, table: auth_identities}
+  - {entity: LocalCredential, table: local_credentials}
+  - {entity: UserSession, table: user_sessions}
+  - {entity: Role, table: roles}
+  - {entity: Permission, table: permissions}
+  - {entity: UserRoleAssignment, table: user_role_assignments}
+  - {entity: Locale, table: locales}
+  - {entity: ReferenceLabel, table: reference_labels}
   - {entity: Employee, table: employees}
   - {entity: EmploymentContract, table: employment_contracts}
   - {entity: WorkSchedule, table: work_schedules}
