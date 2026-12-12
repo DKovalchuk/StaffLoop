@@ -106,14 +106,6 @@ class SeedContext:
 
 
 @dataclass(frozen=True, slots=True)
-class EmploymentContext:
-    """Resolved ids for the employment slice; later slices use the same rows."""
-
-    schedule_ids: Mapping[int, UUID]
-    position_ids: Mapping[int, UUID]
-
-
-@dataclass(frozen=True, slots=True)
 class SeedReport:
     """Rows written by one seed run; counts are deterministic constants."""
 
@@ -351,16 +343,9 @@ def _seed_positions(
     return ids
 
 
-def _seed_employment(
-    connection: Connection,
-    context: SeedContext,
-) -> EmploymentContext:
+def _seed_employment(connection: Connection, context: SeedContext) -> None:
     schedule_ids = _seed_work_schedules(connection, context)
-    position_ids = _seed_positions(connection, context, schedule_ids)
-    return EmploymentContext(
-        schedule_ids=schedule_ids,
-        position_ids=position_ids,
-    )
+    _seed_positions(connection, context, schedule_ids)
 
 
 def _seed_roles(connection: Connection, organization_id: UUID) -> dict[str, sa.Uuid]:
@@ -531,7 +516,7 @@ def _seed_demo_state(
 
 
 def seed_all(engine: Engine) -> SeedReport:
-    """Upsert the complete T02b-2 fixture. Safe to run repeatedly."""
+    """Upsert the current T02 seed fixture. Safe to run repeatedly."""
     assert_catalogue_is_consistent()
     with engine.begin() as connection:
         _seed_reference_catalogue(connection)
