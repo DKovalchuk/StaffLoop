@@ -39,6 +39,10 @@
 | D-30 | Trunk-based без `develop`; контуры — окружения; build once → promote by digest; прод локально | Долгоживущая `develop` создаёт два источника истины и замедляет CD; ветка не заменяет staging/production | ADR-0015; `main` + короткие ветки + опциональный `release/x.y`; `compose.staging`/`compose.prod`; CI собирает образ на main, release продвигает digest; `CD_ENABLED` для будущего runner |
 | D-31 | `UserSession` — самостоятельный aggregate root, а не член `User` | Сессия создаётся на логин и трогается на каждый запрос; загрузка всех сессий с пользователем даёт N+1 и contention на `users.version`, а хеши попадают в каждый read | ADR-0016; `UserSession` с `user_id`, загрузка по token hash; отзыв сессий при disable — в одной UoW; SPEC/02 исправлен |
 | D-32 | `events.aggregate_type` — свободный текст; CHECK удалён в миграции 0004 | Словарь агрегатов принадлежит домену, а не БД (`RULES.md` §8); T03 добавляет `role`, `user_role_assignment` и `reference_label`, и старый allowlist блокировал бы их | Миграция 0004 удаляет `ck_events_aggregate_type`; downgrade не восстанавливает CHECK, чтобы не падать на существующих событиях и не удалять историю; `SPEC/11_DATA_MODEL.sql` обновлён |
+| D-33 | Первый администратор — отдельная company-scoped кастомная роль, без системной роли `admin` | Шесть системных ролей — продуктовый baseline; `admin.*` не даётся owner по умолчанию, а admin API не должен бутстрапить сам себя | SPEC/13 §3.2/§14.6; D-28; T07 UI только при обоснованном объёме |
+| D-34 | Outbox dispatcher/DLQ — T06; T03 пишет события в транзакции | Событие и аудит уже атомарны; dispatcher, retry и DLQ — отдельный reliability-слой, не часть auth/RBAC-среза | SPEC/04 x-audit; `docs/engineering/RELIABILITY.md`; T06 |
+| D-35 | Agent tokens и scope enforcement — T11 | Схема `agent_tokens`/`agent_token_scopes` и модель effective scopes готовы в T02/T03; tool gateway, two-phase и revocation — T11 | SPEC/12; SPEC/13 §10; T11 |
+| D-36 | Login rate limiting — process-local в Tier-0, общий store в T14 | Демо идёт одним процессом; контракт 5/мин/IP, 10/ч/account, demo switcher exempt и 429+Retry-After уже зафиксированы | SPEC/04 x-rate-limits; T14 hardening |
 
 ## 2. Отменённые/уточнённые решения
 
@@ -56,20 +60,24 @@
 
 ## 3. Открытые вопросы
 
-| # | Вопрос | Кому | Влияние |
+Phase 1 baseline зафиксирован по спеке; единственный юридический вопрос — владение кодом
+(Q-02), для него действует безопасный default: private repo, license deferred, без public
+claim. Остальные вопросы закрыты выбранными вариантами.
+
+| # | Вопрос | Решение Phase 1 | Источник |
 |---|---|---|---|
-| Q-01 | Точный дедлайн и формат сдачи | заказчик | Планирование видео и объём Tier-1 |
-| Q-02 | Кому принадлежит код; публикация/лицензия | заказчик | Лицензия, public repo, README claims |
-| Q-03 | Подтвердить синтетические данные | заказчик | Seed и приватность |
-| Q-04 | Ограничения по стеку и LLM API | заказчик | AI-слой, egress, ключи |
-| Q-05 | Нативная проверка RO и их шаблоны | заказчик | Качество i18n/документов |
-| Q-06 | Язык видео/озвучки | заказчик | Монтаж и TTS |
-| Q-07 | Нужен ли публичный demo URL | заказчик | Delivery |
-| Q-08 | E-sign/API и число сотрудников | заказчик | Tier-1, KPI-модель |
-| Q-09 | GitHub org/имя репозитория | владелец | По умолчанию `DKovalchuk/StaffLoop` |
-| Q-10 | GitHub plan (Free/Pro/Team) | владелец | CodeQL, минуты Actions, branch protection; текущий Free private не даёт protection — fallback в `docs/engineering/BRANCHING.md`, попытка 2026-12-11 вернула 403. Environments `staging`/`production` создаются вручную; `CD_ENABLED=false` до появления runner |
-| Q-11 | ~~Нужен ли SSO в demo~~ | решено 2026-12-12 | Схема/порт; демо — email + пароль (D-27) |
-| Q-12 | ~~Отдельный экран админки~~ | решено 2026-12-12 | Пока нет; API T03, UI T07 при необходимости (D-28) |
+| Q-01 | Дедлайн и формат сдачи | Tier-0 принимается по `make verify-full` и 2-минутному видео; артефакты — private repo, docs, local Docker и demo video; календарный дедлайн в репозитории не фиксируется | ROADMAP CP5/CP6, T15; SPEC/19 §1 |
+| Q-02 | Владение кодом и лицензия | Private repository, license deferred, без public/open-source claim; вопрос владения остаётся за заказчиком и не блокирует Tier-0 | ADR-0006; D-17 |
+| Q-03 | Синтетические данные | Только синтетические данные; реальные имена, CV, медицинские данные и документы не используются | AGENTS §10; SPEC/06 |
+| Q-04 | Стек и LLM API | Python 3.12/FastAPI/Postgres фиксированы; offline — default; LLM опционален через OpenAI-compatible адаптер, ключи не требуются для Tier-0 | SPEC/00 §2; SPEC/08; ADR-0001 |
+| Q-05 | Нативная проверка RO и шаблоны | RO UI/субтитры идут по glossary; термины без native review помечаются `pending_native_ro`; native review и клиентские шаблоны — Tier-1; EN fallback | SPEC/07; `config/i18n/glossary.yaml` |
+| Q-06 | Язык видео/озвучки | RU voiceover + RU/RO/EN SRT — Tier-0; RO voiceover — Tier-1 | SPEC/17 D-17.2/D-17.3 |
+| Q-07 | Публичный demo URL | Не нужен; local Docker Compose + видео; публичный деплой не заявляется | D-12; SPEC/19 |
+| Q-08 | E-sign/API и число сотрудников | E-sign adapter — Tier-1; payroll/e-sign вне Tier-0; KPI считаются по seed/ledger, отдельный ввод employee count не требуется | SPEC/01 out_of_scope; SPEC/17 §5 |
+| Q-09 | GitHub org/имя репозитория | `DKovalchuk/StaffLoop` (текущий remote) | README; git remote |
+| Q-10 | GitHub plan | Free private: branch protection и CodeQL/secret scanning недоступны; действует fallback из BRANCHING; environments создаются вручную, `CD_ENABLED=false` до runner | `docs/engineering/BRANCHING.md`; SPEC/19 |
+| Q-11 | ~~SSO в demo~~ | Решено: схема/порт; демо — email + пароль (D-27) | ADR-0011 |
+| Q-12 | ~~Отдельный экран админки~~ | Решено: нет; API T03, UI T07 при необходимости (D-28) | D-28 |
 
 ## 4. ADR
 

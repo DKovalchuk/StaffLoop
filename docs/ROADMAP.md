@@ -23,7 +23,15 @@
 
 Оценка: ~14 agent-hours; 5–6 часов wall clock при 5–6 параллельных агентах.
 **CP0:** завершён 2026-12-11; пакет запушен в приватный репозиторий.
-**Phase 1:** T01 и T02 влиты. T02 закрыт: схема v2 (identity/RBAC/справочники), домен people/absences/administration, аудит и виртуальные часы, полный demo seed (employment, leave, requests, absences, hiring) версии `2.2.0`. Следующий шаг — T03 (auth/RBAC/SoD/delegation).
+**Phase 1:** T01–T04 влиты.
+T02 закрыт: схема v2 (identity/RBAC/справочники), домен people/absences/administration,
+аудит и виртуальные часы, полный demo seed (employment, leave, requests, absences,
+hiring) версии `2.2.0`.
+T03 закрыт тремя stacked-PR: T03a — auth/session и audit actor context (миграция `0004`);
+T03b — RBAC/ABAC, SoD и delegation; T03c — admin API и idempotency (PR #33–#35).
+T04 условно завершён: availability engine и coverage/blackout/accrual влиты, проверка
+AC-02/AC-03/AC-13/AC-16 вынесена в T16.
+Следующий шаг — T05 (policy engine), затем T06 (requests/approvals/outbox).
 
 ## Phase 1 — реализация Tier-0
 
@@ -31,8 +39,8 @@
 |---|---|---|---|
 | T01 | Scaffold, uv, app factory, DDD layout, compose dev/prod, Makefile, CI, pre-commit, coverage, release, commitizen — **готово** | — | 4 ч |
 | T02 | Домен, SQLAlchemy models/mappers, Alembic, seed, virtual clock, audit/outbox — **готово** (T02a схема/аудит/часы; v2 identity/RBAC/справочники; T02b домен + seed `2.2.0`) | T01 | 6 ч |
-| T03 | Auth/session, RBAC/ABAC, role switcher, SoD, delegation, owner | T02 | 2,5 ч |
-| T04 | Availability, schedules, holidays, accrual, coverage | T02 | 3,5 ч |
+| T03 | Auth/session, RBAC/ABAC, role switcher, SoD, delegation, admin API — **готово** (T03a auth/session + audit; T03b RBAC/ABAC/SoD/delegation; T03c admin API + idempotency; PR #33–#35) | T02 | 2,5 ч |
+| T04 | Availability, schedules, holidays, accrual, coverage — **условно готово** (AC-02/03/13/16 — T16) | T02 | 3,5 ч |
 | T05 | Policy engine, AST, versions, trace, alternatives, veto | T04 | 3,5 ч |
 | T06 | Requests/approvals, reservations, outbox, idempotency, notifications | T05 | 3,5 ч |
 | T07 | UI shell, cabinet, manager, calendar, NL box, trace viewer, ledger | T06 | 3,5 ч |
@@ -46,9 +54,26 @@
 | T15 | Видео 2 мин, director's cut, субтитры/озвучка | T14 | 3 ч |
 | T16 | Проверка AC-02/AC-03/AC-13/AC-16 acceptance после policy/request слоёв; T04 условно завершён | T05, T06, T14 | 0,5 ч |
 
-Итого ~51.0 agent-hours. Критический путь:
-`T01 → T02 → T04 → T05 → T06 → T09 → T14 → T15` ≈ **28,5 ч**.
-Параллельно: T03, T07, T08, T10, T11, T12, T13.
+Итого ~53.0 agent-hours. Критический путь:
+`T01 → T02 → T04 → T05 → T06 → T09 → T14 → T15` ≈ **30,5 ч**.
+Параллельно: T07, T08, T10, T11, T12, T13; T16 — после T05, T06 и T14.
+
+### Решения Phase 1 по открытым вопросам
+
+Выбраны варианты, которые не расширяют Tier-0 и соответствуют спеке:
+
+- **Первый администратор.** В seed нет системной роли с `admin.*`. Администратор — это
+  отдельная company-scoped кастомная роль, которую создаёт оператор/миграция; admin API
+  сам себя не бутстрапит. UI админки — T07 и только если объём оправдан (D-28, SPEC/13
+  §3.2/§14.6).
+- **Outbox/DLQ.** T03 пишет доменные события в транзакции; dispatcher, retry и DLQ — T06.
+  Это не блокирует T03: событие и аудит уже атомарны.
+- **Agent tokens.** Схема и scope-модель готовы (T02/T03); проверка токенов, two-phase и
+  rate limits — T11 (SPEC/12, SPEC/13 §10).
+- **Login rate limiting.** Сейчас process-local limiter (5/мин/IP, 10/ч/аккаунт, demo
+  switcher исключён). Общий store для multi-worker — T14 hardening; контракт 429 уже есть.
+- **AC-02/AC-03/AC-13/AC-16.** Acceptance-проверка после T05/T06/T14 — T16; T04 остаётся
+  «условно готово» до неё.
 
 ### Контрольные точки
 
