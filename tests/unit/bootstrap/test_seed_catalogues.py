@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from uuid import UUID
+
 import pytest
 
 from staffloop.bootstrap.seed.absences import ABSENCE_TYPE_IDS
@@ -128,8 +130,6 @@ def test_demo_reset_fails_closed_without_explicit_authorization() -> None:
 
 
 def test_absence_type_ids_are_explicit_and_stable() -> None:
-    from uuid import UUID
-
     expected = {
         AbsenceCode.ANNUAL: UUID("0a000000-0000-4000-8000-000000000001"),
         AbsenceCode.SICK: UUID("0a000000-0000-4000-8000-000000000002"),

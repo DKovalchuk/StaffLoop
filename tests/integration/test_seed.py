@@ -9,7 +9,7 @@ from uuid import uuid4
 
 import pytest
 import yaml
-from sqlalchemy import text
+from sqlalchemy import insert, text
 from sqlalchemy.orm import Session
 
 from staffloop.bootstrap.seed.absences import (
@@ -496,8 +496,6 @@ def test_seeded_absence_rows_match_spec_06(migrated_db: MigratedDb) -> None:
 
 
 def test_seed_reuses_existing_absence_ids(migrated_db: MigratedDb) -> None:
-    from sqlalchemy import insert
-
     existing_type = uuid4()
     existing_rule = uuid4()
     with migrated_db.engine.begin() as connection:
