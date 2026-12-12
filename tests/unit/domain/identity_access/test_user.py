@@ -228,6 +228,18 @@ def test_identity_fields_are_validated(field: str, value: str) -> None:
         AuthIdentity(**values)  # type: ignore[arg-type]
 
 
+def test_identity_requires_a_creation_instant() -> None:
+    with pytest.raises(TypeError):
+        AuthIdentity(  # type: ignore[call-arg]
+            id=uuid4(),
+            organization_id=ORG,
+            user_id=uuid4(),
+            provider="local",
+            issuer="staffloop",
+            subject="subject",
+        )
+
+
 def test_identity_creation_instant_must_be_aware() -> None:
     with pytest.raises(InvariantViolation):
         AuthIdentity(
