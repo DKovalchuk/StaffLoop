@@ -48,6 +48,11 @@ from staffloop.bootstrap.seed.employment import (
     work_schedule_id,
     work_schedule_rows,
 )
+from staffloop.bootstrap.seed.leave import (
+    blackout_period_rows,
+    coverage_requirement_rows,
+    leave_balance_rows,
+)
 from staffloop.bootstrap.seed.personas import (
     ASSIGNMENTS,
     AUTH_IDENTITIES,
@@ -61,7 +66,7 @@ from staffloop.bootstrap.seed.personas import (
     USERS_ROWS,
 )
 from staffloop.bootstrap.settings import Settings
-from staffloop.infrastructure.db.tables.absences import absence_types, accrual_rules
+from staffloop.infrastructure.db.tables.absences import absence_types, accrual_rules, leave_balances
 from staffloop.infrastructure.db.tables.administration import (
     locales,
     permissions,
@@ -87,6 +92,7 @@ from staffloop.infrastructure.db.tables.people import (
     work_schedules,
 )
 from staffloop.infrastructure.db.tables.platform import demo_state
+from staffloop.infrastructure.db.tables.scheduling import blackout_periods, coverage_requirements
 
 # Migration 0002 owns these lookup/dictionary rows. Demo reset truncates demo data, not the
 # schema's system catalogues; reseeding only the eight labelled namespaces would leave
@@ -118,6 +124,13 @@ class SeedContext:
 
 
 @dataclass(frozen=True, slots=True)
+class EmploymentContext:
+    """Resolved employee ids consumed by the leave-balance slice."""
+
+    employee_ids: Mapping[int, UUID]
+
+
+@dataclass(frozen=True, slots=True)
 class SeedReport:
     """Rows written by one seed run; counts are deterministic constants."""
 
@@ -128,6 +141,9 @@ class SeedReport:
     positions: int
     employees: int
     employment_contracts: int
+    leave_balances: int
+    coverage_requirements: int
+    blackout_periods: int
     people: int
     users: int
     auth_identities: int
@@ -263,7 +279,7 @@ def _seed_organization(connection: Connection) -> SeedContext:
     )
 
 
-def _seed_absence_data(connection: Connection, context: SeedContext) -> None:
+def _seed_absence_data(connection: Connection, context: SeedContext) -> dict[str, UUID]:
     existing_types = {
         row.code: row.id
         for row in connection.execute(
@@ -294,6 +310,7 @@ def _seed_absence_data(connection: Connection, context: SeedContext) -> None:
         type_code = ACCRUAL_RULE_TYPES[str(row["code"])].value
         row["absence_type_id"] = type_id_by_code[type_code]
     _upsert(connection, accrual_rules, rule_rows, ["id"])
+    return {str(row["code"]): row["id"] for row in type_rows}
 
 
 def _seed_delegation(
@@ -438,12 +455,75 @@ def _seed_employment_pointers(
         )
 
 
-def _seed_employment(connection: Connection, context: SeedContext) -> None:
+def _seed_employment(connection: Connection, context: SeedContext) -> EmploymentContext:
     schedule_ids = _seed_work_schedules(connection, context)
     position_ids = _seed_positions(connection, context, schedule_ids)
     employee_ids = _seed_employees(connection, context, schedule_ids, position_ids)
     contract_ids = _seed_contracts(connection, context, employee_ids)
     _seed_employment_pointers(connection, context, employee_ids, contract_ids)
+    return EmploymentContext(employee_ids=employee_ids)
+
+
+def _seed_leave_data(
+    connection: Connection,
+    context: SeedContext,
+    employment: EmploymentContext,
+    absence_type_ids: Mapping[str, UUID],
+    user_ids: dict[int, sa.Uuid],
+) -> None:
+    balance_rows = leave_balance_rows(
+        context.organization_id,
+        employee_ids=dict(employment.employee_ids),
+        absence_type_ids=dict(absence_type_ids),
+    )
+    existing_balances = {
+        (row.employee_id, row.absence_type_id, row.period_year): row.id
+        for row in connection.execute(
+            select(
+                leave_balances.c.id,
+                leave_balances.c.employee_id,
+                leave_balances.c.absence_type_id,
+                leave_balances.c.period_year,
+            ).where(leave_balances.c.organization_id == context.organization_id)
+        )
+    }
+    for row in balance_rows:
+        key = (row["employee_id"], row["absence_type_id"], row["period_year"])
+        row["id"] = existing_balances.get(key, row["id"])
+    _upsert(connection, leave_balances, balance_rows, ["id"])
+
+    coverage_rows = coverage_requirement_rows(
+        context.organization_id,
+        unit_ids=dict(context.unit_ids),
+    )
+    existing_coverage = {
+        str(row.code): row.id
+        for row in connection.execute(
+            select(coverage_requirements.c.id, coverage_requirements.c.code).where(
+                coverage_requirements.c.organization_id == context.organization_id
+            )
+        )
+    }
+    for row in coverage_rows:
+        row["id"] = existing_coverage.get(str(row["code"]), row["id"])
+    _upsert(connection, coverage_requirements, coverage_rows, ["id"])
+
+    blackout_rows = blackout_period_rows(
+        context.organization_id,
+        unit_ids=dict(context.unit_ids),
+        user_ids=cast(dict[int, UUID], user_ids),
+    )
+    existing_blackouts = {
+        str(row.code): row.id
+        for row in connection.execute(
+            select(blackout_periods.c.id, blackout_periods.c.code).where(
+                blackout_periods.c.organization_id == context.organization_id
+            )
+        )
+    }
+    for row in blackout_rows:
+        row["id"] = existing_blackouts.get(str(row["code"]), row["id"])
+    _upsert(connection, blackout_periods, blackout_rows, ["id"])
 
 
 def _seed_roles(connection: Connection, organization_id: UUID) -> dict[str, sa.Uuid]:
@@ -619,11 +699,12 @@ def seed_all(engine: Engine) -> SeedReport:
     with engine.begin() as connection:
         _seed_reference_catalogue(connection)
         context = _seed_organization(connection)
-        _seed_absence_data(connection, context)
+        absence_type_ids = _seed_absence_data(connection, context)
         role_ids = _seed_roles(connection, context.organization_id)
         _seed_labels(connection)
         user_ids = _seed_accounts(connection, context, role_ids)
-        _seed_employment(connection, context)
+        employment = _seed_employment(connection, context)
+        _seed_leave_data(connection, context, employment, absence_type_ids, user_ids)
         _seed_delegation(connection, context, user_ids)
         _seed_demo_state(connection, context, user_ids)
     return SeedReport(
@@ -634,6 +715,9 @@ def seed_all(engine: Engine) -> SeedReport:
         positions=len(POSITIONS),
         employees=len(EMPLOYEES),
         employment_contracts=len(CONTRACTS),
+        leave_balances=15,
+        coverage_requirements=4,
+        blackout_periods=2,
         people=len(PEOPLE_ROWS),
         users=len(USERS_ROWS),
         auth_identities=len(AUTH_IDENTITIES),
