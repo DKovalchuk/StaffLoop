@@ -126,6 +126,7 @@ make spec                      # python3 tools/spec_lint.py
 make i18n                      # uv run python -m staffloop.i18n.lint
 make security                  # bandit, pip-audit, SBOM (gitleaks runs in CI)
 make test-quality              # static test-quality and wall-clock guards
+make checkpoint                # scaled self-review checklist (CHECKPOINTS.md)
 make verify                    # lint + type + test-quality + coverage + spec + i18n
 make verify-full               # verify + contract + e2e + prod smoke
 ```

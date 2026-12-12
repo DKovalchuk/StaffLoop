@@ -45,6 +45,10 @@ specification disagree, the specification wins and this file is patched in the s
     side-effect paths, not only lines. An assertion-free test, a skipped path, or a test that
     would pass with the bug reintroduced does not satisfy the gate. See
     [`TEST_QUALITY.md`](TEST_QUALITY.md).
+18. **Every significant step ends with a checkpoint.** Run the scaled verification and
+    analysis in [`CHECKPOINTS.md`](CHECKPOINTS.md): scope (task/feature/release), depth
+    (L0–L3), criteria, evidence, findings, and decisions. Blockers are fixed; majors have an
+    owner and date; minors are recorded. A checkpoint without commands/results is invalid.
 
 ## 2. Definition of Ready (DoR)
 
@@ -79,6 +83,8 @@ A PR is done only when all items below are true.
 - The qualitative test matrix in [`TEST_QUALITY.md`](TEST_QUALITY.md) is filled for the
   changed behaviour: happy, negative, boundary, side effects, error contract. A test that
   only executes a line without asserting the behaviour is not accepted.
+- A checkpoint at the required depth is recorded in the PR; findings are fixed or owned, and
+  the evidence is in [`CHECKPOINTS.md`](CHECKPOINTS.md) format.
 - Coverage gates pass: domain branch 90%, overall branch 80%, changed lines 85%, all AC
   covered. No threshold was lowered.
 - `ruff format --check`, `ruff check`, `mypy` (strict for `domain` and `application`),
@@ -257,3 +263,18 @@ Quantitative gates live in §3 and `TESTING.md`; the qualitative contract lives 
 
 Cheap static checks run in CI: `tools/check_test_quality.py` and `tools/check_clock.py`.
 They do not replace the matrix or review.
+
+## 13. Checkpoints
+
+[`CHECKPOINTS.md`](CHECKPOINTS.md) is normative. After every significant step and before
+merge:
+
+- run `make checkpoint BASE=origin/main SCOPE=task|feature|release` and use the level it
+  computes; do not lower it by hand;
+- run the gates and the dimension-specific evidence (security, data, performance, i18n);
+- record findings by severity and the decision: fix now, owned task with date, or lead
+  acceptance;
+- a blocker blocks merge; a major without an owner is unresolved; a minor is recorded, not
+  silently dropped;
+- a feature checkpoint is end-to-end; a task checkpoint covers the task and the feature parts
+  it could break; a release checkpoint covers delivery, rollback, and the prod harness.

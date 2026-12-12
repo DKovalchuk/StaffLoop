@@ -96,8 +96,8 @@ retried. The fix is deterministic time, explicit ordering, isolated data, or a f
 | `make test-quality` | runs the static quality checks |
 | `docs/agents/skills/` | playbooks for TDD, DDD, migrations, security, i18n, review |
 
-The static checks do not replace review. They catch the cheap failures; the matrix and the
-reviewer catch the expensive ones.
+The static checks do not replace review. They catch the cheap failures; the matrix, the
+checkpoint ([`CHECKPOINTS.md`](CHECKPOINTS.md)), and the reviewer catch the expensive ones.
 
 ## 9. PR evidence
 
