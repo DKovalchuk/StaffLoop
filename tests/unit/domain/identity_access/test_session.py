@@ -98,3 +98,23 @@ def test_expiry_windows_must_be_ordered() -> None:
             idle_expires_at=CREATED + timedelta(hours=9),
             absolute_expires_at=CREATED + timedelta(hours=8),
         )
+
+
+def test_timestamps_must_be_aware() -> None:
+    with pytest.raises(InvariantViolation):
+        make_session(created_at=datetime(2026, 6, 15, 9, 0))
+    with pytest.raises(InvariantViolation):
+        make_session(idle_expires_at=datetime(2026, 6, 15, 9, 30))
+    with pytest.raises(InvariantViolation):
+        make_session(revoked_at=datetime(2026, 6, 15, 9, 30))
+
+
+def test_absolute_expiry_must_follow_creation() -> None:
+    with pytest.raises(InvariantViolation):
+        make_session(absolute_expires_at=CREATED)
+
+
+def test_idle_ttl_must_be_positive() -> None:
+    session = make_session()
+    with pytest.raises(InvariantViolation):
+        session.touch(CREATED + timedelta(minutes=1), idle_ttl=timedelta(0))

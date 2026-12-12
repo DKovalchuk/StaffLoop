@@ -134,3 +134,56 @@ def test_missing_labels_reports_every_namespace_item_locale() -> None:
         ("user_status", "active", "ro"),
         ("user_status", "active", "en"),
     }
+
+
+def test_locale_attributes_are_validated() -> None:
+    with pytest.raises(InvariantViolation):
+        Locale(code="en", bcp47=" ")
+    with pytest.raises(InvariantViolation):
+        Locale(code="en", bcp47="en", fallback_code="english")
+    with pytest.raises(InvariantViolation):
+        Locale(code="en", bcp47="en", sort_order=-1)
+
+
+def test_duplicate_and_empty_locale_catalogs_are_rejected() -> None:
+    with pytest.raises(InvariantViolation):
+        LocaleCatalog.build(
+            [Locale(code="en", bcp47="en", is_default=True), Locale(code="en", bcp47="en")]
+        )
+    with pytest.raises(InvariantViolation):
+        LocaleCatalog.build([])
+
+
+def test_missing_fallback_locale_is_rejected() -> None:
+    with pytest.raises(InvariantViolation):
+        LocaleCatalog.build([Locale(code="en", bcp47="en", is_default=True, fallback_code="ro")])
+
+
+def test_inactive_locale_falls_back_to_the_default() -> None:
+    catalog = LocaleCatalog.build(
+        [
+            Locale(code="en", bcp47="en", sort_order=3),
+            Locale(code="ru", bcp47="ru", is_default=True, fallback_code="en"),
+            Locale(code="ro", bcp47="ro", fallback_code="en", is_active=False),
+        ]
+    )
+    assert catalog.chain("ro") == ("ru", "en")
+
+
+def test_inactive_default_falls_back_to_an_active_locale() -> None:
+    catalog = LocaleCatalog.build(
+        [
+            Locale(code="en", bcp47="en", is_active=True),
+            Locale(code="ru", bcp47="ru", is_default=True, fallback_code="en", is_active=False),
+        ]
+    )
+    assert catalog.chain("ru") == ("en",)
+
+
+def test_reference_label_fields_are_validated() -> None:
+    with pytest.raises(InvariantViolation):
+        label("Role", "manager", "ru", "Руководитель")
+    with pytest.raises(InvariantViolation):
+        label("role", " ", "ru", "Руководитель")
+    with pytest.raises(InvariantViolation):
+        label("role", "manager", "russian", "Руководитель")

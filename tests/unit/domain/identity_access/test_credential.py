@@ -68,3 +68,24 @@ def test_successful_login_clears_failures_and_lock() -> None:
 def test_negative_failed_attempts_is_rejected() -> None:
     with pytest.raises(InvariantViolation):
         make_credential(failed_attempts=-1)
+
+
+def test_updated_at_and_lock_until_must_be_aware() -> None:
+    with pytest.raises(InvariantViolation):
+        make_credential(password_updated_at=datetime(2026, 6, 15, 9, 0))
+    with pytest.raises(InvariantViolation):
+        make_credential(locked_until=datetime(2026, 6, 15, 10, 0))
+
+
+def test_failure_arguments_are_validated() -> None:
+    item = make_credential()
+    with pytest.raises(InvariantViolation):
+        item.record_failure(NOW, max_attempts=0, lock_for=timedelta(minutes=1))
+    with pytest.raises(InvariantViolation):
+        item.record_failure(NOW, max_attempts=5, lock_for=timedelta(0))
+    with pytest.raises(InvariantViolation):
+        item.record_failure(
+            datetime(2026, 6, 15, 9, 0),
+            max_attempts=5,
+            lock_for=timedelta(minutes=1),
+        )
