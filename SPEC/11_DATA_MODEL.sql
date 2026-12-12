@@ -575,6 +575,9 @@ CREATE TABLE coverage_requirements (
     minimum_staff integer NOT NULL DEFAULT 0,
     minimum_fte numeric(5, 2) NOT NULL DEFAULT 0,
     max_concurrent_absence integer,
+    applies_on text NOT NULL DEFAULT 'working_days',
+    days_of_week jsonb,
+    includes_holidays boolean NOT NULL DEFAULT false,
     severity text NOT NULL,
     is_active boolean NOT NULL DEFAULT true,
     effective_from date NOT NULL,
@@ -594,6 +597,13 @@ CREATE TABLE coverage_requirements (
 );
 CREATE INDEX ix_coverage_requirements_unit ON coverage_requirements (org_unit_id, is_active);
 COMMENT ON TABLE coverage_requirements IS 'Minimum staffing per unit and role. hard blocks approval; soft raises an alert.';
+
+COMMENT ON COLUMN coverage_requirements.applies_on IS
+    'working_days (Mon-Fri by default) or all_days; SPEC/14_AVAILABILITY.md section 7.';
+COMMENT ON COLUMN coverage_requirements.days_of_week IS
+    'Optional ISO weekday override (1=Mon .. 7=Sun); empty derives from applies_on.';
+COMMENT ON COLUMN coverage_requirements.includes_holidays IS
+    'True when the requirement also covers public holidays; default false.';
 
 CREATE TABLE blackout_periods (
     id uuid PRIMARY KEY DEFAULT gen_random_uuid(),

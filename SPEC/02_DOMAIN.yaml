@@ -1,7 +1,7 @@
 spec:
   id: SPEC/02_DOMAIN
   name: StaffLoop domain model
-  version: 1.1.1
+  version: 1.2.0
   status: phase_0_specification
   phase: 0
   owner: W2
@@ -729,6 +729,9 @@ entities:
       - {name: minimum_staff, type: integer, required: true}
       - {name: minimum_fte, type: numeric(5,2), required: true}
       - {name: max_concurrent_absence, type: integer}
+      - {name: applies_on, type: text, required: true, default: working_days, note: "working_days or all_days; SPEC/14 section 7"}
+      - {name: days_of_week, type: jsonb, note: "optional ISO weekday override (1=Mon .. 7=Sun); empty derives from applies_on"}
+      - {name: includes_holidays, type: boolean, required: true, default: false}
       - {name: severity, type: text, required: true}
       - {name: is_active, type: boolean, required: true}
       - {name: effective_from, type: date, required: true}
@@ -738,6 +741,8 @@ entities:
       - {name: version, type: integer, required: true}
     invariants:
       - "minimum_staff >= 0 and minimum_fte >= 0"
+      - "applies_on in {working_days, all_days}"
+      - "days_of_week is a non-empty subset of ISO weekdays 1..7 when present"
       - "scope role requires applies_to_role"
       - "hard severity blocks approval unless an explicit exception is recorded"
   - name: BlackoutPeriod

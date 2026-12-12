@@ -1,4 +1,4 @@
-spec_version: "1.2.0"
+spec_version: "1.3.0"
 status: phase_1_backlog
 notes: >
   Ordered backlog for Phase 1. One task = one branch/PR. Every task must satisfy the
@@ -72,6 +72,10 @@ tasks:
       - "coverage computation, blackout, leave conflicts"
       - "golden vectors from SPEC/14_AVAILABILITY.md pass"
     ac: [AC-02, AC-03, AC-13, AC-16]
+    notes: >
+      Conditional completion: T04 delivers the availability engine and interim domain-level
+      AC-13/AC-16 acceptance. AC-02/AC-03 and the final API-bound AC-13/AC-16 evidence need
+      the policy and request layers (T05/T06/T14); verification is tracked by T16.
 
   - id: T05
     title: policy_engine_trace_alternatives
@@ -234,8 +238,23 @@ tasks:
       - "video uploaded/attached; repo and AGENT_RUN linked"
     ac: []
 
+  - id: T16
+    title: verify_leave_acceptance_after_policy_and_requests
+    owner: coder
+    depends_on: [T05, T06, T14]
+    estimate_h: 0.5
+    critical_path: false
+    spec_refs: [10_ACCEPTANCE.md, 14_AVAILABILITY.md, 15_POLICY_ENGINE.md]
+    dod:
+      - "AC-02 and AC-03 Gherkin pass at the policy/request/API boundary after T05/T06/T14"
+      - "AC-13 and AC-16 interim domain-level acceptance is rebound to the API boundary, including the AC-16 balance-consumption clause"
+      - "T04 coverage, blackout and conflict facts are consumed unchanged; no rule is duplicated in the availability engine"
+      - "wire calculate_annual_accrual into the request/balance use case and confirm the validity six-month gate and the accrual gate agree at the 5/6-month boundary"
+      - "record the result in the T04 checkpoint and remove the conditional completion note"
+    ac: [AC-02, AC-03, AC-13, AC-16]
+
 critical_path: [T01, T02, T04, T05, T06, T09, T14, T15]
-total_estimate_h: 50.5
+total_estimate_h: 51.0
 critical_path_estimate_h: 28.5
 
 cut_list:

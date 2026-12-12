@@ -1,7 +1,7 @@
 # StaffLoop — Specification Index
 
-**SPEC_VERSION:** 1.2.10 (Phase 1, 2026-12-12)
-**Status:** Phase 1 active — T01 scaffold and T02 (domain, schema v2, audit chain, virtual clock, demo seed through hiring) merged; business flows follow T03+.
+**SPEC_VERSION:** 1.3.0 (Phase 1, 2026-12-12)
+**Status:** Phase 1 active — T01 scaffold and T02 (domain, schema v2, audit chain, virtual clock, demo seed through hiring) merged; T04 availability engine is conditionally complete (AC-02/AC-03 acceptance verification tracked by T16); business flows follow T03+.
 **Normative language:** English. Human summaries may be Russian.
 **Source of truth:** this `SPEC/` tree. Code must conform; deviations require a spec patch
 or ADR.
@@ -53,7 +53,7 @@ automated work and human decisions, and runs locally via Docker without LLM keys
 | `06_SEED.yaml` | synthetic organisation, 12+ personas, HR on maternity, requests, hiring seed |
 | `07_I18N.yaml` | locales, key naming, plural categories, glossary, lint rules |
 | `08_NFR.yaml` | run profiles, offline guard, security, reliability, observability, delivery |
-| `09_TASKS.yaml` | ordered Phase 1 backlog T01–T15 with deps, estimates, DoD, AC refs |
+| `09_TASKS.yaml` | ordered Phase 1 backlog T01–T16 with deps, estimates, DoD, AC refs |
 | `10_ACCEPTANCE.md` | AC-01…AC-16 criteria and executable feature links |
 | `11_DATA_MODEL.sql` | PostgreSQL 16 DDL for all tables, including identity, RBAC and reference labels |
 | `12_AGENT_TOOLS.yaml` | 15 agent tools, JSON schemas, two-phase protocol, scopes |
