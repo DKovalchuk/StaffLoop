@@ -53,6 +53,16 @@ def seed_permissions(engine: object) -> None:
             ),
             {"id": USER, "org": ORG, "person": USER},
         )
+        connection.execute(
+            text(
+                "INSERT INTO auth_identities "
+                "(id, organization_id, user_id, provider, issuer, subject, email_at_provider, "
+                "email_verified) "
+                "VALUES (:id, :org, :user, 'local', 'staffloop', 'manager@example.invalid', "
+                "'manager@example.invalid', true)"
+            ),
+            {"id": uuid4(), "org": ORG, "user": USER},
+        )
         for code, resource, action in permissions:
             connection.execute(
                 text(
@@ -79,16 +89,32 @@ def test_role_round_trip_permission_sync_and_optimistic_lock(migrated_db: Migrat
     seed_permissions(migrated_db.engine)
     role = make_role()
 
+    employee = Role.create(
+        role_id=uuid4(),
+        organization_id=ORG,
+        code="employee",
+        scope_kind=RoleScopeKind.SELF,
+        rank=10,
+        is_system=True,
+        permission_codes={"employee.self.read"},
+    )
     with Session(migrated_db.engine) as session, session.begin():
-        SqlRoleRepository(session).add(role)
+        repository = SqlRoleRepository(session)
+        repository.add(role)
+        repository.add(employee)
 
     with Session(migrated_db.engine) as session:
         loaded = SqlRoleRepository(session).get(role.id)
         by_code = SqlRoleRepository(session).get_by_code(ORG, "manager")
+        listed = SqlRoleRepository(session).list_for_organization(ORG)
+        assert SqlRoleRepository(session).get(uuid4()) is None
+        assert SqlRoleRepository(session).get_by_code(ORG, "missing") is None
     assert loaded is not None
     assert by_code is not None
     assert loaded.permission_codes == {"employee.self.read", "leave.request.decide"}
     assert loaded.scope_kind is RoleScopeKind.ORG_UNIT_SUBTREE
+    assert [item.code for item in listed] == ["employee", "manager"]
+    assert listed[1].permission_codes == {"employee.self.read", "leave.request.decide"}
 
     loaded.grant_permission("calendar.read_company", now=NOW)
     loaded.revoke_permission("leave.request.decide", now=NOW)
@@ -122,6 +148,7 @@ def test_assignment_round_trip_and_revoke(migrated_db: MigratedDb) -> None:
 
     with Session(migrated_db.engine) as session:
         loaded = SqlUserRoleAssignmentRepository(session).get(assignment.id)
+        assert SqlUserRoleAssignmentRepository(session).get(uuid4()) is None
     assert loaded is not None
     assert loaded.scope_type is AssignmentScope.COMPANY
     assert loaded.is_active_at(NOW + timedelta(days=1))

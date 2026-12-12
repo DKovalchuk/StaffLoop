@@ -8,6 +8,7 @@ from uuid import UUID, uuid4
 
 import pytest
 from sqlalchemy import text
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from staffloop.domain.identity_access.credential import LocalCredential
@@ -66,7 +67,7 @@ def make_user() -> User:
         identity=identity,
         now=NOW,
         preferred_locale="ru",
-        is_demo=True,
+        is_demo=False,
     )
 
 
@@ -172,10 +173,13 @@ def test_session_round_trip_touch_revoke_and_revoke_all(migrated_db: MigratedDb)
         assert touched.idle_expires_at == NOW + timedelta(minutes=40)
 
     with Session(migrated_db.engine) as session, session.begin():
+        stale = loaded
         assert SqlUserSessionRepository(session).revoke_all_for_user(user.id, NOW) == 2
 
     with Session(migrated_db.engine) as session:
         repository = SqlUserSessionRepository(session)
+        with pytest.raises(ConcurrencyConflict):
+            repository.save(stale)
         assert repository.get_by_token_hash(first.token_hash) is not None
         assert repository.get_by_token_hash("0" * 64) is None
         row = session.execute(
@@ -183,3 +187,93 @@ def test_session_round_trip_touch_revoke_and_revoke_all(migrated_db: MigratedDb)
             {"now": NOW},
         ).scalar_one()
         assert row == 2
+
+
+def test_credential_first_save_and_stale_credential_write(migrated_db: MigratedDb) -> None:
+    seed_org_person(migrated_db.engine)
+    user = make_user()
+    with Session(migrated_db.engine) as session, session.begin():
+        SqlUserRepository(session).add(user)
+
+    with Session(migrated_db.engine) as session:
+        loaded = SqlUserRepository(session).get(user.id)
+    assert loaded is not None
+    loaded.set_credential(
+        LocalCredential(user_id=loaded.id, password_hash=HASH, password_updated_at=NOW)
+    )
+    with Session(migrated_db.engine) as session, session.begin():
+        SqlUserRepository(session).save(loaded, expected_version=1)
+
+    with Session(migrated_db.engine) as session:
+        with_credential = SqlUserRepository(session).get(user.id)
+    assert with_credential is not None
+    assert with_credential.credential is not None
+
+    with_credential.credential.record_failure(NOW, max_attempts=5, lock_for=timedelta(minutes=15))
+    with (
+        pytest.raises(ConcurrencyConflict),
+        Session(migrated_db.engine) as write_session,
+        write_session.begin(),
+    ):
+        SqlUserRepository(write_session).save(with_credential, expected_version=2)
+
+    with Session(migrated_db.engine) as session:
+        unchanged = SqlUserRepository(session).get(user.id)
+    assert unchanged is not None
+    assert unchanged.credential is not None
+    assert unchanged.credential.failed_attempts == 0
+
+    unchanged.record_credential_failure(NOW, max_attempts=5, lock_for=timedelta(minutes=15))
+    with Session(migrated_db.engine) as session, session.begin():
+        SqlUserRepository(session).save(unchanged, expected_version=2)
+
+    with Session(migrated_db.engine) as session:
+        reloaded = SqlUserRepository(session).get(user.id)
+    assert reloaded is not None
+    assert reloaded.credential is not None
+    assert reloaded.credential.failed_attempts == 1
+
+
+def test_duplicate_person_rolls_back_the_registration(migrated_db: MigratedDb) -> None:
+    seed_org_person(migrated_db.engine)
+    first = make_user()
+    with Session(migrated_db.engine) as session, session.begin():
+        SqlUserRepository(session).add(first)
+
+    second = make_user()
+    with pytest.raises(IntegrityError), Session(migrated_db.engine) as session, session.begin():
+        SqlUserRepository(session).add(second)
+
+    with Session(migrated_db.engine) as session:
+        assert SqlUserRepository(session).get(second.id) is None
+        count = session.execute(text("SELECT count(*) FROM users")).scalar_one()
+    assert count == 1
+
+
+def test_missing_user_and_session_are_none(migrated_db: MigratedDb) -> None:
+    with Session(migrated_db.engine) as session:
+        assert SqlUserRepository(session).get(uuid4()) is None
+        assert SqlUserSessionRepository(session).get_by_token_hash("0" * 64) is None
+
+
+def test_session_revoke_is_durable(migrated_db: MigratedDb) -> None:
+    seed_org_person(migrated_db.engine)
+    user = make_user()
+    with Session(migrated_db.engine) as session, session.begin():
+        SqlUserRepository(session).add(user)
+
+    item = make_session(user.id)
+    with Session(migrated_db.engine) as session, session.begin():
+        SqlUserSessionRepository(session).add(item)
+
+    item.revoke(NOW + timedelta(minutes=1))
+    with Session(migrated_db.engine) as session, session.begin():
+        SqlUserSessionRepository(session).revoke(item)
+
+    with Session(migrated_db.engine) as session:
+        repository = SqlUserSessionRepository(session)
+        stored = repository.get_by_token_hash(item.token_hash)
+        assert stored is not None
+        assert stored.revoked_at == NOW + timedelta(minutes=1)
+        with pytest.raises(ConcurrencyConflict):
+            repository.save(stored)

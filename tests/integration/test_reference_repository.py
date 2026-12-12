@@ -37,12 +37,15 @@ def test_locale_catalog_and_label_fallback(migrated_db: MigratedDb) -> None:
         repository = SqlReferenceRepository(session)
         locales = repository.locales()
         labels = repository.labels()
+        role_labels = repository.labels("role")
 
     assert locales.chain("ru") == ("ru", "en")
     assert locales.chain("ro") == ("ro", "en")
     assert labels.label("role", "manager", "ru") == "Руководитель"
     assert labels.label("role", "hr", "ru") == "HR"
     assert labels.label("role", "unknown", "ru") == "unknown"
+    assert role_labels.label("role", "manager", "ru") == "Руководитель"
+    assert role_labels.label("user_status", "active", "ru") == "active"
     assert missing_labels(
         labels,
         namespaces={"role": {"manager", "hr"}, "user_status": {"active"}},

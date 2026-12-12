@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections import defaultdict
 from typing import Any, cast
 from uuid import UUID
 
@@ -53,7 +54,15 @@ class SqlRoleRepository:
             .where(roles.c.organization_id == organization_id)
             .order_by(roles.c.rank, roles.c.code)
         ).all()
-        return [role_to_domain(row, self._permission_codes(row.id)) for row in rows]
+        if not rows:
+            return []
+        links = self._session.execute(
+            select(role_permissions).where(role_permissions.c.role_id.in_([row.id for row in rows]))
+        ).all()
+        by_role: dict[UUID, list[str]] = defaultdict(list)
+        for link in links:
+            by_role[link.role_id].append(link.permission_code)
+        return [role_to_domain(row, by_role[row.id]) for row in rows]
 
     def add(self, role: Role) -> None:
         self._session.execute(insert(roles).values(**role_to_row(role)))

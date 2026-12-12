@@ -12,7 +12,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import datetime, timedelta
 from enum import StrEnum
 from uuid import UUID
 
@@ -45,7 +45,7 @@ class AuthIdentity(Entity[UUID]):
     subject: str = field(repr=False)
     email_at_provider: str | None = field(default=None, repr=False)
     email_verified: bool = False
-    created_at: datetime | None = None
+    created_at: datetime
     last_used_at: datetime | None = None
 
     def __post_init__(self) -> None:
@@ -59,7 +59,7 @@ class AuthIdentity(Entity[UUID]):
             raise InvariantViolation("identity.subject.empty")
         if self.email_at_provider is not None and not _EMAIL.match(self.email_at_provider):
             raise InvariantViolation("identity.email.invalid")
-        if self.created_at is not None and self.created_at.tzinfo is None:
+        if self.created_at.tzinfo is None:
             raise InvariantViolation("identity.created_at.naive")
 
 
@@ -209,9 +209,29 @@ class User(AggregateRoot[UUID]):
     def record_login(self, now: datetime) -> None:
         """Record a successful authentication; only active accounts can log in."""
         self._require(UserStatus.ACTIVE, "user.login")
-        if now.tzinfo is None:
-            raise InvariantViolation("user.login.naive")
+        self._require_aware(now)
         self.last_login_at = now
+        self._touch()
+
+    def record_credential_failure(
+        self,
+        now: datetime,
+        *,
+        max_attempts: int,
+        lock_for: timedelta,
+    ) -> None:
+        """Count a failed password verification through the aggregate version."""
+        if self.credential is None:
+            raise InvariantViolation("user.credential.missing")
+        self.credential.record_failure(now, max_attempts=max_attempts, lock_for=lock_for)
+        self._touch()
+
+    def clear_credential_failures(self) -> None:
+        """Reset the lockout counter after a successful password verification."""
+        if self.credential is None:
+            raise InvariantViolation("user.credential.missing")
+        self.credential.clear_failures()
+        self._touch()
 
     def disable(self, *, reason: str | None, now: datetime) -> None:
         """Disable access. Idempotent only for an already disabled account is rejected."""

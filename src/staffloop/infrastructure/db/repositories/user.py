@@ -60,6 +60,15 @@ class SqlUserRepository:
         self._session.flush()
 
     def save(self, user: User, *, expected_version: int) -> None:
+        if user.version != expected_version + 1:
+            raise ConcurrencyConflict(
+                "user.version.not_advanced",
+                details={
+                    "user_id": str(user.id),
+                    "expected": expected_version,
+                    "actual": user.version,
+                },
+            )
         result = cast(
             "CursorResult[Any]",
             self._session.execute(
@@ -73,17 +82,22 @@ class SqlUserRepository:
                 "user.version.stale",
                 details={"user_id": str(user.id), "expected": expected_version},
             )
-        for identity in user.identities:
-            self._upsert_identity(identity_to_row(identity))
+        identities = [identity_to_row(identity) for identity in user.identities]
+        existing_ids: set[UUID] = set(
+            self._session.execute(
+                select(auth_identities.c.id).where(
+                    auth_identities.c.id.in_([identity["id"] for identity in identities])
+                )
+            ).scalars()
+        )
+        for identity in identities:
+            self._upsert_identity(identity, exists=identity["id"] in existing_ids)
         if user.credential is not None:
             self._upsert_credential(credential_to_row(user.credential))
         self._session.flush()
 
-    def _upsert_identity(self, values: dict[str, Any]) -> None:
-        exists = self._session.execute(
-            select(auth_identities.c.id).where(auth_identities.c.id == values["id"])
-        ).scalar_one_or_none()
-        if exists is None:
+    def _upsert_identity(self, values: dict[str, Any], *, exists: bool) -> None:
+        if not exists:
             self._session.execute(insert(auth_identities).values(**values))
         else:
             self._session.execute(
@@ -123,10 +137,33 @@ class SqlUserSessionRepository:
         self._session.flush()
 
     def save(self, session: UserSession) -> None:
+        """Touch an active session; revocation is a separate, non-reversible operation."""
+        result = cast(
+            "CursorResult[Any]",
+            self._session.execute(
+                update(user_sessions)
+                .where(user_sessions.c.id == session.id, user_sessions.c.revoked_at.is_(None))
+                .values(
+                    last_seen_at=session.last_seen_at or session.created_at,
+                    idle_expires_at=session.idle_expires_at,
+                )
+            ),
+        )
+        if result.rowcount == 0:
+            raise ConcurrencyConflict(
+                "session.revoked_or_missing",
+                details={"session_id": str(session.id)},
+            )
+        self._session.flush()
+
+    def revoke(self, session: UserSession) -> None:
+        """Set ``revoked_at`` once; a second revoke is a no-op."""
+        if session.revoked_at is None:
+            raise ValueError("session.revoked_at is required for revoke")
         self._session.execute(
             update(user_sessions)
-            .where(user_sessions.c.id == session.id)
-            .values(**session_to_row(session))
+            .where(user_sessions.c.id == session.id, user_sessions.c.revoked_at.is_(None))
+            .values(revoked_at=session.revoked_at)
         )
         self._session.flush()
 
