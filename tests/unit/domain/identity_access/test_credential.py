@@ -70,6 +70,17 @@ def test_negative_failed_attempts_is_rejected() -> None:
         make_credential(failed_attempts=-1)
 
 
+def test_repr_hides_the_password_hash() -> None:
+    item = make_credential()
+    assert HASH not in repr(item)
+    assert "password_hash" not in repr(item)
+
+
+def test_is_locked_rejects_a_naive_instant() -> None:
+    with pytest.raises(InvariantViolation):
+        make_credential().is_locked(datetime(2026, 6, 15, 9, 0))
+
+
 def test_updated_at_and_lock_until_must_be_aware() -> None:
     with pytest.raises(InvariantViolation):
         make_credential(password_updated_at=datetime(2026, 6, 15, 9, 0))

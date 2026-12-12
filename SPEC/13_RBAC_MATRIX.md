@@ -105,12 +105,13 @@ is audited.
 
 ### 3.2 Administration
 
-The `administration` context owns `roles`, `permissions`, `role_permissions`,
-`user_role_assignments`, `reference_labels`, `locales`, and the configurable dictionaries
-(`delegation_scopes`, `delegation_reasons`, `document_families`, `document_order_types`,
-`export_kinds`, `pay_codes`). The admin API is T03; the UI is T07. There is no separate
-"super-admin" screen in Tier-0. Every mutation is authorized by `admin.*`, written with an
-idempotency key, optimistic locking, an audit entry, and a `role.updated` /
+The `administration` context owns the mutation use cases for `roles`, `permissions`,
+`role_permissions`, `user_role_assignments`, `reference_labels`, `locales`, and the
+configurable dictionaries (`delegation_scopes`, `delegation_reasons`, `document_families`,
+`document_order_types`, `export_kinds`, `pay_codes`). The platform context owns their
+storage and read models (see ADR-0013). The admin API is T03; the UI is T07. There is no
+separate "super-admin" screen in Tier-0. Every mutation is authorized by `admin.*`, written
+with an idempotency key, optimistic locking, an audit entry, and a `role.updated` /
 `reference.updated` outbox event that invalidates the permission cache.
 
 ## 4. Scopes

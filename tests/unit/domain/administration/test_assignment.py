@@ -33,6 +33,20 @@ def test_self_assignment_is_active_and_has_no_scope_id() -> None:
     assert assignment.scope_id is None
 
 
+def test_company_assignment_is_active_and_has_no_scope_id() -> None:
+    assignment = make_assignment(scope_type=AssignmentScope.COMPANY)
+    assert assignment.is_active_at(NOW)
+    assert assignment.scope_id is None
+
+
+def test_naive_instants_are_rejected() -> None:
+    assignment = make_assignment()
+    with pytest.raises(InvariantViolation):
+        assignment.is_active_at(datetime(2026, 6, 15, 9, 0))
+    with pytest.raises(InvariantViolation):
+        assignment.revoke(at=datetime(2026, 6, 15, 9, 0))
+
+
 def test_assignment_is_inactive_after_valid_to() -> None:
     assignment = make_assignment(
         valid_to=NOW + timedelta(days=10),

@@ -8,7 +8,7 @@ the absolute expiry.
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from uuid import UUID
 
@@ -23,15 +23,15 @@ class UserSession(Entity[UUID]):
     """Authenticated browser session, persisted separately from the user aggregate."""
 
     user_id: UUID
-    token_hash: str
-    csrf_hash: str
+    token_hash: str = field(repr=False)
+    csrf_hash: str = field(repr=False)
     created_at: datetime
     idle_expires_at: datetime
     absolute_expires_at: datetime
     last_seen_at: datetime | None = None
     revoked_at: datetime | None = None
-    ip_address: str | None = None
-    user_agent: str | None = None
+    ip_address: str | None = field(default=None, repr=False)
+    user_agent: str | None = field(default=None, repr=False)
 
     def __post_init__(self) -> None:
         if not _SHA256_HEX.match(self.token_hash):
@@ -53,6 +53,7 @@ class UserSession(Entity[UUID]):
 
     def is_active(self, now: datetime) -> bool:
         """True before the idle and absolute boundaries and when not revoked."""
+        self._require_aware(now)
         return (
             self.revoked_at is None
             and self.created_at <= now < self.idle_expires_at
@@ -61,6 +62,7 @@ class UserSession(Entity[UUID]):
 
     def touch(self, now: datetime, *, idle_ttl: timedelta) -> None:
         """Record activity and extend idle expiry up to the absolute boundary."""
+        self._require_aware(now)
         if idle_ttl <= timedelta(0):
             raise InvariantViolation("session.idle_ttl.invalid")
         if not self.is_active(now):
@@ -70,7 +72,12 @@ class UserSession(Entity[UUID]):
 
     def revoke(self, now: datetime) -> None:
         """Revoke the session; repeated revocations keep the first instant."""
+        self._require_aware(now)
         if now < self.created_at:
             raise InvariantViolation("session.revoke.before_creation")
         if self.revoked_at is None:
             self.revoked_at = now
+
+    def _require_aware(self, now: datetime) -> None:
+        if now.tzinfo is None:
+            raise InvariantViolation("session.instant.naive")

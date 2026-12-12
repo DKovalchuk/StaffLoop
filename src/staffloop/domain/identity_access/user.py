@@ -42,8 +42,8 @@ class AuthIdentity(Entity[UUID]):
     user_id: UUID
     provider: str
     issuer: str
-    subject: str
-    email_at_provider: str | None = None
+    subject: str = field(repr=False)
+    email_at_provider: str | None = field(default=None, repr=False)
     email_verified: bool = False
     created_at: datetime | None = None
     last_used_at: datetime | None = None
@@ -75,8 +75,8 @@ class User(AggregateRoot[UUID]):
     last_login_at: datetime | None = None
     deactivated_at: datetime | None = None
     deactivation_reason: str | None = None
-    identities: tuple[AuthIdentity, ...] = field(default_factory=tuple)
-    credential: LocalCredential | None = None
+    identities: tuple[AuthIdentity, ...] = field(default_factory=tuple, repr=False)
+    credential: LocalCredential | None = field(default=None, repr=False)
 
     def __post_init__(self) -> None:
         if self.preferred_locale is not None and not _LOCALE.match(self.preferred_locale):
@@ -170,8 +170,11 @@ class User(AggregateRoot[UUID]):
     def activate(self, *, identity: AuthIdentity, now: datetime) -> None:
         """Accept an invitation by linking its first identity."""
         self._require(UserStatus.INVITED, "user.activate")
+        self._require_aware(now)
         if identity.user_id != self.id:
             raise InvariantViolation("user.identity.belongs_to_another_user")
+        if identity.organization_id != self.organization_id:
+            raise InvariantViolation("user.identity.organization_mismatch")
         if identity.provider in {item.provider for item in self.identities}:
             raise InvariantViolation("user.identity.provider_duplicate")
         self.identities = (*self.identities, identity)
@@ -214,8 +217,7 @@ class User(AggregateRoot[UUID]):
         """Disable access. Idempotent only for an already disabled account is rejected."""
         if self.status is UserStatus.DISABLED:
             raise InvalidTransition("user.disable", details={"status": self.status.value})
-        if now.tzinfo is None:
-            raise InvariantViolation("user.disable.naive")
+        self._require_aware(now)
         self.status = UserStatus.DISABLED
         self.deactivated_at = now
         self.deactivation_reason = reason
@@ -224,6 +226,7 @@ class User(AggregateRoot[UUID]):
     def enable(self, *, now: datetime) -> None:
         """Re-enable a disabled account that still has an identity."""
         self._require(UserStatus.DISABLED, "user.enable")
+        self._require_aware(now)
         if not self.identities:
             raise InvariantViolation("user.active.identity_required")
         self.status = UserStatus.ACTIVE
@@ -239,7 +242,12 @@ class User(AggregateRoot[UUID]):
     def _touch(self) -> None:
         self.version += 1
 
+    def _require_aware(self, now: datetime) -> None:
+        if now.tzinfo is None:
+            raise InvariantViolation("user.instant.naive")
+
     def _record_event(self, event_type: str, now: datetime, **payload: object) -> None:
+        self._require_aware(now)
         self._touch()
         self.record(
             DomainEvent(

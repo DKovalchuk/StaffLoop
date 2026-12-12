@@ -37,6 +37,14 @@ def test_session_is_active_inside_both_windows() -> None:
     assert session.is_active(CREATED + timedelta(minutes=29))
 
 
+def test_session_rejects_naive_instants() -> None:
+    session = make_session()
+    with pytest.raises(InvariantViolation):
+        session.is_active(datetime(2026, 6, 15, 9, 0))
+    with pytest.raises(InvariantViolation):
+        session.touch(datetime(2026, 6, 15, 9, 0), idle_ttl=timedelta(minutes=30))
+
+
 def test_session_expires_at_the_idle_boundary() -> None:
     session = make_session()
     assert not session.is_active(CREATED + timedelta(minutes=30))
@@ -51,6 +59,7 @@ def test_touch_extends_idle_but_never_beyond_absolute() -> None:
     session = make_session()
     session.touch(CREATED + timedelta(minutes=20), idle_ttl=timedelta(minutes=30))
     assert session.idle_expires_at == CREATED + timedelta(minutes=50)
+    assert session.last_seen_at == CREATED + timedelta(minutes=20)
 
     near_absolute = make_session(idle_expires_at=CREATED + timedelta(hours=8))
     near_absolute.touch(CREATED + timedelta(hours=7, minutes=50), idle_ttl=timedelta(minutes=30))

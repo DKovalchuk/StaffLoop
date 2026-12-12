@@ -101,7 +101,7 @@ def test_active_user_requires_at_least_one_identity() -> None:
 def test_invited_user_activates_with_an_identity() -> None:
     user = make_user(invited=True)
     assert user.status is UserStatus.INVITED
-    assert user.pull_events()
+    assert [event.event_type for event in user.pull_events()] == ["user.created"]
 
     user.activate(identity=identity(user.id), now=NOW)
 
@@ -269,7 +269,7 @@ def test_active_user_cannot_have_a_deactivation_instant() -> None:
         )
 
 
-def test_disabled_status_requires_an_identity_when_constructed_directly() -> None:
+def test_invited_status_rejects_a_deactivation_instant() -> None:
     with pytest.raises(InvariantViolation):
         User(
             id=uuid4(),
@@ -316,6 +316,18 @@ def test_activation_rejects_foreign_and_duplicate_identities() -> None:
     user = make_user(invited=True)
     with pytest.raises(InvariantViolation):
         user.activate(identity=identity(uuid4()), now=NOW)
+
+    foreign_org = AuthIdentity(
+        id=uuid4(),
+        organization_id=uuid4(),
+        user_id=user.id,
+        provider="local",
+        issuer="staffloop",
+        subject="subject",
+        created_at=NOW,
+    )
+    with pytest.raises(InvariantViolation):
+        user.activate(identity=foreign_org, now=NOW)
 
     invited = User(
         id=user.id,
@@ -368,6 +380,13 @@ def test_link_identity_rejects_disabled_foreign_and_duplicate() -> None:
         user.link_identity(identity(user.id))
 
 
+def test_record_login_records_the_instant_without_bumping_the_version() -> None:
+    user = make_user()
+    user.record_login(NOW)
+    assert user.last_login_at == NOW
+    assert user.version == 1
+
+
 def test_record_login_rejects_naive_instants() -> None:
     user = make_user()
     with pytest.raises(InvariantViolation):
@@ -388,6 +407,25 @@ def test_enable_requires_an_identity() -> None:
     user.disable(reason="invitation_expired", now=NOW)
     with pytest.raises(InvariantViolation):
         user.enable(now=NOW)
+
+
+def test_enable_rejects_a_naive_instant_before_mutation() -> None:
+    user = make_user()
+    user.disable(reason="test", now=NOW)
+    with pytest.raises(InvariantViolation):
+        user.enable(now=datetime(2026, 6, 15, 10, 0))
+    assert user.status is UserStatus.DISABLED
+    assert user.deactivated_at == NOW
+
+
+def test_repr_hides_identity_and_credential_secrets() -> None:
+    user = make_user()
+    user.set_credential(credential(user.id))
+    rendered = repr(user)
+    assert "user@example.invalid" not in rendered
+    assert "$argon2id$" not in rendered
+    assert "identities=" not in rendered
+    assert "credential=" not in rendered
 
 
 def test_reconstitute_preserves_state_without_events() -> None:

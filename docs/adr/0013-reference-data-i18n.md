@@ -39,6 +39,10 @@ Additional rules:
   policy parameters and translations are editable.
 - Reference data is cached with a version; changes emit `reference.updated` through the outbox.
 - Admin responses return all locales; user-facing responses return `code` + localized `label`.
+- **Ownership:** the `platform` context owns `locales`, `reference_namespaces`,
+  `reference_labels` and their read model; the `administration` context owns the T03
+  mutation use cases, authorization, audit and cache invalidation. This keeps the shared
+  read model independent of the admin API while preserving one writer.
 
 ## Consequences
 

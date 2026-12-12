@@ -7,6 +7,7 @@ from uuid import uuid4
 
 import pytest
 
+from staffloop.domain.administration.catalogue import PERMISSION_CODES, PERMISSION_DEFINITIONS
 from staffloop.domain.administration.role import (
     Permission,
     Role,
@@ -106,3 +107,28 @@ def test_permission_rejects_a_code_without_a_qualifier() -> None:
 def test_permission_resource_must_match_the_code_prefix() -> None:
     with pytest.raises(InvariantViolation):
         Permission(code="leave.request.decide", resource="hiring", action="request.decide")
+
+
+def test_permission_catalogue_is_complete_and_unique() -> None:
+    assert len(PERMISSION_DEFINITIONS) == 40
+    assert len(PERMISSION_CODES) == 40
+    assert {"employee.self.read", "leave.request.decide", "admin.role.manage"} <= PERMISSION_CODES
+
+
+def test_unknown_permission_is_rejected_on_create_and_grant() -> None:
+    with pytest.raises(InvariantViolation):
+        make_role(permission_codes={"leave.request.fly"})
+
+    role = make_role(permission_codes=set())
+    with pytest.raises(InvariantViolation):
+        role.grant_permission("leave.request.fly", now=NOW)
+    assert role.permission_codes == set()
+    assert role.version == 0
+
+
+def test_grant_rejects_a_naive_instant_before_mutation() -> None:
+    role = make_role(permission_codes=set())
+    with pytest.raises(InvariantViolation):
+        role.grant_permission("leave.request.decide", now=datetime(2026, 6, 15, 9, 0))
+    assert role.permission_codes == set()
+    assert role.version == 0

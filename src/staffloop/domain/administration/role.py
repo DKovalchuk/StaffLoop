@@ -13,6 +13,7 @@ from datetime import datetime
 from enum import StrEnum
 from uuid import UUID
 
+from staffloop.domain.administration.catalogue import PERMISSION_CODES
 from staffloop.domain.shared.entity import AggregateRoot
 from staffloop.domain.shared.errors import InvariantViolation
 from staffloop.domain.shared.events import DomainEvent
@@ -76,6 +77,8 @@ class Role(AggregateRoot[UUID]):
         for code in self.permission_codes:
             if not _PERMISSION_CODE.match(code):
                 raise InvariantViolation("permission.code.invalid", details={"code": code})
+            if code not in PERMISSION_CODES:
+                raise InvariantViolation("permission.unknown", details={"code": code})
 
     @classmethod
     def create(
@@ -104,8 +107,11 @@ class Role(AggregateRoot[UUID]):
 
     def grant_permission(self, code: str, *, now: datetime) -> bool:
         """Grant a catalogue permission; returns False when already present."""
+        self._require_aware(now)
         if not _PERMISSION_CODE.match(code):
             raise InvariantViolation("permission.code.invalid", details={"code": code})
+        if code not in PERMISSION_CODES:
+            raise InvariantViolation("permission.unknown", details={"code": code})
         if code in self.permission_codes:
             return False
         self.permission_codes = frozenset((*self.permission_codes, code))
@@ -114,6 +120,7 @@ class Role(AggregateRoot[UUID]):
 
     def revoke_permission(self, code: str, *, now: datetime) -> bool:
         """Revoke a catalogue permission; returns False when it was not granted."""
+        self._require_aware(now)
         if code not in self.permission_codes:
             return False
         self.permission_codes = frozenset(item for item in self.permission_codes if item != code)
@@ -125,9 +132,12 @@ class Role(AggregateRoot[UUID]):
         if self.is_system:
             raise InvariantViolation("role.system.protected", details={"code": self.code})
 
-    def _record_updated(self, now: datetime, **payload: object) -> None:
+    def _require_aware(self, now: datetime) -> None:
         if now.tzinfo is None:
             raise InvariantViolation("role.updated_at.naive")
+
+    def _record_updated(self, now: datetime, **payload: object) -> None:
+        self._require_aware(now)
         self.version += 1
         self.record(
             DomainEvent(

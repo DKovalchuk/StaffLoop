@@ -8,7 +8,7 @@ validates shape, lockout counters, and the embedded algorithm marker.
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from uuid import UUID
 
@@ -24,7 +24,7 @@ class LocalCredential:
     """Password material for one local identity."""
 
     user_id: UUID
-    password_hash: str
+    password_hash: str = field(repr=False)
     password_updated_at: datetime
     password_algo: str = "argon2id"
     must_change: bool = False
@@ -48,6 +48,7 @@ class LocalCredential:
 
     def is_locked(self, now: datetime) -> bool:
         """True while the lockout window is open; the boundary instant is unlocked."""
+        self._require_aware(now)
         return self.locked_until is not None and now < self.locked_until
 
     def record_failure(
@@ -58,12 +59,11 @@ class LocalCredential:
         lock_for: timedelta,
     ) -> None:
         """Count a failed verification and open the lockout at the threshold."""
+        self._require_aware(now)
         if max_attempts < 1:
             raise InvariantViolation("credential.max_attempts.invalid")
         if lock_for <= timedelta(0):
             raise InvariantViolation("credential.lock_for.invalid")
-        if now.tzinfo is None:
-            raise InvariantViolation("credential.failure.naive")
         self.failed_attempts += 1
         if self.failed_attempts >= max_attempts:
             self.locked_until = now + lock_for
@@ -72,3 +72,7 @@ class LocalCredential:
         """Reset the counter after a successful verification."""
         self.failed_attempts = 0
         self.locked_until = None
+
+    def _require_aware(self, now: datetime) -> None:
+        if now.tzinfo is None:
+            raise InvariantViolation("credential.instant.naive")

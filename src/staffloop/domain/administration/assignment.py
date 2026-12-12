@@ -77,18 +77,24 @@ class UserRoleAssignment(AggregateRoot[UUID]):
 
     def is_active_at(self, now: datetime) -> bool:
         """True inside the half-open window ``[valid_from, valid_to)``."""
+        self._require_aware(now)
         if now < self.valid_from:
             return False
         return self.valid_to is None or now < self.valid_to
 
     def revoke(self, *, at: datetime) -> None:
         """Close the window at ``at``; a second revoke keeps the first instant."""
+        self._require_aware(at)
         if at < self.valid_from:
             raise InvariantViolation("assignment.revoke.before_start")
         if self.valid_to is not None and self.valid_to <= at:
             return
         self.valid_to = at
         self.version += 1
+
+    def _require_aware(self, instant: datetime) -> None:
+        if instant.tzinfo is None:
+            raise InvariantViolation("assignment.instant.naive")
 
     @classmethod
     def reconstitute(cls, **values: object) -> UserRoleAssignment:
