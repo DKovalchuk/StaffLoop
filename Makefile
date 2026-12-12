@@ -113,10 +113,10 @@ migrate:
 	$(UV_ENV) $(UV) run alembic upgrade head
 
 seed:
-	@echo "seed is implemented in T02; no data loaded"
+	$(UV_ENV) $(UV) run python -m staffloop.bootstrap.seed
 
 demo-reset:
-	@echo "demo-reset is implemented in T02; no data reset"
+	$(UV_ENV) $(UV) run python -m staffloop.bootstrap.seed --reset
 
 images:
 	docker build -t staffloop:dev .
