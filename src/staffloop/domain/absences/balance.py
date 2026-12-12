@@ -137,6 +137,17 @@ class LeaveBalance(AggregateRoot[UUID]):
         self.used_days += amount
         self.version += 1
 
+    def restore_consumed(self, days: object) -> None:
+        """Reverse a consumption after a veto or cancellation of a materialized absence."""
+        amount = self._positive(days)
+        if amount > self.used_days:
+            raise InvariantViolation(
+                "balance.restore_consumed.exceeds_used",
+                details={"requested": str(amount), "used": str(self.used_days)},
+            )
+        self.used_days -= amount
+        self.version += 1
+
     def adjust(self, days: object) -> None:
         """Apply a signed adjustment without breaking the non-negative invariant."""
         amount = _days(days, field="adjustment_days")

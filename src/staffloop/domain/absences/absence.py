@@ -53,6 +53,10 @@ class Absence(AggregateRoot[UUID]):
     request_id: UUID | None = None
     document_id: UUID | None = None
     coverage_alert: bool = False
+    pay_split: dict[str, object] | None = None
+    coverage_snapshot: dict[str, object] | None = None
+    recorded_by_user_id: UUID | None = None
+    recorded_at: datetime | None = None
 
     def __post_init__(self) -> None:
         if self.ends_on < self.starts_on:
@@ -64,6 +68,10 @@ class Absence(AggregateRoot[UUID]):
             self, "working_days_count", _count(self.working_days_count, "working_days_count")
         )
         object.__setattr__(self, "hours_count", _count(self.hours_count, "hours_count"))
+        if self.pay_split is not None:
+            object.__setattr__(self, "pay_split", dict(self.pay_split))
+        if self.coverage_snapshot is not None:
+            object.__setattr__(self, "coverage_snapshot", dict(self.coverage_snapshot))
         if not any((self.days_count, self.working_days_count, self.hours_count)):
             raise InvariantViolation("absence.count.zero")
         if self.unit is AbsenceUnit.WORKING_DAYS and self.days_count != self.working_days_count:
@@ -89,6 +97,10 @@ class Absence(AggregateRoot[UUID]):
         request_id: UUID | None = None,
         document_id: UUID | None = None,
         coverage_alert: bool = False,
+        pay_split: dict[str, object] | None = None,
+        coverage_snapshot: dict[str, object] | None = None,
+        recorded_by_user_id: UUID | None = None,
+        recorded_at: datetime | None = None,
     ) -> Absence:
         """Create a planned absence and record ``absence.planned``."""
         cls._require_aware(now)
@@ -107,6 +119,10 @@ class Absence(AggregateRoot[UUID]):
             request_id=request_id,
             document_id=document_id,
             coverage_alert=coverage_alert,
+            pay_split=pay_split,
+            coverage_snapshot=coverage_snapshot,
+            recorded_by_user_id=recorded_by_user_id,
+            recorded_at=recorded_at,
         )
         absence._record(
             "absence.planned",
