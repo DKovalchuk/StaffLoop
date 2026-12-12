@@ -66,7 +66,7 @@ tasks:
     critical_path: true
     spec_refs: [14_AVAILABILITY.md, 03_POLICIES.yaml, config/calendars/md-2026.yaml]
     dod:
-      - "schedule patterns weekly/rotation/hourly, FTE, timezone"
+      - "schedule patterns weekly/rotation_2_2/hourly, FTE, timezone"
       - "holiday calendar incl. computed Orthodox Easter, local hram, transfers"
       - "accrual/leave balances with reservation/consumption/release"
       - "coverage computation, blackout, leave conflicts"

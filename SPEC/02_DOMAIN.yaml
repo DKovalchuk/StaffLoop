@@ -144,8 +144,8 @@ enums:
       values: [company, division, department, team]
     schedule_kind:
       canonical: false
-      values: [weekly, rotation, hourly]
-      note: "Matches the three schedule patterns required in SPEC/14_AVAILABILITY.md."
+      values: [weekly, rotation_2_2, hourly]
+      note: "Shared vocabulary with SPEC/03_POLICIES.yaml and SPEC/14_AVAILABILITY.md."
     position_role_family:
       canonical: false
       values: [leadership, hr, document_specialist, client_coordinator, finance, support]
