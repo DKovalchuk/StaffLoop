@@ -23,6 +23,8 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Absence seed (T02b-3): seven canonical absence types, three accrual rules (annual 2026,
   annual 2028 fixture, unpaid cap), and the HR→director maternity delegation anchor; seed
   version `2.1.0`, SPEC_VERSION `1.2.9`.
+- Employment seed (T02b-4a): three canonical work schedules (`weekly`, `rotation_2_2`,
+  `hourly`), thirteen budgeted positions, and natural-key resolution for both catalogues.
 - Identity/RBAC/reference slice of T02: `User`/`AuthIdentity`/`LocalCredential`/`UserSession`
   domain and persistence, code-owned 40-permission catalogue, six configurable system roles,
   scoped assignments, locale/label catalogues, and the idempotent demo seed (`make seed`,

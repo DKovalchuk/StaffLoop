@@ -33,6 +33,14 @@ from staffloop.bootstrap.seed.catalogues import (
     SEED_VERSION,
     assert_catalogue_is_consistent,
 )
+from staffloop.bootstrap.seed.employment import (
+    POSITIONS,
+    WORK_SCHEDULES,
+    position_id,
+    position_rows,
+    work_schedule_id,
+    work_schedule_rows,
+)
 from staffloop.bootstrap.seed.personas import (
     ASSIGNMENTS,
     AUTH_IDENTITIES,
@@ -65,6 +73,7 @@ from staffloop.infrastructure.db.tables.identity_access import (
     people,
     users,
 )
+from staffloop.infrastructure.db.tables.people import positions, work_schedules
 from staffloop.infrastructure.db.tables.platform import demo_state
 
 # Migration 0002 owns these lookup/dictionary rows. Demo reset truncates demo data, not the
@@ -103,6 +112,8 @@ class SeedReport:
     version: str
     organizations: int
     org_units: int
+    work_schedules: int
+    positions: int
     people: int
     users: int
     auth_identities: int
@@ -282,6 +293,61 @@ def _seed_delegation(
     )
 
 
+def _seed_work_schedules(connection: Connection, context: SeedContext) -> dict[int, UUID]:
+    existing = {
+        str(row.code): row.id
+        for row in connection.execute(
+            select(work_schedules.c.id, work_schedules.c.code).where(
+                work_schedules.c.organization_id == context.organization_id
+            )
+        )
+    }
+    ids = {
+        schedule.index: existing.get(schedule.code, work_schedule_id(schedule.index))
+        for schedule in WORK_SCHEDULES
+    }
+    rows = work_schedule_rows(context.organization_id)
+    by_code = {str(row["code"]): row for row in rows}
+    for schedule in WORK_SCHEDULES:
+        by_code[schedule.code]["id"] = ids[schedule.index]
+    _upsert(connection, work_schedules, rows, ["id"])
+    return ids
+
+
+def _seed_positions(
+    connection: Connection,
+    context: SeedContext,
+    schedule_ids: Mapping[int, UUID],
+) -> dict[int, UUID]:
+    existing = {
+        str(row.code): row.id
+        for row in connection.execute(
+            select(positions.c.id, positions.c.code).where(
+                positions.c.organization_id == context.organization_id
+            )
+        )
+    }
+    ids = {
+        position.index: existing.get(position.code, position_id(position.index))
+        for position in POSITIONS
+    }
+    rows = position_rows(
+        context.organization_id,
+        unit_ids=dict(context.unit_ids),
+        schedule_ids=dict(schedule_ids),
+    )
+    by_code = {str(row["code"]): row for row in rows}
+    for position in POSITIONS:
+        by_code[position.code]["id"] = ids[position.index]
+    _upsert(connection, positions, rows, ["id"])
+    return ids
+
+
+def _seed_employment(connection: Connection, context: SeedContext) -> None:
+    schedule_ids = _seed_work_schedules(connection, context)
+    _seed_positions(connection, context, schedule_ids)
+
+
 def _seed_roles(connection: Connection, organization_id: UUID) -> dict[str, sa.Uuid]:
     existing = {
         row.code: row.id
@@ -450,7 +516,7 @@ def _seed_demo_state(
 
 
 def seed_all(engine: Engine) -> SeedReport:
-    """Upsert the complete T02b-2 fixture. Safe to run repeatedly."""
+    """Upsert the current T02 seed fixture. Safe to run repeatedly."""
     assert_catalogue_is_consistent()
     with engine.begin() as connection:
         _seed_reference_catalogue(connection)
@@ -459,12 +525,15 @@ def seed_all(engine: Engine) -> SeedReport:
         role_ids = _seed_roles(connection, context.organization_id)
         _seed_labels(connection)
         user_ids = _seed_accounts(connection, context, role_ids)
+        _seed_employment(connection, context)
         _seed_delegation(connection, context, user_ids)
         _seed_demo_state(connection, context, user_ids)
     return SeedReport(
         version=SEED_VERSION,
         organizations=1,
         org_units=len(ORG_UNITS),
+        work_schedules=len(WORK_SCHEDULES),
+        positions=len(POSITIONS),
         people=len(PEOPLE_ROWS),
         users=len(USERS_ROWS),
         auth_identities=len(AUTH_IDENTITIES),
