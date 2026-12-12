@@ -108,6 +108,15 @@ class SqlAbsenceRepository:
         ).one_or_none()
         return absence_to_domain(row) if row is not None else None
 
+    def get_by_request(self, request_id: UUID) -> Absence | None:
+        row = self._session.execute(
+            select(absences)
+            .where(absences.c.request_id == request_id)
+            .order_by(absences.c.created_at.desc())
+            .limit(1)
+        ).one_or_none()
+        return absence_to_domain(row) if row is not None else None
+
     def add(self, absence: Absence) -> None:
         self._session.execute(insert(absences).values(**absence_to_row(absence)))
         self._session.flush()
