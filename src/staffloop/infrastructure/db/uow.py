@@ -1,4 +1,4 @@
-"""SQLAlchemy unit of work for the identity/session slice."""
+"""SQLAlchemy unit of work for the identity/access and administration contexts."""
 
 from __future__ import annotations
 
@@ -7,6 +7,7 @@ from sqlalchemy.orm import Session
 
 from staffloop.infrastructure.audit.sql import SqlAuditLog
 from staffloop.infrastructure.db.repositories.access import SqlAccessDirectory
+from staffloop.infrastructure.db.repositories.delegation import SqlDelegationRepository
 from staffloop.infrastructure.db.repositories.user import (
     SqlUserRepository,
     SqlUserSessionRepository,
@@ -21,6 +22,7 @@ class SqlUnitOfWork:
         self._session = Session(engine)
         self.users = SqlUserRepository(self._session)
         self.sessions = SqlUserSessionRepository(self._session)
+        self.delegations = SqlDelegationRepository(self._session)
         self.directory = SqlAccessDirectory(self._session)
         self.audit = SqlAuditLog(self._session)
         self.events = SqlEventLog(self._session)

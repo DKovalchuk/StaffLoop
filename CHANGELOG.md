@@ -26,6 +26,13 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Audit actor context (migration `0004`): `actor_role`, `on_behalf_of_user_id`,
   `delegation_id`, `outcome`, and `error_code`; the hash payload stays backward compatible so
   a pre-T03 chain still verifies. Denials now record the actor and the stable error code.
+- T03b RBAC/ABAC/SoD/delegation: code-owned permission checks, company/finance/self and
+  manager org-unit-subtree scopes, assignment scope narrowing, SoD-01…SoD-06, approval
+  routing with the `manager.manager → director → owner` fallback, a delegation aggregate with
+  windows and revocation, delegated HR authority for the disabled-HR anchor, and the
+  accountant data-minimization veto on the effective set.
+- Tests for the T03b allow/deny matrix: ABAC subtree, assignment scope, finance scope, SoD,
+  delegation expiry, disabled users, and approval routing.
 - T03a hardening: per-IP/per-account password login rate limiting with `429 rate_limited`
   (demo role switches exempt), read auditing for `/me`, request ids on denial audits, and a
   production `SECRET_KEY` startup check.

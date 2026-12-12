@@ -35,6 +35,7 @@ from staffloop.interfaces.api.schemas import (
     LoginRequest,
     LoginResponse,
     MeResponse,
+    delegation_view,
     login_response,
     session_view,
     user_view,
@@ -142,13 +143,13 @@ def me_read(
     clock: Annotated[Any, Depends(get_clock)],
     uow_factory: Annotated[UnitOfWorkFactory, Depends(get_uow_factory)],
 ) -> MeResponse:
-    ReadPrincipal(uow_factory).execute(user_id=current.profile.user_id, now=clock.now())
+    detail = ReadPrincipal(uow_factory).execute(user_id=current.profile.user_id, now=clock.now())
     return MeResponse(
         user=user_view(current.profile),
         session=session_view(current.session),
         csrf_token=current.csrf_token,
         locale=current.profile.preferred_locale,
         demo_mode=current.demo_mode,
-        delegations=[],
-        delegated_from=[],
+        delegations=[delegation_view(rule) for rule in detail.delegated_to],
+        delegated_from=[delegation_view(rule) for rule in detail.delegated_from],
     )

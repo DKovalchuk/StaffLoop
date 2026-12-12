@@ -22,6 +22,7 @@ from staffloop.application.ports.identity import (
     AuthenticationFailed,
     RateLimited,
 )
+from staffloop.domain.identity_access.access import AuthorizationDenied
 from staffloop.domain.shared.errors import (
     ConcurrencyConflict,
     DomainError,
@@ -65,7 +66,7 @@ def problem(
 
 
 def _status_for(exc: DomainError) -> tuple[str, int]:
-    if isinstance(exc, (AuthenticationFailed, ApplicationError)):
+    if isinstance(exc, (AuthenticationFailed, AuthorizationDenied, ApplicationError)):
         return exc.code, int(getattr(exc, "status", 403))
     if isinstance(exc, RateLimited):
         return exc.code, 429

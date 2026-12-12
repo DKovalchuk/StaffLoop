@@ -309,6 +309,21 @@ def test_csrf_origin_mismatch_is_rejected(seeded: MigratedDb) -> None:
     assert denied.json()["code"] == "csrf_failed"
 
 
+def test_delegated_director_sees_hr_scope_in_me(seeded: MigratedDb) -> None:
+    with api_client(seeded) as client:
+        login = client.post(
+            "/api/v1/auth/login",
+            json={"mode": "demo", "user_id": str(user_id(1))},
+        )
+        assert login.status_code == 200
+        me = client.get("/api/v1/me")
+    assert me.status_code == 200, me.text
+    body = me.json()
+    assert "hr" in body["user"]["scopes"]
+    assert any(item["delegator_user_id"] == str(user_id(HR)) for item in body["delegated_from"])
+    assert body["delegations"] == []
+
+
 def test_login_rotates_the_previous_session(seeded: MigratedDb) -> None:
     set_password(seeded.engine, EMPLOYEE, "correct horse battery")
     payload = {
