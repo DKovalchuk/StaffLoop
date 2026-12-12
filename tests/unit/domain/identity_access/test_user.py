@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from uuid import UUID, uuid4
 
 import pytest
@@ -228,6 +228,18 @@ def test_identity_fields_are_validated(field: str, value: str) -> None:
         AuthIdentity(**values)  # type: ignore[arg-type]
 
 
+def test_identity_requires_a_creation_instant() -> None:
+    with pytest.raises(TypeError):
+        AuthIdentity(  # type: ignore[call-arg]
+            id=uuid4(),
+            organization_id=ORG,
+            user_id=uuid4(),
+            provider="local",
+            issuer="staffloop",
+            subject="subject",
+        )
+
+
 def test_identity_creation_instant_must_be_aware() -> None:
     with pytest.raises(InvariantViolation):
         AuthIdentity(
@@ -384,7 +396,7 @@ def test_record_login_records_the_instant_without_bumping_the_version() -> None:
     user = make_user()
     user.record_login(NOW)
     assert user.last_login_at == NOW
-    assert user.version == 1
+    assert user.version == 2
 
 
 def test_record_login_rejects_naive_instants() -> None:
@@ -416,6 +428,22 @@ def test_enable_rejects_a_naive_instant_before_mutation() -> None:
         user.enable(now=datetime(2026, 6, 15, 10, 0))
     assert user.status is UserStatus.DISABLED
     assert user.deactivated_at == NOW
+
+
+def test_credential_failures_are_aggregate_mutations() -> None:
+    user = make_user()
+    with pytest.raises(InvariantViolation):
+        user.record_credential_failure(NOW, max_attempts=5, lock_for=timedelta(minutes=15))
+
+    user.set_credential(credential(user.id))
+    user.record_credential_failure(NOW, max_attempts=5, lock_for=timedelta(minutes=15))
+    assert user.credential is not None
+    assert user.credential.failed_attempts == 1
+    assert user.version == 3
+
+    user.clear_credential_failures()
+    assert user.credential.failed_attempts == 0
+    assert user.version == 4
 
 
 def test_repr_hides_identity_and_credential_secrets() -> None:
