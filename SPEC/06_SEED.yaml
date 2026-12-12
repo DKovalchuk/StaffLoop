@@ -5,17 +5,19 @@
 # config/policies/leave_approval_v1.yaml so there is a single source of truth.
 meta:
   id: SPEC/06_SEED
-  version: 1.1.0
-  status: phase_0_specification
-  phase: 0
+  version: 1.2.0
+  status: phase_1_seed
+  phase: 1
   owner: W2
   language: en
-  last_updated: '2026-12-11'
+  last_updated: '2026-12-12'
   synthetic: true
-  schema_v2_pending: >
-    The users block below still uses the v1 shape (email, role, is_active). T02b rewrites it to
-    users.status + auth_identities + user_role_assignments; demo passwords are provisioned at
-    runtime and never committed. Do not load the users block until T02b updates it.
+  identity_v2: >
+    Accounts use users.status, auth_identities and user_role_assignments. Local credentials
+    are not seeded: demo passwords are provisioned at runtime and never committed. Roles,
+    permissions and labels are code-owned system catalogues loaded by the seed from
+    src/staffloop/bootstrap/seed/catalogues.py; migration 0002 already inserts the shared
+    locales, providers, namespaces and dictionaries, so the loader upserts them.
   disclaimer: All organisations, persons, contacts, identifiers, documents and amounts are fictional and synthetic.
     Emails use the reserved .invalid domain. Do not insert real personal data, CV text, medical details or document
     content.
@@ -40,6 +42,9 @@ meta:
     positions: 03000000-...
     people: 04000000-...
     users: 05000000-...
+    auth_identities: 2a000000-...
+    user_role_assignments: 2b000000-...
+    roles: 2c000000-...
     employees: 06000000-...
     employment_contracts: 07000000-...
     work_schedules: 08000000-...
@@ -85,12 +90,21 @@ meta:
     delegate_role: director
     expected: AC-02, AC-03, AC-04, AC-05 and AC-06 complete while the HR account is disabled.
   load_order:
+  - locales
+  - auth_providers
+  - reference_namespaces
+  - permissions
   - organizations
   - org_units
+  - people
+  - reference_labels
+  - roles
+  - role_permissions
+  - users
+  - auth_identities
+  - user_role_assignments
   - work_schedules
   - positions
-  - people
-  - users
   - employees
   - employment_contracts
   - holiday_calendars
@@ -230,12 +244,18 @@ meta:
     DOCX field map. Candidate persons 15 to 17 carry the address used by the offer letter, so Candidate does not
     duplicate an address column.
   not_seeded:
+  - 'local_credentials: no password hash is committed; T03 provisions demo credentials at runtime from a generated secret.'
   - 'agent_tokens: no token, hash or secret is stored in the repository; tokens are minted at runtime by T11.'
   - 'payroll_export_rows: pay codes are owned by SPEC/16_DOCUMENTS.md (W5); rows are produced by the AC-04 and AC-05
     flows.'
   - 'offers: the AC-01 demo flow creates the offer from candidate CAND-2026-001.'
   - 'notifications for email delivery: the dead outbox row and DLQ row demonstrate the failure path without sending
     mail.'
+  system_catalogues:
+    source: src/staffloop/bootstrap/seed/catalogues.py
+    permissions: '40 code-owned codes from SPEC/13_RBAC_MATRIX.md §3.1; ADR-0012 forbids inventing a code without a check.'
+    roles: 'employee, manager, director, hr, accountant, owner; scope_kind and rank are seed data.'
+    labels: 'ru/ro/en for user_status, auth_provider, role, role_scope_kind, assignment_scope, agent_scope, delegation_scope and delegation_reason.'
   counts:
     organizations: 1
     org_units: 4
@@ -243,6 +263,15 @@ meta:
     positions: 13
     people: 17
     users: 14
+    auth_identities: 14
+    user_role_assignments: 14
+    roles: 6
+    permissions: 40
+    role_permissions: 79
+    locales: 3
+    auth_providers: 4
+    reference_namespaces: 8
+    reference_labels: 129
     employees: 13
     employment_contracts: 13
     holiday_calendars: 1
@@ -275,7 +304,7 @@ meta:
     outbox_events: 4
     dead_letter_events: 1
     demo_state: 1
-  total_rows: 229
+  total_rows: 526
 seed:
   organizations:
   - id: 01000000-0000-4000-8000-000000000001
@@ -807,145 +836,484 @@ seed:
   - id: 05000000-0000-4000-8000-000000000001
     organization_id: 01000000-0000-4000-8000-000000000001
     person_id: 04000000-0000-4000-8000-000000000001
-    email: andrei.rusu@example.invalid
-    role: director
-    is_active: true
+    status: active
+    preferred_locale: ru
+    is_demo: true
+    last_login_at: '2026-06-15T05:11:00Z'
+    deactivated_at: null
+    deactivation_reason: null
     created_at: '2025-12-01T00:00:00Z'
     updated_at: '2025-12-01T00:00:00Z'
     version: 0
-    last_login_at: '2026-06-15T08:11:00+03:00'
   - id: 05000000-0000-4000-8000-000000000002
     organization_id: 01000000-0000-4000-8000-000000000001
     person_id: 04000000-0000-4000-8000-000000000002
-    email: maria.ionescu@example.invalid
-    role: hr
-    is_active: false
+    status: disabled
+    preferred_locale: ru
+    is_demo: true
+    last_login_at: '2026-04-01T14:20:00Z'
+    deactivated_at: '2026-04-02T00:00:00Z'
+    deactivation_reason: maternity_leave_delegation
     created_at: '2025-12-01T00:00:00Z'
     updated_at: '2025-12-01T00:00:00Z'
     version: 0
-    deactivated_at: '2026-04-02T00:00:00+03:00'
-    deactivation_reason: maternity_leave_delegation
-    last_login_at: '2026-04-01T17:20:00+03:00'
   - id: 05000000-0000-4000-8000-000000000003
     organization_id: 01000000-0000-4000-8000-000000000001
     person_id: 04000000-0000-4000-8000-000000000003
-    email: cristina.borta@example.invalid
-    role: employee
-    is_active: true
+    status: active
+    preferred_locale: ru
+    is_demo: true
+    last_login_at: '2026-06-15T05:13:00Z'
+    deactivated_at: null
+    deactivation_reason: null
     created_at: '2025-12-01T00:00:00Z'
     updated_at: '2025-12-01T00:00:00Z'
     version: 0
-    last_login_at: '2026-06-15T08:13:00+03:00'
   - id: 05000000-0000-4000-8000-000000000004
     organization_id: 01000000-0000-4000-8000-000000000001
     person_id: 04000000-0000-4000-8000-000000000004
-    email: dmitri.ceban@example.invalid
-    role: manager
-    is_active: true
+    status: active
+    preferred_locale: ru
+    is_demo: true
+    last_login_at: '2026-06-15T05:14:00Z'
+    deactivated_at: null
+    deactivation_reason: null
     created_at: '2025-12-01T00:00:00Z'
     updated_at: '2025-12-01T00:00:00Z'
     version: 0
-    last_login_at: '2026-06-15T08:14:00+03:00'
   - id: 05000000-0000-4000-8000-000000000005
     organization_id: 01000000-0000-4000-8000-000000000001
     person_id: 04000000-0000-4000-8000-000000000005
-    email: ana.munteanu@example.invalid
-    role: employee
-    is_active: true
+    status: active
+    preferred_locale: ru
+    is_demo: true
+    last_login_at: '2026-06-15T05:15:00Z'
+    deactivated_at: null
+    deactivation_reason: null
     created_at: '2025-12-01T00:00:00Z'
     updated_at: '2025-12-01T00:00:00Z'
     version: 0
-    last_login_at: '2026-06-15T08:15:00+03:00'
   - id: 05000000-0000-4000-8000-000000000006
     organization_id: 01000000-0000-4000-8000-000000000001
     person_id: 04000000-0000-4000-8000-000000000006
-    email: ion.ciobanu@example.invalid
-    role: employee
-    is_active: true
+    status: active
+    preferred_locale: ru
+    is_demo: true
+    last_login_at: '2026-06-15T05:16:00Z'
+    deactivated_at: null
+    deactivation_reason: null
     created_at: '2025-12-01T00:00:00Z'
     updated_at: '2025-12-01T00:00:00Z'
     version: 0
-    last_login_at: '2026-06-15T08:16:00+03:00'
   - id: 05000000-0000-4000-8000-000000000007
     organization_id: 01000000-0000-4000-8000-000000000001
     person_id: 04000000-0000-4000-8000-000000000007
-    email: tatiana.lupu@example.invalid
-    role: employee
-    is_active: true
+    status: active
+    preferred_locale: ru
+    is_demo: true
+    last_login_at: '2026-06-15T05:17:00Z'
+    deactivated_at: null
+    deactivation_reason: null
     created_at: '2025-12-01T00:00:00Z'
     updated_at: '2025-12-01T00:00:00Z'
     version: 0
-    last_login_at: '2026-06-15T08:17:00+03:00'
   - id: 05000000-0000-4000-8000-000000000008
     organization_id: 01000000-0000-4000-8000-000000000001
     person_id: 04000000-0000-4000-8000-000000000008
-    email: sergiu.rotaru@example.invalid
-    role: employee
-    is_active: true
+    status: active
+    preferred_locale: ru
+    is_demo: true
+    last_login_at: '2026-06-15T05:18:00Z'
+    deactivated_at: null
+    deactivation_reason: null
     created_at: '2025-12-01T00:00:00Z'
     updated_at: '2025-12-01T00:00:00Z'
     version: 0
-    last_login_at: '2026-06-15T08:18:00+03:00'
   - id: 05000000-0000-4000-8000-000000000009
     organization_id: 01000000-0000-4000-8000-000000000001
     person_id: 04000000-0000-4000-8000-000000000009
-    email: natalia.cojocaru@example.invalid
-    role: employee
-    is_active: true
+    status: active
+    preferred_locale: ru
+    is_demo: true
+    last_login_at: '2026-06-15T05:19:00Z'
+    deactivated_at: null
+    deactivation_reason: null
     created_at: '2025-12-01T00:00:00Z'
     updated_at: '2025-12-01T00:00:00Z'
     version: 0
-    last_login_at: '2026-06-15T08:19:00+03:00'
   - id: 05000000-0000-4000-8000-000000000010
     organization_id: 01000000-0000-4000-8000-000000000001
     person_id: 04000000-0000-4000-8000-000000000010
-    email: pavel.moraru@example.invalid
-    role: employee
-    is_active: true
+    status: active
+    preferred_locale: ru
+    is_demo: true
+    last_login_at: '2026-06-15T05:20:00Z'
+    deactivated_at: null
+    deactivation_reason: null
     created_at: '2025-12-01T00:00:00Z'
     updated_at: '2025-12-01T00:00:00Z'
     version: 0
-    last_login_at: '2026-06-15T08:20:00+03:00'
   - id: 05000000-0000-4000-8000-000000000011
     organization_id: 01000000-0000-4000-8000-000000000001
     person_id: 04000000-0000-4000-8000-000000000011
-    email: victor.spinei@example.invalid
-    role: manager
-    is_active: true
+    status: active
+    preferred_locale: ru
+    is_demo: true
+    last_login_at: '2026-06-15T05:21:00Z'
+    deactivated_at: null
+    deactivation_reason: null
     created_at: '2025-12-01T00:00:00Z'
     updated_at: '2025-12-01T00:00:00Z'
     version: 0
-    last_login_at: '2026-06-15T08:21:00+03:00'
   - id: 05000000-0000-4000-8000-000000000012
     organization_id: 01000000-0000-4000-8000-000000000001
     person_id: 04000000-0000-4000-8000-000000000012
-    email: olga.bejan@example.invalid
-    role: accountant
-    is_active: true
+    status: active
+    preferred_locale: ru
+    is_demo: true
+    last_login_at: '2026-06-15T05:22:00Z'
+    deactivated_at: null
+    deactivation_reason: null
     created_at: '2025-12-01T00:00:00Z'
     updated_at: '2025-12-01T00:00:00Z'
     version: 0
-    last_login_at: '2026-06-15T08:22:00+03:00'
   - id: 05000000-0000-4000-8000-000000000013
     organization_id: 01000000-0000-4000-8000-000000000001
     person_id: 04000000-0000-4000-8000-000000000013
-    email: irina.cazacu@example.invalid
-    role: employee
-    is_active: true
+    status: active
+    preferred_locale: ru
+    is_demo: true
+    last_login_at: '2026-06-15T05:23:00Z'
+    deactivated_at: null
+    deactivation_reason: null
     created_at: '2025-12-01T00:00:00Z'
     updated_at: '2025-12-01T00:00:00Z'
     version: 0
-    last_login_at: '2026-06-15T08:23:00+03:00'
   - id: 05000000-0000-4000-8000-000000000014
     organization_id: 01000000-0000-4000-8000-000000000001
     person_id: 04000000-0000-4000-8000-000000000014
-    email: elena.popescu@example.invalid
-    role: owner
-    is_active: true
+    status: active
+    preferred_locale: ru
+    is_demo: true
+    last_login_at: '2026-06-10T09:00:00Z'
+    deactivated_at: null
+    deactivation_reason: null
     created_at: '2025-12-01T00:00:00Z'
     updated_at: '2025-12-01T00:00:00Z'
     version: 0
-    last_login_at: '2026-06-10T12:00:00+03:00'
+
+  auth_identities:
+  - id: 2a000000-0000-4000-8000-000000000001
+    organization_id: 01000000-0000-4000-8000-000000000001
+    user_id: 05000000-0000-4000-8000-000000000001
+    provider: local
+    issuer: staffloop
+    subject: andrei.rusu@example.invalid
+    email_at_provider: andrei.rusu@example.invalid
+    email_verified: true
+    created_at: '2025-12-01T00:00:00Z'
+    last_used_at: '2026-06-15T05:11:00Z'
+  - id: 2a000000-0000-4000-8000-000000000002
+    organization_id: 01000000-0000-4000-8000-000000000001
+    user_id: 05000000-0000-4000-8000-000000000002
+    provider: local
+    issuer: staffloop
+    subject: maria.ionescu@example.invalid
+    email_at_provider: maria.ionescu@example.invalid
+    email_verified: true
+    created_at: '2025-12-01T00:00:00Z'
+    last_used_at: '2026-04-01T14:20:00Z'
+  - id: 2a000000-0000-4000-8000-000000000003
+    organization_id: 01000000-0000-4000-8000-000000000001
+    user_id: 05000000-0000-4000-8000-000000000003
+    provider: local
+    issuer: staffloop
+    subject: cristina.borta@example.invalid
+    email_at_provider: cristina.borta@example.invalid
+    email_verified: true
+    created_at: '2025-12-01T00:00:00Z'
+    last_used_at: '2026-06-15T05:13:00Z'
+  - id: 2a000000-0000-4000-8000-000000000004
+    organization_id: 01000000-0000-4000-8000-000000000001
+    user_id: 05000000-0000-4000-8000-000000000004
+    provider: local
+    issuer: staffloop
+    subject: dmitri.ceban@example.invalid
+    email_at_provider: dmitri.ceban@example.invalid
+    email_verified: true
+    created_at: '2025-12-01T00:00:00Z'
+    last_used_at: '2026-06-15T05:14:00Z'
+  - id: 2a000000-0000-4000-8000-000000000005
+    organization_id: 01000000-0000-4000-8000-000000000001
+    user_id: 05000000-0000-4000-8000-000000000005
+    provider: local
+    issuer: staffloop
+    subject: ana.munteanu@example.invalid
+    email_at_provider: ana.munteanu@example.invalid
+    email_verified: true
+    created_at: '2025-12-01T00:00:00Z'
+    last_used_at: '2026-06-15T05:15:00Z'
+  - id: 2a000000-0000-4000-8000-000000000006
+    organization_id: 01000000-0000-4000-8000-000000000001
+    user_id: 05000000-0000-4000-8000-000000000006
+    provider: local
+    issuer: staffloop
+    subject: ion.ciobanu@example.invalid
+    email_at_provider: ion.ciobanu@example.invalid
+    email_verified: true
+    created_at: '2025-12-01T00:00:00Z'
+    last_used_at: '2026-06-15T05:16:00Z'
+  - id: 2a000000-0000-4000-8000-000000000007
+    organization_id: 01000000-0000-4000-8000-000000000001
+    user_id: 05000000-0000-4000-8000-000000000007
+    provider: local
+    issuer: staffloop
+    subject: tatiana.lupu@example.invalid
+    email_at_provider: tatiana.lupu@example.invalid
+    email_verified: true
+    created_at: '2025-12-01T00:00:00Z'
+    last_used_at: '2026-06-15T05:17:00Z'
+  - id: 2a000000-0000-4000-8000-000000000008
+    organization_id: 01000000-0000-4000-8000-000000000001
+    user_id: 05000000-0000-4000-8000-000000000008
+    provider: local
+    issuer: staffloop
+    subject: sergiu.rotaru@example.invalid
+    email_at_provider: sergiu.rotaru@example.invalid
+    email_verified: true
+    created_at: '2025-12-01T00:00:00Z'
+    last_used_at: '2026-06-15T05:18:00Z'
+  - id: 2a000000-0000-4000-8000-000000000009
+    organization_id: 01000000-0000-4000-8000-000000000001
+    user_id: 05000000-0000-4000-8000-000000000009
+    provider: local
+    issuer: staffloop
+    subject: natalia.cojocaru@example.invalid
+    email_at_provider: natalia.cojocaru@example.invalid
+    email_verified: true
+    created_at: '2025-12-01T00:00:00Z'
+    last_used_at: '2026-06-15T05:19:00Z'
+  - id: 2a000000-0000-4000-8000-000000000010
+    organization_id: 01000000-0000-4000-8000-000000000001
+    user_id: 05000000-0000-4000-8000-000000000010
+    provider: local
+    issuer: staffloop
+    subject: pavel.moraru@example.invalid
+    email_at_provider: pavel.moraru@example.invalid
+    email_verified: true
+    created_at: '2025-12-01T00:00:00Z'
+    last_used_at: '2026-06-15T05:20:00Z'
+  - id: 2a000000-0000-4000-8000-000000000011
+    organization_id: 01000000-0000-4000-8000-000000000001
+    user_id: 05000000-0000-4000-8000-000000000011
+    provider: local
+    issuer: staffloop
+    subject: victor.spinei@example.invalid
+    email_at_provider: victor.spinei@example.invalid
+    email_verified: true
+    created_at: '2025-12-01T00:00:00Z'
+    last_used_at: '2026-06-15T05:21:00Z'
+  - id: 2a000000-0000-4000-8000-000000000012
+    organization_id: 01000000-0000-4000-8000-000000000001
+    user_id: 05000000-0000-4000-8000-000000000012
+    provider: local
+    issuer: staffloop
+    subject: olga.bejan@example.invalid
+    email_at_provider: olga.bejan@example.invalid
+    email_verified: true
+    created_at: '2025-12-01T00:00:00Z'
+    last_used_at: '2026-06-15T05:22:00Z'
+  - id: 2a000000-0000-4000-8000-000000000013
+    organization_id: 01000000-0000-4000-8000-000000000001
+    user_id: 05000000-0000-4000-8000-000000000013
+    provider: local
+    issuer: staffloop
+    subject: irina.cazacu@example.invalid
+    email_at_provider: irina.cazacu@example.invalid
+    email_verified: true
+    created_at: '2025-12-01T00:00:00Z'
+    last_used_at: '2026-06-15T05:23:00Z'
+  - id: 2a000000-0000-4000-8000-000000000014
+    organization_id: 01000000-0000-4000-8000-000000000001
+    user_id: 05000000-0000-4000-8000-000000000014
+    provider: local
+    issuer: staffloop
+    subject: elena.popescu@example.invalid
+    email_at_provider: elena.popescu@example.invalid
+    email_verified: true
+    created_at: '2025-12-01T00:00:00Z'
+    last_used_at: '2026-06-10T09:00:00Z'
+
+  user_role_assignments:
+  - id: 2b000000-0000-4000-8000-000000000001
+    user_id: 05000000-0000-4000-8000-000000000001
+    role_id: 2c000000-0000-4000-8000-000000000003
+    scope_type: company
+    scope_id: null
+    valid_from: '2025-12-01T00:00:00Z'
+    valid_to: null
+    granted_by_user_id: null
+    reason: seed
+    created_at: '2025-12-01T00:00:00Z'
+    updated_at: '2025-12-01T00:00:00Z'
+    version: 0
+  - id: 2b000000-0000-4000-8000-000000000002
+    user_id: 05000000-0000-4000-8000-000000000002
+    role_id: 2c000000-0000-4000-8000-000000000004
+    scope_type: company
+    scope_id: null
+    valid_from: '2025-12-01T00:00:00Z'
+    valid_to: null
+    granted_by_user_id: null
+    reason: seed
+    created_at: '2025-12-01T00:00:00Z'
+    updated_at: '2025-12-01T00:00:00Z'
+    version: 0
+  - id: 2b000000-0000-4000-8000-000000000003
+    user_id: 05000000-0000-4000-8000-000000000003
+    role_id: 2c000000-0000-4000-8000-000000000001
+    scope_type: self
+    scope_id: null
+    valid_from: '2025-12-01T00:00:00Z'
+    valid_to: null
+    granted_by_user_id: null
+    reason: seed
+    created_at: '2025-12-01T00:00:00Z'
+    updated_at: '2025-12-01T00:00:00Z'
+    version: 0
+  - id: 2b000000-0000-4000-8000-000000000004
+    user_id: 05000000-0000-4000-8000-000000000004
+    role_id: 2c000000-0000-4000-8000-000000000002
+    scope_type: org_unit
+    scope_id: 02000000-0000-4000-8000-000000000003
+    valid_from: '2025-12-01T00:00:00Z'
+    valid_to: null
+    granted_by_user_id: null
+    reason: seed
+    created_at: '2025-12-01T00:00:00Z'
+    updated_at: '2025-12-01T00:00:00Z'
+    version: 0
+  - id: 2b000000-0000-4000-8000-000000000005
+    user_id: 05000000-0000-4000-8000-000000000005
+    role_id: 2c000000-0000-4000-8000-000000000001
+    scope_type: self
+    scope_id: null
+    valid_from: '2025-12-01T00:00:00Z'
+    valid_to: null
+    granted_by_user_id: null
+    reason: seed
+    created_at: '2025-12-01T00:00:00Z'
+    updated_at: '2025-12-01T00:00:00Z'
+    version: 0
+  - id: 2b000000-0000-4000-8000-000000000006
+    user_id: 05000000-0000-4000-8000-000000000006
+    role_id: 2c000000-0000-4000-8000-000000000001
+    scope_type: self
+    scope_id: null
+    valid_from: '2025-12-01T00:00:00Z'
+    valid_to: null
+    granted_by_user_id: null
+    reason: seed
+    created_at: '2025-12-01T00:00:00Z'
+    updated_at: '2025-12-01T00:00:00Z'
+    version: 0
+  - id: 2b000000-0000-4000-8000-000000000007
+    user_id: 05000000-0000-4000-8000-000000000007
+    role_id: 2c000000-0000-4000-8000-000000000001
+    scope_type: self
+    scope_id: null
+    valid_from: '2025-12-01T00:00:00Z'
+    valid_to: null
+    granted_by_user_id: null
+    reason: seed
+    created_at: '2025-12-01T00:00:00Z'
+    updated_at: '2025-12-01T00:00:00Z'
+    version: 0
+  - id: 2b000000-0000-4000-8000-000000000008
+    user_id: 05000000-0000-4000-8000-000000000008
+    role_id: 2c000000-0000-4000-8000-000000000001
+    scope_type: self
+    scope_id: null
+    valid_from: '2025-12-01T00:00:00Z'
+    valid_to: null
+    granted_by_user_id: null
+    reason: seed
+    created_at: '2025-12-01T00:00:00Z'
+    updated_at: '2025-12-01T00:00:00Z'
+    version: 0
+  - id: 2b000000-0000-4000-8000-000000000009
+    user_id: 05000000-0000-4000-8000-000000000009
+    role_id: 2c000000-0000-4000-8000-000000000001
+    scope_type: self
+    scope_id: null
+    valid_from: '2025-12-01T00:00:00Z'
+    valid_to: null
+    granted_by_user_id: null
+    reason: seed
+    created_at: '2025-12-01T00:00:00Z'
+    updated_at: '2025-12-01T00:00:00Z'
+    version: 0
+  - id: 2b000000-0000-4000-8000-000000000010
+    user_id: 05000000-0000-4000-8000-000000000010
+    role_id: 2c000000-0000-4000-8000-000000000001
+    scope_type: self
+    scope_id: null
+    valid_from: '2025-12-01T00:00:00Z'
+    valid_to: null
+    granted_by_user_id: null
+    reason: seed
+    created_at: '2025-12-01T00:00:00Z'
+    updated_at: '2025-12-01T00:00:00Z'
+    version: 0
+  - id: 2b000000-0000-4000-8000-000000000011
+    user_id: 05000000-0000-4000-8000-000000000011
+    role_id: 2c000000-0000-4000-8000-000000000002
+    scope_type: org_unit
+    scope_id: 02000000-0000-4000-8000-000000000004
+    valid_from: '2025-12-01T00:00:00Z'
+    valid_to: null
+    granted_by_user_id: null
+    reason: seed
+    created_at: '2025-12-01T00:00:00Z'
+    updated_at: '2025-12-01T00:00:00Z'
+    version: 0
+  - id: 2b000000-0000-4000-8000-000000000012
+    user_id: 05000000-0000-4000-8000-000000000012
+    role_id: 2c000000-0000-4000-8000-000000000005
+    scope_type: company
+    scope_id: null
+    valid_from: '2025-12-01T00:00:00Z'
+    valid_to: null
+    granted_by_user_id: null
+    reason: seed
+    created_at: '2025-12-01T00:00:00Z'
+    updated_at: '2025-12-01T00:00:00Z'
+    version: 0
+  - id: 2b000000-0000-4000-8000-000000000013
+    user_id: 05000000-0000-4000-8000-000000000013
+    role_id: 2c000000-0000-4000-8000-000000000001
+    scope_type: self
+    scope_id: null
+    valid_from: '2025-12-01T00:00:00Z'
+    valid_to: null
+    granted_by_user_id: null
+    reason: seed
+    created_at: '2025-12-01T00:00:00Z'
+    updated_at: '2025-12-01T00:00:00Z'
+    version: 0
+  - id: 2b000000-0000-4000-8000-000000000014
+    user_id: 05000000-0000-4000-8000-000000000014
+    role_id: 2c000000-0000-4000-8000-000000000006
+    scope_type: company
+    scope_id: null
+    valid_from: '2025-12-01T00:00:00Z'
+    valid_to: null
+    granted_by_user_id: null
+    reason: seed
+    created_at: '2025-12-01T00:00:00Z'
+    updated_at: '2025-12-01T00:00:00Z'
+    version: 0
+
   employees:
   - id: 06000000-0000-4000-8000-000000000001
     organization_id: 01000000-0000-4000-8000-000000000001
@@ -5281,23 +5649,15 @@ seed:
     timezone: Europe/Chisinau
     clock_instant: '2026-06-15T09:00:00+03:00'
     clock_frozen: true
-    seed_version: 1.0.0
+    seed_version: 2.0.0
     anchor:
       hr_user_id: 05000000-0000-4000-8000-000000000002
-      hr_employee_id: 06000000-0000-4000-8000-000000000002
       hr_user_active: false
-      hr_absence_id: 16000000-0000-4000-8000-000000000004
-      hr_maternity_days: 126
-      delegation_rule_id: 11000000-0000-4000-8000-000000000001
       delegate_user_id: 05000000-0000-4000-8000-000000000001
-      delegate_employee_id: 06000000-0000-4000-8000-000000000001
-      flows_expected_complete:
-      - AC-02
-      - AC-03
-      - AC-04
-      - AC-05
-      - AC-06
-    ledger_seq: 10
+      director_user_id: 05000000-0000-4000-8000-000000000001
+      owner_user_id: 05000000-0000-4000-8000-000000000014
+      seed_slice: identity_rbac_reference
+    ledger_seq: 0
     reset_count: 0
     last_reset_at: null
     created_at: '2026-06-15T09:00:00+03:00'

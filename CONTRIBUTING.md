@@ -29,13 +29,13 @@ uv sync --frozen --all-extras
 pre-commit install
 docker compose -f compose.yaml up -d db
 uv run alembic upgrade head
-uv run python -m staffloop.cli seed
+uv run python -m staffloop.bootstrap.seed
 ```
 
 Run the app:
 
 ```bash
-uv run uvicorn staffloop.bootstrap.app:app --reload
+uv run uvicorn staffloop.bootstrap.app:create_app --factory --reload
 ```
 
 The default run is offline: `OFFLINE=1` and no LLM key. AI mode is opt-in with your own key;
