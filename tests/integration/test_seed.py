@@ -57,6 +57,11 @@ def test_seed_loads_identity_rbac_and_reference_data(migrated_db: MigratedDb) ->
     assert count(migrated_db.engine, "auth_providers") == 4
 
     with migrated_db.engine.connect() as connection:
+        demo = connection.execute(
+            text(
+                "SELECT seed_version, clock_instant, anchor->>'seed_slice' AS seed_slice FROM demo_state"
+            )
+        ).one()
         hr = connection.execute(
             text("SELECT status, deactivated_at, deactivation_reason FROM users WHERE id = :id"),
             {"id": user_id(2)},
@@ -77,6 +82,9 @@ def test_seed_loads_identity_rbac_and_reference_data(migrated_db: MigratedDb) ->
             {"id": user_id(11)},
         ).scalar_one()
 
+    assert demo.seed_version == "2.0.0"
+    assert demo.clock_instant == datetime(2026, 6, 15, 6, 0, tzinfo=UTC)
+    assert demo.seed_slice == "identity_rbac_reference"
     assert hr.status == "disabled"
     assert hr.deactivated_at is not None
     assert hr.deactivation_reason == "maternity_leave_delegation"
