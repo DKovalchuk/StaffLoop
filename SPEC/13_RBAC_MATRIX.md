@@ -1,6 +1,6 @@
 # StaffLoop — RBAC / ABAC / SoD matrix
 
-**SPEC_VERSION:** 1.2.0 (Phase 1, 2026-12-12)
+**SPEC_VERSION:** 1.2.1 (Phase 1, 2026-12-12)
 **Status:** normative
 **Companion files:** `SPEC/04_API.yaml` (transport, errors, auth), `SPEC/12_AGENT_TOOLS.yaml`
 (tool scopes and trust rules), `SPEC/02_DOMAIN.yaml` (state machines), `SPEC/08_NFR.yaml`
@@ -485,9 +485,9 @@ must be present in `specs/features/AC-09-rbac.feature` and the integration suite
 1. **Owner self-service.** No approver above `owner` is defined. Owner is a governance
    principal and is excluded from `/me/*` in Phase 0; if owner leave is needed, add an ADR and
    route (do not invent a silent auto-approval).
-2. **Delegation management route.** Delegation is seeded and audited, but no canonical
-   Tier-0 route creates/revokes `delegation_rules`; a UI/API for it is a Phase 1/T03 detail or
-   a future spec patch.
+2. **Delegation management route — accepted gap.** Delegation is seeded and audited; no
+   canonical Tier-0 route creates/revokes `delegation_rules`. Administration of delegations is
+   an operator/seed action; a UI/API needs a spec patch and a task, not a silent route.
 3. **HR vs director read access.** Director HR-operation access is written as “delegation
    only” for write paths and company-wide read for policy/offboarding. If the lead wants
    director to read all HR lists without delegation, this matrix must change in one place.
@@ -496,7 +496,8 @@ must be present in `specs/features/AC-09-rbac.feature` and the integration suite
    the tool surface; if parity is required, change both SPEC files together.
 5. **Manager medical visibility.** Managers see sick category and dates but not certificate
    metadata; this is stricter than “HR/director” in AC-04 and is the privacy default.
-6. **Administrator bootstrap.** No system role has `admin.*`. The first administrator role and
-   assignment must be provisioned by the seed or an operator migration; the admin API cannot
-   bootstrap itself. Adding an `admin` system role would change the six-role baseline and
-   needs a lead decision.
+6. **Administrator bootstrap — resolved (2026-12-12).** No system role has `admin.*`. The first
+   administrator is a custom company-scoped role provisioned by the seed or an operator
+   migration; the admin API never bootstraps itself. Adding an `admin` system role would change
+   the six-role baseline and is out of scope; T07 may add an admin UI only if its scope justifies
+   it (D-28).

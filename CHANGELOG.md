@@ -8,6 +8,9 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Docs: Phase 1 roadmap updated after T03 (three stacked PRs) and T04 (conditional); the
+  Phase 1 open questions Q-01…Q-10 are resolved from the spec, and SPEC/13 §14.2/§14.6 now
+  record the accepted delegation-management gap and the administrator-bootstrap decision.
 - Spec v1.3.0 (T04): `coverage_requirements` now records `applies_on`, `days_of_week` and
   `includes_holidays` (SPEC/02, SPEC/11, migration 0003); SPEC/14 documents the
   working-days/all-days semantics, the 16/192 rotation pattern versus the 15/180 calendar-
