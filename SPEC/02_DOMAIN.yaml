@@ -625,7 +625,6 @@ entities:
       - {name: id, type: uuid, key: pk, required: true}
       - {name: organization_id, type: uuid, required: true, fk: organizations.id}
       - {name: code, type: text, required: true, check: "canonical_absence_types"}
-      - {name: name_key, type: text, required: true, note: "i18n key, resolved in SPEC/07_I18N.yaml"}
       - {name: unit, type: text, required: true}
       - {name: requires_approval, type: boolean, required: true}
       - {name: requires_documents, type: boolean, required: true}

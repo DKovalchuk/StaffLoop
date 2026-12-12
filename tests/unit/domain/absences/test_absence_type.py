@@ -170,3 +170,34 @@ def test_non_sick_types_require_approval() -> None:
             legal_basis="art. 113",
             source_ref="SRC-CM-113",
         )
+
+
+def test_all_presets_have_the_spec_legal_metadata() -> None:
+    expected_verify = {
+        AbsenceCode.ANNUAL: False,
+        AbsenceCode.SICK: True,
+        AbsenceCode.UNPAID: False,
+        AbsenceCode.MATERNITY: True,
+        AbsenceCode.PARENTAL_PAID: True,
+        AbsenceCode.PARENTAL_UNPAID: True,
+        AbsenceCode.TIME_OFF: False,
+    }
+    for code, absence_type in ABSENCE_TYPES.items():
+        assert absence_type.verify is expected_verify[code]
+        assert absence_type.pending_reform is (code is AbsenceCode.ANNUAL)
+
+    sick = ABSENCE_TYPES[AbsenceCode.SICK]
+    assert sick.payment_config["certificate_required"] is True
+    assert sick.payment_config["certificate_due_days"] is None
+    assert sick.variants == {}
+
+    annual = ABSENCE_TYPES[AbsenceCode.ANNUAL]
+    assert annual.variants["grant_by_order"] is True
+    assert annual.variants["pending_reform_2028"]["entitlement"] == 22
+
+    for code in (
+        AbsenceCode.MATERNITY,
+        AbsenceCode.PARENTAL_PAID,
+        AbsenceCode.PARENTAL_UNPAID,
+    ):
+        assert ABSENCE_TYPES[code].variants["return_notice_working_days"] == 15

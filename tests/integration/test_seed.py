@@ -20,6 +20,7 @@ from staffloop.bootstrap.seed.personas import (
     user_id,
 )
 from staffloop.bootstrap.seed.runner import demo_reset, seed_all
+from staffloop.domain.absences.absence_type import ABSENCE_TYPES, AbsenceCode
 from staffloop.domain.platform.reference import missing_labels
 from staffloop.infrastructure.db.repositories.reference import SqlReferenceRepository
 from tests.integration.support import MigratedDb
@@ -363,3 +364,15 @@ def test_seed_reconciles_previous_migration_rows(migrated_db: MigratedDb) -> Non
     assert demo_org == existing_org
     assert count(migrated_db.engine, "users") == 14
     assert count(migrated_db.engine, "user_role_assignments") == 14
+
+
+def test_absence_type_seed_metadata_matches_presets(migrated_db: MigratedDb) -> None:
+    seed_all(migrated_db.engine)
+    spec = yaml.safe_load((Path(__file__).resolve().parents[2] / "SPEC/06_SEED.yaml").read_text())
+    rows = {row["code"]: row for row in spec["seed"]["absence_types"]}
+    assert set(rows) == {code.value for code in AbsenceCode}
+    for code, absence_type in ABSENCE_TYPES.items():
+        row = rows[code.value]
+        assert row["verify"] is absence_type.verify
+        assert row["pending_reform"] is absence_type.pending_reform
+        assert row["document_gate"] is absence_type.document_gate
