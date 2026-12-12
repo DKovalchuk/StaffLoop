@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from decimal import Decimal
 from pathlib import Path
 from uuid import uuid4
@@ -21,6 +21,7 @@ from staffloop.bootstrap.seed.personas import (
     AUTH_IDENTITIES,
     DOCS_UNIT_ID,
     FIN_UNIT_ID,
+    MGMT_UNIT_ID,
     ORG_ID,
     ROLE_IDS,
     USERS_ROWS,
@@ -31,7 +32,8 @@ from staffloop.domain.absences.absence_type import ABSENCE_TYPES, AbsenceCode
 from staffloop.domain.platform.reference import missing_labels
 from staffloop.infrastructure.db.repositories.reference import SqlReferenceRepository
 from staffloop.infrastructure.db.tables.absences import absence_types, accrual_rules
-from staffloop.infrastructure.db.tables.identity_access import organizations
+from staffloop.infrastructure.db.tables.identity_access import org_units, organizations
+from staffloop.infrastructure.db.tables.people import positions, work_schedules
 from tests.integration.support import MigratedDb
 
 pytestmark = pytest.mark.integration
@@ -136,6 +138,8 @@ def test_seed_is_idempotent_and_preserves_the_demo_clock(migrated_db: MigratedDb
         "absence_types": count(migrated_db.engine, "absence_types"),
         "accrual_rules": count(migrated_db.engine, "accrual_rules"),
         "delegation_rules": count(migrated_db.engine, "delegation_rules"),
+        "work_schedules": count(migrated_db.engine, "work_schedules"),
+        "positions": count(migrated_db.engine, "positions"),
     }
 
     with migrated_db.engine.begin() as connection:
@@ -168,6 +172,8 @@ def test_seed_is_idempotent_and_preserves_the_demo_clock(migrated_db: MigratedDb
     assert count(migrated_db.engine, "absence_types") == first_counts["absence_types"]
     assert count(migrated_db.engine, "accrual_rules") == first_counts["accrual_rules"]
     assert count(migrated_db.engine, "delegation_rules") == first_counts["delegation_rules"]
+    assert count(migrated_db.engine, "work_schedules") == first_counts["work_schedules"]
+    assert count(migrated_db.engine, "positions") == first_counts["positions"]
 
     with migrated_db.engine.connect() as connection:
         clock = connection.execute(text("SELECT clock_instant FROM demo_state")).scalar_one()
@@ -192,6 +198,10 @@ def test_demo_reset_restores_the_seed(migrated_db: MigratedDb) -> None:
         connection.execute(
             text("INSERT INTO permissions (code, resource, action) VALUES ('x.y', 'x', 'y')")
         )
+        connection.execute(
+            text("UPDATE work_schedules SET is_active = false WHERE code = 'SCH-STD-5-2'")
+        )
+        connection.execute(text("DELETE FROM positions WHERE code = 'POS-013'"))
 
     demo_reset(migrated_db.engine, allowed=True)
 
@@ -215,6 +225,13 @@ def test_demo_reset_restores_the_seed(migrated_db: MigratedDb) -> None:
     assert count(migrated_db.engine, "absence_types") == 7
     assert count(migrated_db.engine, "accrual_rules") == 3
     assert count(migrated_db.engine, "delegation_rules") == 1
+    assert count(migrated_db.engine, "work_schedules") == 3
+    assert count(migrated_db.engine, "positions") == 13
+    with migrated_db.engine.connect() as connection:
+        restored = connection.execute(
+            text("SELECT is_active FROM work_schedules WHERE code = 'SCH-STD-5-2'")
+        ).scalar_one()
+    assert restored is True
 
 
 def test_reference_fallback_and_completeness(migrated_db: MigratedDb) -> None:
@@ -530,3 +547,257 @@ def test_seed_reuses_existing_absence_ids(migrated_db: MigratedDb) -> None:
     assert rule.absence_type_id == existing_type
     assert count(migrated_db.engine, "absence_types") == 7
     assert count(migrated_db.engine, "accrual_rules") == 3
+
+
+SPEC_COLUMNS: dict[str, tuple[str, ...]] = {
+    "work_schedules": (
+        "id",
+        "organization_id",
+        "code",
+        "name",
+        "kind",
+        "timezone",
+        "weekly_hours",
+        "workdays",
+        "daily_hours",
+        "break_minutes",
+        "fte",
+        "rotation_cycle_days",
+        "rotation_on_days",
+        "rotation_anchor_date",
+        "is_active",
+        "effective_from",
+        "effective_to",
+        "created_at",
+        "updated_at",
+        "version",
+    ),
+    "positions": (
+        "id",
+        "organization_id",
+        "org_unit_id",
+        "code",
+        "title",
+        "role_family",
+        "fte",
+        "is_manager",
+        "default_schedule_id",
+        "is_active",
+        "created_at",
+        "updated_at",
+        "version",
+    ),
+}
+
+
+def _assert_seed_value(actual: object, expected: object) -> None:
+    """Compare a SQLAlchemy value with its YAML literal."""
+    from datetime import date as date_type
+    from datetime import datetime as datetime_type
+    from decimal import Decimal as DecimalType
+    from uuid import UUID as UUIDType
+
+    if actual is None:
+        assert expected is None
+        return
+    if isinstance(actual, datetime_type):
+        assert actual == datetime_type.fromisoformat(str(expected)).astimezone(UTC)
+        return
+    if isinstance(actual, date_type):
+        assert actual == date_type.fromisoformat(str(expected))
+        return
+    if isinstance(actual, DecimalType):
+        assert actual == DecimalType(str(expected))
+        return
+    if isinstance(actual, UUIDType):
+        assert str(actual) == expected
+        return
+    assert actual == expected
+
+
+def _assert_rows_match_spec(
+    actual_rows: list[dict[str, object]],
+    spec_rows: list[dict[str, object]],
+    key: str,
+    columns: tuple[str, ...],
+) -> None:
+    actual = {str(row[key]): row for row in actual_rows}
+    expected = {str(row[key]): row for row in spec_rows}
+    assert set(actual) == set(expected)
+    for identifier, spec_row in expected.items():
+        row = actual[identifier]
+        for field in columns:
+            assert field in row, (identifier, field)
+            _assert_seed_value(row[field], spec_row.get(field))
+
+
+def test_seed_loads_schedules_and_positions(migrated_db: MigratedDb) -> None:
+    report = seed_all(migrated_db.engine)
+
+    assert report.work_schedules == 3
+    assert report.positions == 13
+    assert count(migrated_db.engine, "work_schedules") == 3
+    assert count(migrated_db.engine, "positions") == 13
+
+    with migrated_db.engine.connect() as connection:
+        schedules = (
+            connection.execute(
+                text(
+                    "SELECT code, kind, fte, workdays, rotation_cycle_days "
+                    "FROM work_schedules ORDER BY code"
+                )
+            )
+            .mappings()
+            .all()
+        )
+        positions = (
+            connection.execute(
+                text(
+                    "SELECT p.code, p.fte, p.is_manager, s.code AS schedule_code, u.code AS unit_code "
+                    "FROM positions p "
+                    "JOIN work_schedules s ON s.id = p.default_schedule_id "
+                    "JOIN org_units u ON u.id = p.org_unit_id "
+                    "ORDER BY p.code"
+                )
+            )
+            .mappings()
+            .all()
+        )
+
+    schedules_by_code = {row.code: row for row in schedules}
+    assert set(schedules_by_code) == {"SCH-STD-5-2", "SCH-ROT-2-2", "SCH-PT-0-5"}
+    assert schedules_by_code["SCH-ROT-2-2"].kind == "rotation_2_2"
+    assert schedules_by_code["SCH-STD-5-2"].kind == "weekly"
+    assert schedules_by_code["SCH-PT-0-5"].kind == "hourly"
+    assert schedules_by_code["SCH-ROT-2-2"].rotation_cycle_days == 4
+    assert schedules_by_code["SCH-STD-5-2"].workdays == [1, 2, 3, 4, 5]
+    assert schedules_by_code["SCH-PT-0-5"].fte == Decimal("0.50")
+
+    positions_by_code = {row.code: row for row in positions}
+    assert len(positions_by_code) == 13
+    assert positions_by_code["POS-001"].is_manager is True
+    assert positions_by_code["POS-003"].fte == Decimal("0.50")
+    assert positions_by_code["POS-003"].schedule_code == "SCH-PT-0-5"
+    assert positions_by_code["POS-007"].schedule_code == "SCH-ROT-2-2"
+    assert positions_by_code["POS-013"].unit_code == "FIN"
+
+
+def test_schedules_and_positions_match_spec_06(migrated_db: MigratedDb) -> None:
+    seed_all(migrated_db.engine)
+    spec = yaml.safe_load((Path(__file__).resolve().parents[2] / "SPEC/06_SEED.yaml").read_text())
+    spec_seed = spec["seed"]
+
+    with migrated_db.engine.connect() as connection:
+        actual = {
+            "work_schedules": connection.execute(text("SELECT * FROM work_schedules"))
+            .mappings()
+            .all(),
+            "positions": connection.execute(text("SELECT * FROM positions")).mappings().all(),
+        }
+
+    assert len(actual["work_schedules"]) == 3
+    assert len(actual["positions"]) == 13
+    for table, key in (("work_schedules", "id"), ("positions", "id")):
+        _assert_rows_match_spec(
+            [dict(row) for row in actual[table]],
+            spec_seed[table],
+            key,
+            SPEC_COLUMNS[table],
+        )
+    schedules = {str(row["code"]): row for row in actual["work_schedules"]}
+    assert schedules["SCH-STD-5-2"]["rotation_cycle_days"] is None
+    assert schedules["SCH-STD-5-2"]["rotation_on_days"] is None
+    assert schedules["SCH-STD-5-2"]["rotation_anchor_date"] is None
+    assert schedules["SCH-PT-0-5"]["rotation_cycle_days"] is None
+    assert schedules["SCH-PT-0-5"]["rotation_on_days"] is None
+    assert schedules["SCH-PT-0-5"]["rotation_anchor_date"] is None
+
+
+def test_seed_reuses_existing_schedule_and_position_ids(migrated_db: MigratedDb) -> None:
+    existing_schedule = uuid4()
+    existing_part_time = uuid4()
+    existing_position = uuid4()
+    with migrated_db.engine.begin() as connection:
+        connection.execute(
+            insert(organizations).values(
+                id=ORG_ID,
+                code="STAFFLOOP-DEMO",
+                name="Demo",
+                legal_name="Demo SRL",
+                country_code="MD",
+            )
+        )
+        connection.execute(
+            insert(org_units).values(
+                id=MGMT_UNIT_ID,
+                organization_id=ORG_ID,
+                code="MGMT",
+                name="Management",
+                unit_type="company",
+                path=f"/{MGMT_UNIT_ID}/",
+                is_active=True,
+            )
+        )
+        connection.execute(
+            insert(work_schedules).values(
+                id=existing_schedule,
+                organization_id=ORG_ID,
+                code="SCH-STD-5-2",
+                name="Existing schedule",
+                kind="weekly",
+                timezone="Europe/Chisinau",
+                weekly_hours=40,
+                workdays=[1, 2, 3, 4, 5],
+                daily_hours=8,
+                break_minutes=60,
+                fte=1,
+                is_active=True,
+                effective_from=date(2026, 1, 1),
+            )
+        )
+        connection.execute(
+            insert(work_schedules).values(
+                id=existing_part_time,
+                organization_id=ORG_ID,
+                code="SCH-PT-0-5",
+                name="Existing part time",
+                kind="hourly",
+                timezone="Europe/Chisinau",
+                weekly_hours=20,
+                workdays=[1, 2, 3, 4, 5],
+                daily_hours=4,
+                break_minutes=30,
+                fte=0.5,
+                is_active=True,
+                effective_from=date(2026, 1, 1),
+            )
+        )
+        connection.execute(
+            insert(positions).values(
+                id=existing_position,
+                organization_id=ORG_ID,
+                org_unit_id=MGMT_UNIT_ID,
+                code="POS-001",
+                title="Existing position",
+                role_family="leadership",
+                fte=1,
+                is_manager=True,
+                default_schedule_id=existing_part_time,
+                is_active=True,
+            )
+        )
+
+    seed_all(migrated_db.engine)
+
+    with migrated_db.engine.connect() as connection:
+        schedule_id = connection.execute(
+            text("SELECT id FROM work_schedules WHERE code = 'SCH-STD-5-2'")
+        ).scalar_one()
+        position = connection.execute(
+            text("SELECT id, default_schedule_id FROM positions WHERE code = 'POS-001'")
+        ).one()
+    assert schedule_id == existing_schedule
+    assert position.id == existing_position
+    assert position.default_schedule_id == existing_schedule
+    assert count(migrated_db.engine, "work_schedules") == 3
+    assert count(migrated_db.engine, "positions") == 13
