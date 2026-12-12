@@ -65,6 +65,13 @@ from staffloop.bootstrap.seed.personas import (
     USERS,
     USERS_ROWS,
 )
+from staffloop.bootstrap.seed.requests import (
+    approval_id,
+    approval_rows,
+    policy_row,
+    request_id,
+    request_rows,
+)
 from staffloop.bootstrap.settings import Settings
 from staffloop.infrastructure.db.tables.absences import absence_types, accrual_rules, leave_balances
 from staffloop.infrastructure.db.tables.administration import (
@@ -92,6 +99,7 @@ from staffloop.infrastructure.db.tables.people import (
     work_schedules,
 )
 from staffloop.infrastructure.db.tables.platform import demo_state
+from staffloop.infrastructure.db.tables.requests import approval_policies, approvals, requests
 from staffloop.infrastructure.db.tables.scheduling import blackout_periods, coverage_requirements
 
 # Migration 0002 owns these lookup/dictionary rows. Demo reset truncates demo data, not the
@@ -144,6 +152,9 @@ class SeedReport:
     leave_balances: int
     coverage_requirements: int
     blackout_periods: int
+    approval_policies: int
+    requests: int
+    approvals: int
     people: int
     users: int
     auth_identities: int
@@ -526,6 +537,62 @@ def _seed_leave_data(
     _upsert(connection, blackout_periods, blackout_rows, ["id"])
 
 
+def _seed_requests(
+    connection: Connection,
+    context: SeedContext,
+    employment: EmploymentContext,
+    absence_type_ids: Mapping[str, UUID],
+    user_ids: dict[int, sa.Uuid],
+) -> None:
+    existing_policies = {
+        (str(row.code), row.version_no): row.id
+        for row in connection.execute(
+            select(
+                approval_policies.c.id,
+                approval_policies.c.code,
+                approval_policies.c.version_no,
+            ).where(approval_policies.c.organization_id == context.organization_id)
+        )
+    }
+    policy = policy_row(context.organization_id)
+    policy["id"] = existing_policies.get((policy["code"], policy["version_no"]), policy["id"])
+    _upsert(connection, approval_policies, [policy], ["id"])
+
+    resolved_users = cast(dict[int, UUID], user_ids)
+    request_rows_data = request_rows(
+        context.organization_id,
+        employee_ids=dict(employment.employee_ids),
+        user_ids=resolved_users,
+        unit_ids=dict(context.unit_ids),
+        absence_type_ids=dict(absence_type_ids),
+        policy_id=policy["id"],
+    )
+    existing_requests = {
+        str(row.request_no): row.id
+        for row in connection.execute(
+            select(requests.c.id, requests.c.request_no).where(
+                requests.c.organization_id == context.organization_id
+            )
+        )
+    }
+    request_ids: dict[int, UUID] = {}
+    for index, row in enumerate(request_rows_data, start=1):
+        row["id"] = existing_requests.get(str(row["request_no"]), request_id(index))
+        request_ids[index] = row["id"]
+    _upsert(connection, requests, request_rows_data, ["id"])
+
+    approval_rows_data = approval_rows(resolved_users, request_ids)
+    existing_approvals = {
+        (row.request_id, row.step_no): row.id
+        for row in connection.execute(
+            select(approvals.c.id, approvals.c.request_id, approvals.c.step_no)
+        )
+    }
+    for index, row in enumerate(approval_rows_data, start=1):
+        row["id"] = existing_approvals.get((row["request_id"], row["step_no"]), approval_id(index))
+    _upsert(connection, approvals, approval_rows_data, ["id"])
+
+
 def _seed_roles(connection: Connection, organization_id: UUID) -> dict[str, sa.Uuid]:
     existing = {
         row.code: row.id
@@ -706,6 +773,7 @@ def seed_all(engine: Engine) -> SeedReport:
         employment = _seed_employment(connection, context)
         _seed_leave_data(connection, context, employment, absence_type_ids, user_ids)
         _seed_delegation(connection, context, user_ids)
+        _seed_requests(connection, context, employment, absence_type_ids, user_ids)
         _seed_demo_state(connection, context, user_ids)
     return SeedReport(
         version=SEED_VERSION,
@@ -718,6 +786,9 @@ def seed_all(engine: Engine) -> SeedReport:
         leave_balances=15,
         coverage_requirements=4,
         blackout_periods=2,
+        approval_policies=1,
+        requests=11,
+        approvals=4,
         people=len(PEOPLE_ROWS),
         users=len(USERS_ROWS),
         auth_identities=len(AUTH_IDENTITIES),
