@@ -26,7 +26,7 @@ def main(argv: list[str] | None = None) -> int:
 
     engine = build_engine(settings.database_url)
     try:
-        report = demo_reset(engine) if args.reset else seed_all(engine)
+        report = demo_reset(engine, allowed=True) if args.reset else seed_all(engine)
     finally:
         engine.dispose()
 

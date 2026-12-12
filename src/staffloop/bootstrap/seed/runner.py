@@ -243,11 +243,14 @@ def _truncate_all(engine: Engine) -> None:
         connection.execute(text(f"TRUNCATE TABLE {quoted} RESTART IDENTITY CASCADE"))
 
 
-def demo_reset(engine: Engine) -> SeedReport:
+def demo_reset(engine: Engine, *, allowed: bool = False) -> SeedReport:
     """Destructive demo reset: truncate every migrated table and reseed.
 
-    Callers must run :func:`ensure_demo_reset_allowed` first. The schema (including
-    ``alembic_version``) is preserved.
+    The caller must pass ``allowed=True`` only after :func:`ensure_demo_reset_allowed`
+    returned successfully. The default fails closed, so a forgotten check cannot wipe a
+    production database. The schema (including ``alembic_version``) is preserved.
     """
+    if not allowed:
+        raise DemoResetForbidden("demo reset requires an explicit demo-mode authorization")
     _truncate_all(engine)
     return seed_all(engine)

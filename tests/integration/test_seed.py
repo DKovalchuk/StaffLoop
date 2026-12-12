@@ -156,7 +156,7 @@ def test_demo_reset_restores_the_seed(migrated_db: MigratedDb) -> None:
             text("INSERT INTO permissions (code, resource, action) VALUES ('x.y', 'x', 'y')")
         )
 
-    demo_reset(migrated_db.engine)
+    demo_reset(migrated_db.engine, allowed=True)
 
     with migrated_db.engine.connect() as connection:
         status = connection.execute(

@@ -14,7 +14,11 @@ from staffloop.bootstrap.seed.catalogues import (
     assert_catalogue_is_consistent,
 )
 from staffloop.bootstrap.seed.personas import ASSIGNMENTS, PEOPLE, USERS
-from staffloop.bootstrap.seed.runner import DemoResetForbidden, ensure_demo_reset_allowed
+from staffloop.bootstrap.seed.runner import (
+    DemoResetForbidden,
+    demo_reset,
+    ensure_demo_reset_allowed,
+)
 from staffloop.bootstrap.settings import Settings
 from staffloop.domain.administration.catalogue import PERMISSION_CODES
 from staffloop.domain.platform.reference import (
@@ -100,3 +104,8 @@ def test_demo_reset_guard_fails_closed() -> None:
         ensure_demo_reset_allowed(
             Settings(_env_file=None, demo_mode=True, app_env="prod", secret_key="prod-secret-key")
         )
+
+
+def test_demo_reset_fails_closed_without_explicit_authorization() -> None:
+    with pytest.raises(DemoResetForbidden):
+        demo_reset(None)  # type: ignore[arg-type]
