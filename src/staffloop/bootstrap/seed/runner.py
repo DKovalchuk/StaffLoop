@@ -7,8 +7,10 @@ events or audit entries. Business operations still go through aggregates and use
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import asdict, dataclass
-from typing import Any
+from typing import Any, cast
+from uuid import UUID
 
 import sqlalchemy as sa
 from sqlalchemy import Engine, delete, func, select, text
@@ -29,13 +31,13 @@ from staffloop.bootstrap.seed.personas import (
     ASSIGNMENTS,
     AUTH_IDENTITIES,
     DEMO_STATE,
+    ORG_ID,
     ORG_UNITS,
     ORGANIZATION,
     PEOPLE_ROWS,
     ROLE_IDS,
     USERS,
     USERS_ROWS,
-    person_id,
 )
 from staffloop.bootstrap.settings import Settings
 from staffloop.infrastructure.db.tables.administration import (
@@ -74,6 +76,16 @@ PRESERVED_SYSTEM_TABLES = frozenset(
         "pay_codes",
     }
 )
+
+
+@dataclass(frozen=True, slots=True)
+class SeedContext:
+    """Resolved ids for a seed run: an upgraded database may not use the seed literals."""
+
+    organization_id: UUID
+    unit_ids: Mapping[str, UUID]
+    unit_ids_by_id: Mapping[UUID, str]
+    person_ids: Mapping[int, UUID]
 
 
 @dataclass(frozen=True, slots=True)
@@ -140,24 +152,93 @@ def _seed_reference_catalogue(connection: Connection) -> None:
     _upsert(connection, permissions, PERMISSIONS, ["code"])
 
 
-def _seed_organization(connection: Connection) -> None:
-    _upsert(connection, organizations, [ORGANIZATION], ["id"])
-    _upsert(connection, org_units, list(ORG_UNITS), ["id"])
-    _upsert(connection, people, list(PEOPLE_ROWS), ["id"])
+def _seed_organization(connection: Connection) -> SeedContext:
+    existing_org = connection.execute(
+        select(organizations.c.id).where(organizations.c.code == ORGANIZATION["code"])
+    ).scalar_one_or_none()
+    organization_id: UUID = existing_org if existing_org is not None else ORG_ID
+    _upsert(
+        connection,
+        organizations,
+        [{**ORGANIZATION, "id": organization_id}],
+        ["id"],
+    )
+
+    existing_units = {
+        row.code: row.id
+        for row in connection.execute(
+            select(org_units.c.id, org_units.c.code).where(
+                org_units.c.organization_id == organization_id
+            )
+        )
+    }
+    unit_ids: dict[str, UUID] = {}
+    unit_ids_by_id: dict[UUID, str] = {}
+    for row in ORG_UNITS:
+        code = str(row["code"])
+        unit_id = cast(UUID, row["id"])
+        unit_ids[code] = existing_units.get(code, unit_id)
+        unit_ids_by_id[unit_id] = code
+
+    paths: dict[str, str] = {}
+    unit_rows: list[dict[str, Any]] = []
+    for row in ORG_UNITS:
+        code = str(row["code"])
+        unit_id = unit_ids[code]
+        parent_value = cast(UUID | None, row["parent_id"])
+        parent_code = unit_ids_by_id.get(parent_value) if parent_value is not None else None
+        parent_id = unit_ids[parent_code] if parent_code is not None else None
+        path = f"/{unit_id}/" if parent_id is None else f"{paths[cast(str, parent_code)]}{unit_id}/"
+        paths[code] = path
+        unit_rows.append(
+            {
+                **row,
+                "id": unit_id,
+                "organization_id": organization_id,
+                "parent_id": parent_id,
+                "path": path,
+            }
+        )
+    _upsert(connection, org_units, unit_rows, ["id"])
+
+    existing_people = {
+        str(row.email).lower(): row.id
+        for row in connection.execute(
+            select(people.c.id, people.c.email).where(
+                people.c.organization_id == organization_id,
+                people.c.email.is_not(None),
+            )
+        )
+    }
+    person_ids: dict[int, UUID] = {}
+    for index, row in enumerate(PEOPLE_ROWS, start=1):
+        email = str(row["email"]).lower()
+        person_ids[index] = existing_people.get(email, cast(UUID, row["id"]))
+    people_rows = [
+        {**row, "id": person_ids[index], "organization_id": organization_id}
+        for index, row in enumerate(PEOPLE_ROWS, start=1)
+    ]
+    _upsert(connection, people, people_rows, ["id"])
+    return SeedContext(
+        organization_id=organization_id,
+        unit_ids=unit_ids,
+        unit_ids_by_id=unit_ids_by_id,
+        person_ids=person_ids,
+    )
 
 
-def _seed_roles(connection: Connection) -> dict[str, sa.Uuid]:
+def _seed_roles(connection: Connection, organization_id: UUID) -> dict[str, sa.Uuid]:
     existing = {
         row.code: row.id
         for row in connection.execute(
-            select(roles.c.id, roles.c.code).where(roles.c.organization_id == ORGANIZATION["id"])
+            select(roles.c.id, roles.c.code).where(roles.c.organization_id == organization_id)
         )
     }
     role_ids = {role.code: existing.get(role.code, ROLE_IDS[role.code]) for role in ROLE_SEEDS}
     role_rows = [
         {
             "id": role_ids[role.code],
-            "organization_id": ORGANIZATION["id"],
+            "organization_id": organization_id,
             "code": role.code,
             "scope_kind": role.scope_kind.value,
             "rank": role.rank,
@@ -204,19 +285,32 @@ def _seed_labels(connection: Connection) -> None:
     )
 
 
-def _seed_accounts(connection: Connection, role_ids: dict[str, sa.Uuid]) -> dict[int, sa.Uuid]:
+def _seed_accounts(
+    connection: Connection,
+    context: SeedContext,
+    role_ids: dict[str, sa.Uuid],
+) -> dict[int, sa.Uuid]:
     existing_users = {
         row.person_id: row.id
         for row in connection.execute(
             select(users.c.id, users.c.person_id).where(
-                users.c.organization_id == ORGANIZATION["id"]
+                users.c.organization_id == context.organization_id
             )
         )
     }
     user_ids = {
-        user.index: existing_users.get(person_id(user.index), user.identifier) for user in USERS
+        user.index: existing_users.get(context.person_ids[user.index], user.identifier)
+        for user in USERS
     }
-    user_rows = [{**row, "id": user_ids[index]} for index, row in enumerate(USERS_ROWS, start=1)]
+    user_rows = [
+        {
+            **row,
+            "id": user_ids[index],
+            "organization_id": context.organization_id,
+            "person_id": context.person_ids[index],
+        }
+        for index, row in enumerate(USERS_ROWS, start=1)
+    ]
     _upsert(connection, users, user_rows, ["id"])
 
     existing_identities = {
@@ -236,16 +330,28 @@ def _seed_accounts(connection: Connection, role_ids: dict[str, sa.Uuid]) -> dict
             "id": existing_identities.get(
                 (user_ids[index], row["provider"], row["issuer"]), row["id"]
             ),
+            "organization_id": context.organization_id,
             "user_id": user_ids[index],
         }
         for index, row in enumerate(AUTH_IDENTITIES, start=1)
     ]
     _upsert(connection, auth_identities, identity_rows, ["id"])
 
-    assignment_rows = [
-        {**row, "user_id": user_ids[index], "role_id": role_ids[USERS[index - 1].role_code]}
-        for index, row in enumerate(ASSIGNMENTS, start=1)
-    ]
+    assignment_rows: list[dict[str, Any]] = []
+    for index, row in enumerate(ASSIGNMENTS, start=1):
+        user = USERS[index - 1]
+        scope_id = row["scope_id"]
+        if user.scope_type == "org_unit" and scope_id is not None:
+            unit_code = context.unit_ids_by_id[cast(UUID, scope_id)]
+            scope_id = context.unit_ids[unit_code]
+        assignment_rows.append(
+            {
+                **row,
+                "user_id": user_ids[index],
+                "role_id": role_ids[user.role_code],
+                "scope_id": scope_id,
+            }
+        )
     connection.execute(
         delete(user_role_assignments).where(
             user_role_assignments.c.user_id.in_(user_ids.values()),
@@ -256,7 +362,11 @@ def _seed_accounts(connection: Connection, role_ids: dict[str, sa.Uuid]) -> dict
     return user_ids
 
 
-def _seed_demo_state(connection: Connection, user_ids: dict[int, sa.Uuid]) -> None:
+def _seed_demo_state(
+    connection: Connection,
+    context: SeedContext,
+    user_ids: dict[int, sa.Uuid],
+) -> None:
     base_anchor = DEMO_STATE["anchor"]
     if not isinstance(base_anchor, dict):
         raise TypeError("DEMO_STATE anchor must be a mapping")
@@ -268,6 +378,7 @@ def _seed_demo_state(connection: Connection, user_ids: dict[int, sa.Uuid]) -> No
         "owner_user_id": str(user_ids[14]),
     }
     state = dict(DEMO_STATE)
+    state["organization_id"] = context.organization_id
     state["anchor"] = anchor
     statement = pg_insert(demo_state).values(**state)
     connection.execute(
@@ -288,11 +399,11 @@ def seed_all(engine: Engine) -> SeedReport:
     assert_catalogue_is_consistent()
     with engine.begin() as connection:
         _seed_reference_catalogue(connection)
-        _seed_organization(connection)
-        role_ids = _seed_roles(connection)
+        context = _seed_organization(connection)
+        role_ids = _seed_roles(connection, context.organization_id)
         _seed_labels(connection)
-        user_ids = _seed_accounts(connection, role_ids)
-        _seed_demo_state(connection, user_ids)
+        user_ids = _seed_accounts(connection, context, role_ids)
+        _seed_demo_state(connection, context, user_ids)
     return SeedReport(
         version=SEED_VERSION,
         organizations=1,

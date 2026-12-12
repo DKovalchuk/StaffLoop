@@ -242,11 +242,12 @@ def test_seed_sections_match_spec_06(migrated_db: MigratedDb) -> None:
 
 
 def test_seed_reconciles_previous_migration_rows(migrated_db: MigratedDb) -> None:
-    """A 0001 -> 0002 upgrade creates random role/user/identity ids; the seed reuses them."""
+    """A 0001 -> 0002 upgrade creates random ids; the seed resolves natural keys."""
     from uuid import uuid4
 
-    from staffloop.bootstrap.seed.personas import ORG_ID, person_id
-
+    existing_org = uuid4()
+    existing_person = uuid4()
+    existing_unit = uuid4()
     existing_user = uuid4()
     existing_role = uuid4()
     existing_identity = uuid4()
@@ -256,21 +257,29 @@ def test_seed_reconciles_previous_migration_rows(migrated_db: MigratedDb) -> Non
                 "INSERT INTO organizations (id, code, name, legal_name, country_code) "
                 "VALUES (:id, 'STAFFLOOP-DEMO', 'Demo', 'Demo SRL', 'MD')"
             ),
-            {"id": ORG_ID},
+            {"id": existing_org},
+        )
+        connection.execute(
+            text(
+                "INSERT INTO org_units "
+                "(id, organization_id, code, name, unit_type, path) "
+                "VALUES (:id, :org, 'DOCS', 'Document Services', 'department', :path)"
+            ),
+            {"id": existing_unit, "org": existing_org, "path": f"/{existing_unit}/"},
         )
         connection.execute(
             text(
                 "INSERT INTO people (id, organization_id, first_name, last_name, locale, email) "
                 "VALUES (:id, :org, 'Andrei', 'Rusu', 'ru', 'andrei.rusu@example.invalid')"
             ),
-            {"id": person_id(1), "org": ORG_ID},
+            {"id": existing_person, "org": existing_org},
         )
         connection.execute(
             text(
                 "INSERT INTO users (id, organization_id, person_id, status) "
                 "VALUES (:id, :org, :person, 'active')"
             ),
-            {"id": existing_user, "org": ORG_ID, "person": person_id(1)},
+            {"id": existing_user, "org": existing_org, "person": existing_person},
         )
         connection.execute(
             text(
@@ -282,7 +291,7 @@ def test_seed_reconciles_previous_migration_rows(migrated_db: MigratedDb) -> Non
             ),
             {
                 "id": existing_identity,
-                "org": ORG_ID,
+                "org": existing_org,
                 "user": existing_user,
                 "subject": str(existing_user),
             },
@@ -292,7 +301,7 @@ def test_seed_reconciles_previous_migration_rows(migrated_db: MigratedDb) -> Non
                 "INSERT INTO roles (id, organization_id, code, scope_kind, rank, is_system) "
                 "VALUES (:id, :org, 'director', 'company', 30, true)"
             ),
-            {"id": existing_role, "org": ORG_ID},
+            {"id": existing_role, "org": existing_org},
         )
         connection.execute(
             text(
@@ -311,11 +320,24 @@ def test_seed_reconciles_previous_migration_rows(migrated_db: MigratedDb) -> Non
     seed_all(migrated_db.engine)
 
     with migrated_db.engine.connect() as connection:
+        resolved_org = connection.execute(
+            text("SELECT id FROM organizations WHERE code = 'STAFFLOOP-DEMO'")
+        ).scalar_one()
+        resolved_person = connection.execute(
+            text("SELECT id FROM people WHERE email = 'andrei.rusu@example.invalid'")
+        ).scalar_one()
         resolved_user = connection.execute(
-            text("SELECT id FROM users WHERE person_id = :person"), {"person": person_id(1)}
+            text("SELECT id FROM users WHERE person_id = :person"), {"person": existing_person}
         ).scalar_one()
         resolved_role = connection.execute(
             text("SELECT id FROM roles WHERE code = 'director'")
+        ).scalar_one()
+        resolved_unit = connection.execute(
+            text("SELECT id FROM org_units WHERE code = 'DOCS'")
+        ).scalar_one()
+        manager_scope = connection.execute(
+            text("SELECT scope_id FROM user_role_assignments WHERE user_id = :user"),
+            {"user": user_id(4)},
         ).scalar_one()
         assignment_role = connection.execute(
             text("SELECT role_id FROM user_role_assignments WHERE user_id = :user"),
@@ -328,10 +350,16 @@ def test_seed_reconciles_previous_migration_rows(migrated_db: MigratedDb) -> Non
             ),
             {"user": existing_user},
         ).scalar_one()
+        demo_org = connection.execute(text("SELECT organization_id FROM demo_state")).scalar_one()
 
+    assert resolved_org == existing_org
+    assert resolved_person == existing_person
     assert resolved_user == existing_user
     assert resolved_role == existing_role
+    assert resolved_unit == existing_unit
+    assert manager_scope == existing_unit
     assert assignment_role == existing_role
     assert identity_id == existing_identity
+    assert demo_org == existing_org
     assert count(migrated_db.engine, "users") == 14
     assert count(migrated_db.engine, "user_role_assignments") == 14
