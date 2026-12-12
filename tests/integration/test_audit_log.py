@@ -144,3 +144,75 @@ def test_event_log_persists_the_envelope(migrated_db: MigratedDb) -> None:
         assert session.execute(select(func.count()).select_from(events)).scalar_one() == 1
     assert stored.event_type == "employee.hired"
     assert stored.actor_type == "user"
+
+
+def test_audit_actor_context_and_delegation_round_trip(migrated_db: MigratedDb) -> None:
+    seed_organization(migrated_db.engine)
+    delegation_id = uuid4()
+    delegate = UUID("10000000-0000-4000-8000-0000000000de")
+    with migrated_db.engine.begin() as connection:
+        connection.execute(
+            text(
+                "INSERT INTO people (id, organization_id, first_name, last_name) "
+                "VALUES (:person, :org, 'Delegate', 'User')"
+            ),
+            {"person": delegate, "org": ORG},
+        )
+        connection.execute(
+            text(
+                "INSERT INTO users (id, organization_id, person_id, status) "
+                "VALUES (:user, :org, :person, 'active')"
+            ),
+            {"user": delegate, "org": ORG, "person": delegate},
+        )
+        connection.execute(
+            text(
+                "INSERT INTO delegation_rules "
+                "(id, organization_id, delegator_user_id, delegate_user_id, scope, "
+                " reason_code, starts_at, ends_at, is_active, created_by_user_id) "
+                "VALUES (:id, :org, :actor, :delegate, 'all', 'other', :start, :end, true, :actor)"
+            ),
+            {
+                "id": delegation_id,
+                "org": ORG,
+                "actor": ACTOR,
+                "delegate": delegate,
+                "start": NOW,
+                "end": datetime(2027, 1, 5, 9, 30, tzinfo=UTC),
+            },
+        )
+    record = AuditRecord(
+        organization_id=ORG,
+        action="request.decide",
+        entity_type="request",
+        actor_type="user",
+        occurred_at=NOW,
+        entity_id=uuid4(),
+        actor_user_id=ACTOR,
+        actor_role="director",
+        on_behalf_of_user_id=ACTOR,
+        delegation_id=delegation_id,
+        outcome="denied",
+        error_code="sod_self_approval",
+        request_id="req-audit-0001",
+    )
+    with Session(migrated_db.engine) as session, session.begin():
+        SqlAuditLog(session).append(record)
+
+    with Session(migrated_db.engine) as session:
+        entries = SqlAuditLog(session).read_all()
+        verification = SqlAuditLog(session).verify()
+    assert len(entries) == 1
+    stored = entries[0].record
+    assert stored.actor_role == "director"
+    assert stored.on_behalf_of_user_id == ACTOR
+    assert stored.delegation_id == delegation_id
+    assert stored.outcome == "denied"
+    assert stored.error_code == "sod_self_approval"
+    assert stored.request_id == "req-audit-0001"
+    payload = stored.hash_payload()
+    assert payload["actor"]["role"] == "director"
+    assert payload["actor"]["delegation_id"] == str(delegation_id)
+    assert payload["outcome"] == "denied"
+    assert payload["error_code"] == "sod_self_approval"
+    assert verification.ok

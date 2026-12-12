@@ -1,0 +1,62 @@
+"""Process-local login rate limiter.
+
+Tier-0 runs a single local process; this guard stops credential stuffing from one IP and
+one account without an external dependency. A multi-worker deployment must replace it with
+a shared store (T14 hardening); the limits and the 429 contract stay the same.
+"""
+
+from __future__ import annotations
+
+import threading
+from collections import defaultdict, deque
+from datetime import datetime, timedelta
+
+PER_IP_LIMIT = 5
+PER_IP_WINDOW = timedelta(minutes=1)
+PER_ACCOUNT_LIMIT = 10
+PER_ACCOUNT_WINDOW = timedelta(hours=1)
+
+
+class LoginRateLimiter:
+    """Sliding-window counters keyed by client IP and account identifier."""
+
+    def __init__(
+        self,
+        *,
+        per_ip_limit: int = PER_IP_LIMIT,
+        per_ip_window: timedelta = PER_IP_WINDOW,
+        per_account_limit: int = PER_ACCOUNT_LIMIT,
+        per_account_window: timedelta = PER_ACCOUNT_WINDOW,
+    ) -> None:
+        self._per_ip_limit = per_ip_limit
+        self._per_ip_window = per_ip_window
+        self._per_account_limit = per_account_limit
+        self._per_account_window = per_account_window
+        self._ip: dict[str, deque[datetime]] = defaultdict(deque)
+        self._account: dict[str, deque[datetime]] = defaultdict(deque)
+        self._lock = threading.Lock()
+
+    def retry_after(self, *, ip: str | None, account: str, now: datetime) -> int | None:
+        """Return the seconds to wait when the attempt is limited, else None."""
+        with self._lock:
+            ip_hits = self._trim(self._ip[ip or "unknown"], now, self._per_ip_window)
+            account_hits = self._trim(self._account[account], now, self._per_account_window)
+            if len(ip_hits) >= self._per_ip_limit:
+                return max(1, int((ip_hits[0] + self._per_ip_window - now).total_seconds()))
+            if len(account_hits) >= self._per_account_limit:
+                return max(
+                    1, int((account_hits[0] + self._per_account_window - now).total_seconds())
+                )
+            return None
+
+    def record(self, *, ip: str | None, account: str, now: datetime) -> None:
+        with self._lock:
+            self._ip[ip or "unknown"].append(now)
+            self._account[account].append(now)
+
+    @staticmethod
+    def _trim(hits: deque[datetime], now: datetime, window: timedelta) -> deque[datetime]:
+        boundary = now - window
+        while hits and hits[0] <= boundary:
+            hits.popleft()
+        return hits

@@ -53,6 +53,18 @@ class SqlUserRepository:
         ).one_or_none()
         return user_to_domain(row, list(identities), credential)
 
+    def find_by_local_email(self, email: str) -> User | None:
+        user_id = self._session.execute(
+            select(auth_identities.c.user_id)
+            .where(
+                auth_identities.c.provider == "local",
+                func.lower(auth_identities.c.email_at_provider) == email.strip().lower(),
+            )
+            .order_by(auth_identities.c.created_at)
+            .limit(1)
+        ).scalar_one_or_none()
+        return self.get(user_id) if user_id is not None else None
+
     def add(self, user: User) -> None:
         self._session.execute(insert(users).values(**user_to_row(user)))
         for identity in user.identities:

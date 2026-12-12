@@ -44,6 +44,19 @@ audit_logs = sa.Table(
     sa.Column("chain_seq", sa.BigInteger, sa.Identity(always=False), nullable=False, unique=True),
     sa.Column("actor_user_id", sa.Uuid, sa.ForeignKey("users.id"), nullable=True),
     sa.Column("actor_type", sa.Text, nullable=False, server_default=sa.text("'system'")),
+    sa.Column("actor_role", sa.Text, nullable=True),
+    sa.Column(
+        "on_behalf_of_user_id",
+        sa.Uuid,
+        sa.ForeignKey("users.id"),
+        nullable=True,
+    ),
+    sa.Column(
+        "delegation_id",
+        sa.Uuid,
+        sa.ForeignKey("delegation_rules.id"),
+        nullable=True,
+    ),
     sa.Column(
         "agent_token_id",
         sa.Uuid,
@@ -55,6 +68,8 @@ audit_logs = sa.Table(
     sa.Column("entity_id", sa.Uuid, nullable=True),
     sa.Column("before_state", JSON, nullable=True),
     sa.Column("after_state", JSON, nullable=True),
+    sa.Column("outcome", sa.Text, nullable=False, server_default=sa.text("'success'")),
+    sa.Column("error_code", sa.Text, nullable=True),
     sa.Column("hash_payload", JSON, nullable=False),
     sa.Column("prev_hash", sa.Text, nullable=False),
     sa.Column("entry_hash", sa.Text, nullable=False),

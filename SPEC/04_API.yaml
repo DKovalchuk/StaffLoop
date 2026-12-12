@@ -20,7 +20,7 @@ info:
     Conventions are normative too: see `x-conventions` and `x-error-codes` below. If a
     route, field, status, or error code is not in this document or its referenced SPEC
     file, it does not exist.
-  x-spec-version: "1.1.0"
+  x-spec-version: "1.2.0"
   x-spec-status: phase_0_specification
   x-date: "2026-12-11"
   x-normative-language: en
@@ -266,7 +266,10 @@ x-concurrency:
 
 x-rate-limits:
   default_api: 120 requests/minute/principal
-  session_login: 5 attempts/minute/IP and 10/hour/account
+  session_login: >
+    5 password attempts/minute/IP and 10/hour/account. The credential-less demo role
+    switcher (`mode=demo`, `DEMO_MODE=1`) is exempt: it is a local demo control, not a
+    credential surface, and the demo script switches personas several times per minute.
   agent_tools: 60 requests/minute/token default; per-tool overrides are listed in SPEC/12_AGENT_TOOLS.yaml
   llm_parse_cv: 20 requests/hour/user
   exports: 10 requests/hour/user
@@ -1384,6 +1387,7 @@ paths:
           $ref: '#/components/responses/UnprocessableEntity'
         '500':
           $ref: '#/components/responses/InternalServerError'
+
 
   /hr/requisitions:
     get:
@@ -2785,8 +2789,12 @@ components:
           type: string
         detail:
           type: string
+
     Role:
       type: string
+      description: >
+        Seeded operational roles. Configured custom roles are valid in UserView.role but are
+        not part of this enum; authorization always checks permission codes, never this list.
       enum: [employee, manager, director, hr, accountant, owner]
     Scope:
       type: string
@@ -3013,7 +3021,12 @@ components:
         display_name:
           type: string
         role:
-          $ref: '#/components/schemas/Role'
+          type: [string, "null"]
+          pattern: '^[a-z][a-z0-9_]*$'
+          description: >
+            Highest-ranked effective role code, including a configured custom role, or null
+            when the principal has no role assignment. Seeded operational roles are listed
+            in the Role schema; custom roles are configuration data (ADR-0012).
         scopes:
           type: array
           items:

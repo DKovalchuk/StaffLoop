@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from functools import lru_cache
 
-from pydantic import Field
+from pydantic import Field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from staffloop import __version__
@@ -34,6 +34,12 @@ class Settings(BaseSettings):
     def is_prod(self) -> bool:
         """True for the production-like harness; demo defaults stay non-prod."""
         return self.app_env in {"prod", "prod_harness"}
+
+    @model_validator(mode="after")
+    def _require_production_secret(self) -> Settings:
+        if self.is_prod and self.secret_key == "dev-only-change-me":
+            raise ValueError("SECRET_KEY must be set when APP_ENV is prod or prod_harness")
+        return self
 
 
 @lru_cache(maxsize=1)

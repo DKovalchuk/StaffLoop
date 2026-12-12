@@ -1,0 +1,107 @@
+"""Request-scoped dependencies: session authentication and CSRF.
+
+The composition root (``bootstrap.app``) builds the adapters once and stores them on
+``app.state``; these providers only read them, so the interfaces layer never constructs an
+adapter itself.
+"""
+
+from __future__ import annotations
+
+import hmac
+import ipaddress
+from typing import Annotated, Any
+from urllib.parse import urlsplit
+
+from fastapi import Depends, Request
+
+from staffloop.application.identity.authenticate import AuthenticateSession, SessionContext
+from staffloop.application.ports.identity import (
+    ApplicationError,
+    AuthenticationFailed,
+    SessionTokenCodec,
+    UnitOfWorkFactory,
+)
+
+SESSION_COOKIE = "sl_session"
+
+
+def get_settings(request: Request) -> Any:
+    return request.app.state.settings
+
+
+def get_clock(request: Request) -> Any:
+    clock = request.app.state.clock
+    if clock is None:
+        raise ApplicationError("database_unavailable", status=503)
+    return clock
+
+
+def get_tokens(request: Request) -> SessionTokenCodec:
+    return request.app.state.tokens
+
+
+def get_identity_provider(request: Request) -> Any:
+    """Tier-0 has one local provider; external providers are schema-ready only."""
+    return request.app.state.identity_providers["local"]
+
+
+def get_uow_factory(request: Request) -> UnitOfWorkFactory:
+    factory = request.app.state.uow_factory
+    if factory is None:
+        raise ApplicationError("database_unavailable", status=503)
+    return factory
+
+
+def get_session_context(
+    request: Request,
+    clock: Annotated[Any, Depends(get_clock)],
+    tokens: Annotated[SessionTokenCodec, Depends(get_tokens)],
+    uow_factory: Annotated[UnitOfWorkFactory, Depends(get_uow_factory)],
+) -> SessionContext:
+    use_case = AuthenticateSession(
+        uow_factory,
+        tokens=tokens,
+        demo_mode=bool(get_settings(request).demo_mode),
+    )
+    return use_case.execute(
+        cookie_value=request.cookies.get(SESSION_COOKIE),
+        now=clock.now(),
+        request_id=getattr(request.state, "request_id", None),
+    )
+
+
+CurrentSession = Annotated[SessionContext, Depends(get_session_context)]
+
+
+def require_csrf(request: Request, current: CurrentSession) -> None:
+    """Validate the CSRF token and, when present, the browser origin."""
+    header = request.headers.get("X-CSRF-Token")
+    if not header:
+        raise AuthenticationFailed("csrf_failed", status=403)
+    tokens: SessionTokenCodec = request.app.state.tokens
+    if not hmac.compare_digest(tokens.token_hash(header), current.session.csrf_hash):
+        raise AuthenticationFailed("csrf_failed", status=403)
+    _check_origin(request)
+
+
+def _check_origin(request: Request) -> None:
+    origin = request.headers.get("origin") or request.headers.get("referer")
+    if not origin:
+        return
+    parsed = urlsplit(origin)
+    base = request.base_url
+    if (parsed.scheme, parsed.netloc) != (base.scheme, base.netloc):
+        raise AuthenticationFailed("csrf_failed", status=403)
+
+
+def client_ip(request: Request) -> str | None:
+    if request.client is None:
+        return None
+    try:
+        return str(ipaddress.ip_address(request.client.host))
+    except ValueError:
+        return None
+
+
+def user_agent(request: Request) -> str | None:
+    return request.headers.get("user-agent")
