@@ -12,6 +12,8 @@ from typing import Any
 from uuid import UUID
 
 from staffloop.domain.absences.absence_type import AbsenceCode
+from staffloop.domain.policy.ast import to_mapping
+from staffloop.infrastructure.policy.files import load_policy_documents
 
 CREATED_AT = datetime(2025, 12, 1, tzinfo=UTC)
 POLICY_ID = UUID("0f000000-0000-4000-8000-000000000001")
@@ -153,6 +155,39 @@ def approval_rows(
                 "comment": spec.get("comment"),
                 "created_at": datetime(2026, 6, 1, tzinfo=UTC),
                 "updated_at": datetime(2026, 6, 1, tzinfo=UTC),
+                "version": 0,
+            }
+        )
+    return rows
+
+
+def policy_rule_id(index: int) -> UUID:
+    return UUID(f"10000000-0000-4000-8000-{index:012d}")
+
+
+def policy_rule_rows(policy_id: UUID) -> list[dict[str, Any]]:
+    """Persist the executable v1 rule catalogue from the config source of truth."""
+    document = next(
+        item
+        for item in load_policy_documents()
+        if item.policy_id == "leave_approval" and item.version == 1
+    )
+    rows: list[dict[str, Any]] = []
+    for index, rule in enumerate(document.rules_by_priority, start=1):
+        rows.append(
+            {
+                "id": policy_rule_id(index),
+                "approval_policy_id": policy_id,
+                "code": rule.id,
+                "priority": rule.priority,
+                "condition": to_mapping(rule.when) if rule.when is not None else {},
+                "outcome": rule.outcome.value,
+                "reason_code": rule.reason_code,
+                "explanation_key": f"policy.reason.{rule.reason_code.lower()}",
+                "stop_processing": True,
+                "is_fallback": rule.is_fallback,
+                "created_at": CREATED_AT,
+                "updated_at": CREATED_AT,
                 "version": 0,
             }
         )

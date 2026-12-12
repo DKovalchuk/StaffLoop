@@ -86,6 +86,7 @@ from staffloop.bootstrap.seed.requests import (
     approval_id,
     approval_rows,
     policy_row,
+    policy_rule_rows,
     request_id,
     request_rows,
 )
@@ -128,7 +129,12 @@ from staffloop.infrastructure.db.tables.people import (
     work_schedules,
 )
 from staffloop.infrastructure.db.tables.platform import demo_state
-from staffloop.infrastructure.db.tables.requests import approval_policies, approvals, requests
+from staffloop.infrastructure.db.tables.requests import (
+    approval_policies,
+    approvals,
+    policy_rules,
+    requests,
+)
 from staffloop.infrastructure.db.tables.scheduling import blackout_periods, coverage_requirements
 
 # Migration 0002 owns these lookup/dictionary rows. Demo reset truncates demo data, not the
@@ -593,6 +599,7 @@ def _seed_requests(
     policy = policy_row(context.organization_id)
     policy["id"] = existing_policies.get((policy["code"], policy["version_no"]), policy["id"])
     _upsert(connection, approval_policies, [policy], ["id"])
+    _upsert(connection, policy_rules, policy_rule_rows(policy["id"]), ["id"])
 
     resolved_users = cast(dict[int, UUID], user_ids)
     request_rows_data = request_rows(

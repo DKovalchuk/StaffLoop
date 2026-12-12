@@ -94,6 +94,7 @@ def test_seed_loads_identity_rbac_and_reference_data(migrated_db: MigratedDb) ->
     assert count(migrated_db.engine, "absence_types") == 7
     assert count(migrated_db.engine, "accrual_rules") == 3
     assert count(migrated_db.engine, "delegation_rules") == 1
+    assert count(migrated_db.engine, "policy_rules") == 25
 
     with migrated_db.engine.connect() as connection:
         demo = connection.execute(

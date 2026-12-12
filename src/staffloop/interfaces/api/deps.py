@@ -51,6 +51,13 @@ def get_identity_provider(request: Request) -> Any:
     return request.app.state.identity_providers["local"]
 
 
+def get_policies(request: Request) -> Any:
+    policies = request.app.state.policies
+    if policies is None:
+        raise ApplicationError("database_unavailable", status=503)
+    return policies
+
+
 def get_uow_factory(request: Request) -> UnitOfWorkFactory:
     factory = request.app.state.uow_factory
     if factory is None:
