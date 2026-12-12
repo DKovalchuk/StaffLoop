@@ -2,8 +2,11 @@
 
 from __future__ import annotations
 
+from uuid import UUID
+
 import pytest
 
+from staffloop.bootstrap.seed.absences import ABSENCE_TYPE_IDS
 from staffloop.bootstrap.seed.catalogues import (
     AUTH_PROVIDERS,
     LABELS,
@@ -20,6 +23,7 @@ from staffloop.bootstrap.seed.runner import (
     ensure_demo_reset_allowed,
 )
 from staffloop.bootstrap.settings import Settings
+from staffloop.domain.absences.absence_type import AbsenceCode
 from staffloop.domain.administration.catalogue import PERMISSION_CODES
 from staffloop.domain.platform.reference import (
     ReferenceCatalog,
@@ -123,3 +127,16 @@ def test_demo_reset_guard_fails_closed() -> None:
 def test_demo_reset_fails_closed_without_explicit_authorization() -> None:
     with pytest.raises(DemoResetForbidden):
         demo_reset(None)  # type: ignore[arg-type]
+
+
+def test_absence_type_ids_are_explicit_and_stable() -> None:
+    expected = {
+        AbsenceCode.ANNUAL: UUID("0a000000-0000-4000-8000-000000000001"),
+        AbsenceCode.SICK: UUID("0a000000-0000-4000-8000-000000000002"),
+        AbsenceCode.UNPAID: UUID("0a000000-0000-4000-8000-000000000003"),
+        AbsenceCode.MATERNITY: UUID("0a000000-0000-4000-8000-000000000004"),
+        AbsenceCode.PARENTAL_PAID: UUID("0a000000-0000-4000-8000-000000000005"),
+        AbsenceCode.PARENTAL_UNPAID: UUID("0a000000-0000-4000-8000-000000000006"),
+        AbsenceCode.TIME_OFF: UUID("0a000000-0000-4000-8000-000000000007"),
+    }
+    assert expected == ABSENCE_TYPE_IDS

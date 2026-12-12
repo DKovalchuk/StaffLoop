@@ -3,18 +3,25 @@
 from __future__ import annotations
 
 from datetime import UTC, datetime
+from decimal import Decimal
 from pathlib import Path
+from uuid import uuid4
 
 import pytest
 import yaml
-from sqlalchemy import text
+from sqlalchemy import insert, text
 from sqlalchemy.orm import Session
 
+from staffloop.bootstrap.seed.absences import (
+    absence_type_rows,
+    accrual_rule_rows,
+)
 from staffloop.bootstrap.seed.personas import (
     ASSIGNMENTS,
     AUTH_IDENTITIES,
     DOCS_UNIT_ID,
     FIN_UNIT_ID,
+    ORG_ID,
     ROLE_IDS,
     USERS_ROWS,
     user_id,
@@ -23,6 +30,8 @@ from staffloop.bootstrap.seed.runner import demo_reset, seed_all
 from staffloop.domain.absences.absence_type import ABSENCE_TYPES, AbsenceCode
 from staffloop.domain.platform.reference import missing_labels
 from staffloop.infrastructure.db.repositories.reference import SqlReferenceRepository
+from staffloop.infrastructure.db.tables.absences import absence_types, accrual_rules
+from staffloop.infrastructure.db.tables.identity_access import organizations
 from tests.integration.support import MigratedDb
 
 pytestmark = pytest.mark.integration
@@ -36,7 +45,7 @@ def count(engine: object, table: str) -> int:
 def test_seed_loads_identity_rbac_and_reference_data(migrated_db: MigratedDb) -> None:
     report = seed_all(migrated_db.engine)
 
-    assert report.version == "2.0.0"
+    assert report.version == "2.1.0"
     assert report.users == 14
     assert report.auth_identities == 14
     assert report.assignments == 14
@@ -44,6 +53,9 @@ def test_seed_loads_identity_rbac_and_reference_data(migrated_db: MigratedDb) ->
     assert report.permissions == 40
     assert report.role_permissions == 79
     assert report.reference_labels == 129
+    assert report.absence_types == 7
+    assert report.accrual_rules == 3
+    assert report.delegation_rules == 1
 
     assert count(migrated_db.engine, "organizations") == 1
     assert count(migrated_db.engine, "org_units") == 4
@@ -57,6 +69,9 @@ def test_seed_loads_identity_rbac_and_reference_data(migrated_db: MigratedDb) ->
     assert count(migrated_db.engine, "reference_labels") == 129
     assert count(migrated_db.engine, "locales") == 3
     assert count(migrated_db.engine, "auth_providers") == 4
+    assert count(migrated_db.engine, "absence_types") == 7
+    assert count(migrated_db.engine, "accrual_rules") == 3
+    assert count(migrated_db.engine, "delegation_rules") == 1
 
     with migrated_db.engine.connect() as connection:
         demo = connection.execute(
@@ -83,10 +98,19 @@ def test_seed_loads_identity_rbac_and_reference_data(migrated_db: MigratedDb) ->
             text("SELECT scope_id FROM user_role_assignments WHERE user_id = :id"),
             {"id": user_id(11)},
         ).scalar_one()
+        delegation = connection.execute(
+            text(
+                "SELECT delegator_user_id, delegate_user_id, scope, reason_code, "
+                "starts_at, ends_at FROM delegation_rules"
+            )
+        ).one()
+        maternity_verify = connection.execute(
+            text("SELECT verify FROM absence_types WHERE code = 'maternity'")
+        ).scalar_one()
 
-    assert demo.seed_version == "2.0.0"
+    assert demo.seed_version == "2.1.0"
     assert demo.clock_instant == datetime(2026, 6, 15, 6, 0, tzinfo=UTC)
-    assert demo.seed_slice == "identity_rbac_reference"
+    assert demo.seed_slice == "identity_rbac_reference_absences"
     assert hr.status == "disabled"
     assert hr.deactivated_at is not None
     assert hr.deactivation_reason == "maternity_leave_delegation"
@@ -94,6 +118,12 @@ def test_seed_loads_identity_rbac_and_reference_data(migrated_db: MigratedDb) ->
     assert director_role.scope_type == "company"
     assert manager_scope == DOCS_UNIT_ID
     assert other_manager_scope == FIN_UNIT_ID
+    assert delegation.delegator_user_id == user_id(2)
+    assert delegation.delegate_user_id == user_id(1)
+    assert delegation.scope == "all"
+    assert delegation.reason_code == "maternity_leave"
+    assert delegation.starts_at == datetime(2026, 4, 1, 21, 0, tzinfo=UTC)
+    assert maternity_verify is True
 
 
 def test_seed_is_idempotent_and_preserves_the_demo_clock(migrated_db: MigratedDb) -> None:
@@ -103,6 +133,9 @@ def test_seed_is_idempotent_and_preserves_the_demo_clock(migrated_db: MigratedDb
         "identities": count(migrated_db.engine, "auth_identities"),
         "assignments": count(migrated_db.engine, "user_role_assignments"),
         "labels": count(migrated_db.engine, "reference_labels"),
+        "absence_types": count(migrated_db.engine, "absence_types"),
+        "accrual_rules": count(migrated_db.engine, "accrual_rules"),
+        "delegation_rules": count(migrated_db.engine, "delegation_rules"),
     }
 
     with migrated_db.engine.begin() as connection:
@@ -132,6 +165,9 @@ def test_seed_is_idempotent_and_preserves_the_demo_clock(migrated_db: MigratedDb
     assert count(migrated_db.engine, "auth_identities") == first_counts["identities"]
     assert count(migrated_db.engine, "user_role_assignments") == first_counts["assignments"]
     assert count(migrated_db.engine, "reference_labels") == first_counts["labels"]
+    assert count(migrated_db.engine, "absence_types") == first_counts["absence_types"]
+    assert count(migrated_db.engine, "accrual_rules") == first_counts["accrual_rules"]
+    assert count(migrated_db.engine, "delegation_rules") == first_counts["delegation_rules"]
 
     with migrated_db.engine.connect() as connection:
         clock = connection.execute(text("SELECT clock_instant FROM demo_state")).scalar_one()
@@ -176,6 +212,9 @@ def test_demo_reset_restores_the_seed(migrated_db: MigratedDb) -> None:
     assert count(migrated_db.engine, "export_kinds") == 2
     assert count(migrated_db.engine, "pay_codes") == 9
     assert count(migrated_db.engine, "reference_namespaces") >= 40
+    assert count(migrated_db.engine, "absence_types") == 7
+    assert count(migrated_db.engine, "accrual_rules") == 3
+    assert count(migrated_db.engine, "delegation_rules") == 1
 
 
 def test_reference_fallback_and_completeness(migrated_db: MigratedDb) -> None:
@@ -376,3 +415,118 @@ def test_absence_type_seed_metadata_matches_presets(migrated_db: MigratedDb) -> 
         assert row["verify"] is absence_type.verify
         assert row["pending_reform"] is absence_type.pending_reform
         assert row["document_gate"] is absence_type.document_gate
+
+
+def test_seeded_absence_rows_match_spec_06(migrated_db: MigratedDb) -> None:
+    seed_all(migrated_db.engine)
+    spec = yaml.safe_load((Path(__file__).resolve().parents[2] / "SPEC/06_SEED.yaml").read_text())
+    spec_types = {row["code"]: row for row in spec["seed"]["absence_types"]}
+    spec_rules = {row["code"]: row for row in spec["seed"]["accrual_rules"]}
+    spec_delegation = spec["seed"]["delegation_rules"][0]
+
+    with migrated_db.engine.connect() as connection:
+        type_rows = connection.execute(text("SELECT * FROM absence_types")).mappings().all()
+        rule_rows = connection.execute(text("SELECT * FROM accrual_rules")).mappings().all()
+        delegation = connection.execute(text("SELECT * FROM delegation_rules")).mappings().one()
+
+    assert len(type_rows) == 7
+    for row in type_rows:
+        expected = spec_types[row["code"]]
+        assert str(row["id"]) == expected["id"]
+        assert str(row["organization_id"]) == expected["organization_id"]
+        for field in (
+            "unit",
+            "requires_approval",
+            "requires_documents",
+            "document_kind",
+            "document_gate",
+            "coverage_alert",
+            "paid",
+            "statutory",
+            "policy_only",
+            "max_days_per_year",
+            "max_days_per_request",
+            "min_split_part_days",
+            "payment_config",
+            "variants",
+            "legal_basis",
+            "source_ref",
+            "verify",
+            "pending_reform",
+            "is_active",
+        ):
+            actual = row[field]
+            wanted = expected.get(field)
+            if field in {"max_days_per_year", "max_days_per_request", "min_split_part_days"}:
+                assert actual == (Decimal(str(wanted)) if wanted is not None else None), (
+                    row["code"],
+                    field,
+                )
+            else:
+                assert actual == wanted, (row["code"], field)
+
+    assert len(rule_rows) == 3
+    for row in rule_rows:
+        expected = spec_rules[row["code"]]
+        assert str(row["id"]) == expected["id"]
+        assert str(row["absence_type_id"]) == expected["absence_type_id"]
+        assert row["method"] == expected["method"]
+        assert row["days_per_year"] == Decimal(str(expected["days_per_year"]))
+        assert row["waiting_period_months"] == expected["waiting_period_months"]
+        assert row["prorate_by_fte"] is expected["prorate_by_fte"]
+        assert row["effective_from"].isoformat() == expected["effective_from"]
+        assert row["legal_basis"] == expected["legal_basis"]
+        assert row["source_ref"] == expected["source_ref"]
+        assert row["verify"] is expected["verify"]
+        assert row["pending_reform"] is expected["pending_reform"]
+        assert row["is_active"] is expected["is_active"]
+
+    assert str(delegation["id"]) == spec_delegation["id"]
+    assert str(delegation["organization_id"]) == spec_delegation["organization_id"]
+    assert str(delegation["delegator_user_id"]) == spec_delegation["delegator_user_id"]
+    assert str(delegation["delegate_user_id"]) == spec_delegation["delegate_user_id"]
+    assert str(delegation["created_by_user_id"]) == spec_delegation["created_by_user_id"]
+    assert delegation["scope"] == spec_delegation["scope"]
+    assert delegation["reason_code"] == spec_delegation["reason_code"]
+    assert delegation["reason"] == spec_delegation["reason"]
+    assert delegation["starts_at"] == datetime.fromisoformat(spec_delegation["starts_at"])
+    assert delegation["ends_at"] == datetime.fromisoformat(spec_delegation["ends_at"])
+    assert delegation["is_active"] is spec_delegation["is_active"]
+    assert delegation["revoked_at"] is None
+
+
+def test_seed_reuses_existing_absence_ids(migrated_db: MigratedDb) -> None:
+    existing_type = uuid4()
+    existing_rule = uuid4()
+    with migrated_db.engine.begin() as connection:
+        connection.execute(
+            insert(organizations).values(
+                id=ORG_ID,
+                code="STAFFLOOP-DEMO",
+                name="Demo",
+                legal_name="Demo SRL",
+                country_code="MD",
+            )
+        )
+        type_row = absence_type_rows(ORG_ID)[0]
+        type_row["id"] = existing_type
+        connection.execute(insert(absence_types).values(**type_row))
+        rule_row = accrual_rule_rows(ORG_ID)[0]
+        rule_row["id"] = existing_rule
+        rule_row["absence_type_id"] = existing_type
+        connection.execute(insert(accrual_rules).values(**rule_row))
+
+    seed_all(migrated_db.engine)
+
+    with migrated_db.engine.connect() as connection:
+        type_id = connection.execute(
+            text("SELECT id FROM absence_types WHERE code = 'annual'")
+        ).scalar_one()
+        rule = connection.execute(
+            text("SELECT id, absence_type_id FROM accrual_rules WHERE code = 'AR-ANNUAL-2026'")
+        ).one()
+    assert type_id == existing_type
+    assert rule.id == existing_rule
+    assert rule.absence_type_id == existing_type
+    assert count(migrated_db.engine, "absence_types") == 7
+    assert count(migrated_db.engine, "accrual_rules") == 3

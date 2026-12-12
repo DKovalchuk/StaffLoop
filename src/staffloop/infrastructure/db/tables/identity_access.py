@@ -163,3 +163,27 @@ user_sessions = sa.Table(
     sa.Column("ip_address", INET, nullable=True),
     sa.Column("user_agent", sa.Text, nullable=True),
 )
+
+delegation_rules = sa.Table(
+    "delegation_rules",
+    Base.metadata,
+    sa.Column("id", sa.Uuid, primary_key=True),
+    sa.Column("organization_id", sa.Uuid, nullable=False),
+    sa.Column("delegator_user_id", sa.Uuid, nullable=False),
+    sa.Column("delegate_user_id", sa.Uuid, nullable=False),
+    sa.Column("scope", sa.Text, nullable=False),
+    sa.Column("reason_code", sa.Text, nullable=False),
+    sa.Column("reason", sa.Text, nullable=True),
+    sa.Column("starts_at", sa.DateTime(timezone=True), nullable=False),
+    sa.Column("ends_at", sa.DateTime(timezone=True), nullable=False),
+    sa.Column("is_active", sa.Boolean, nullable=False),
+    sa.Column("revoked_at", sa.DateTime(timezone=True), nullable=True),
+    sa.Column("created_by_user_id", sa.Uuid, nullable=False),
+    sa.Column(
+        "created_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.text("now()")
+    ),
+    sa.Column(
+        "updated_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.text("now()")
+    ),
+    sa.Column("version", sa.Integer, nullable=False, server_default=sa.text("0")),
+)

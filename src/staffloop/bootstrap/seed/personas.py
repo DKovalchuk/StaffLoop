@@ -450,7 +450,7 @@ DEMO_STATE: dict[str, object] = {
         "delegate_user_id": str(user_id(1)),
         "director_user_id": str(user_id(1)),
         "owner_user_id": str(user_id(14)),
-        "seed_slice": "identity_rbac_reference",
+        "seed_slice": "identity_rbac_reference_absences",
     },
     "ledger_seq": 0,
     "reset_count": 0,

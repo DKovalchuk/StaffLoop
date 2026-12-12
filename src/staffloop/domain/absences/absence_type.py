@@ -134,7 +134,7 @@ def _sick() -> AbsenceType:
         paid=True,
         statutory=True,
         policy_only=False,
-        legal_basis="Sick pay rules and CNAS FAQ; no Codul muncii article for the split",
+        legal_basis="Sick pay rules and CNAS FAQ; the brief identifies no Codul muncii article for the split",
         source_ref="SPEC/03_POLICIES.yaml#sick_flow",
         document_kind="medical_certificate",
         payment_config={

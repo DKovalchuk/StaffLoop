@@ -17,6 +17,12 @@ from sqlalchemy import Engine, delete, func, select, text
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.engine import Connection
 
+from staffloop.bootstrap.seed.absences import (
+    ACCRUAL_RULE_TYPES,
+    absence_type_rows,
+    accrual_rule_rows,
+    delegation_rule_rows,
+)
 from staffloop.bootstrap.seed.catalogues import (
     AUTH_PROVIDERS,
     LABELS,
@@ -40,6 +46,7 @@ from staffloop.bootstrap.seed.personas import (
     USERS_ROWS,
 )
 from staffloop.bootstrap.settings import Settings
+from staffloop.infrastructure.db.tables.absences import absence_types, accrual_rules
 from staffloop.infrastructure.db.tables.administration import (
     locales,
     permissions,
@@ -52,6 +59,7 @@ from staffloop.infrastructure.db.tables.administration import (
 from staffloop.infrastructure.db.tables.identity_access import (
     auth_identities,
     auth_providers,
+    delegation_rules,
     org_units,
     organizations,
     people,
@@ -98,6 +106,9 @@ class SeedReport:
     people: int
     users: int
     auth_identities: int
+    absence_types: int
+    accrual_rules: int
+    delegation_rules: int
     roles: int
     permissions: int
     role_permissions: int
@@ -224,6 +235,50 @@ def _seed_organization(connection: Connection) -> SeedContext:
         unit_ids=unit_ids,
         unit_ids_by_id=unit_ids_by_id,
         person_ids=person_ids,
+    )
+
+
+def _seed_absence_data(connection: Connection, context: SeedContext) -> None:
+    existing_types = {
+        row.code: row.id
+        for row in connection.execute(
+            select(absence_types.c.id, absence_types.c.code).where(
+                absence_types.c.organization_id == context.organization_id
+            )
+        )
+    }
+    type_rows = absence_type_rows(context.organization_id)
+    for row in type_rows:
+        row["id"] = existing_types.get(str(row["code"]), row["id"])
+    _upsert(connection, absence_types, type_rows, ["id"])
+
+    existing_rules = {
+        row.code: row.id
+        for row in connection.execute(
+            select(accrual_rules.c.id, accrual_rules.c.code).where(
+                accrual_rules.c.organization_id == context.organization_id
+            )
+        )
+    }
+    rule_rows = accrual_rule_rows(context.organization_id)
+    for row in rule_rows:
+        row["id"] = existing_rules.get(str(row["code"]), row["id"])
+    # Accrual rows reference deterministic type ids; remap to resolved type ids.
+    type_id_by_code = {str(row["code"]): row["id"] for row in type_rows}
+    for row in rule_rows:
+        type_code = ACCRUAL_RULE_TYPES[str(row["code"])].value
+        row["absence_type_id"] = type_id_by_code[type_code]
+    _upsert(connection, accrual_rules, rule_rows, ["id"])
+
+
+def _seed_delegation(
+    connection: Connection, context: SeedContext, user_ids: dict[int, sa.Uuid]
+) -> None:
+    _upsert(
+        connection,
+        delegation_rules,
+        delegation_rule_rows(context.organization_id, cast(dict[int, UUID], user_ids)),
+        ["id"],
     )
 
 
@@ -400,9 +455,11 @@ def seed_all(engine: Engine) -> SeedReport:
     with engine.begin() as connection:
         _seed_reference_catalogue(connection)
         context = _seed_organization(connection)
+        _seed_absence_data(connection, context)
         role_ids = _seed_roles(connection, context.organization_id)
         _seed_labels(connection)
         user_ids = _seed_accounts(connection, context, role_ids)
+        _seed_delegation(connection, context, user_ids)
         _seed_demo_state(connection, context, user_ids)
     return SeedReport(
         version=SEED_VERSION,
@@ -411,6 +468,9 @@ def seed_all(engine: Engine) -> SeedReport:
         people=len(PEOPLE_ROWS),
         users=len(USERS_ROWS),
         auth_identities=len(AUTH_IDENTITIES),
+        absence_types=len(absence_type_rows(context.organization_id)),
+        accrual_rules=len(accrual_rule_rows(context.organization_id)),
+        delegation_rules=1,
         roles=len(ROLE_SEEDS),
         permissions=len(PERMISSIONS),
         role_permissions=sum(len(role.permission_codes) for role in ROLE_SEEDS),
