@@ -20,9 +20,12 @@ that is read for profiles and lists.
    NULL`).
 2. **`users`** is the account anchor: `person_id`, `status`, `preferred_locale`, `is_demo`,
    `last_login_at`, `deactivated_at/reason`, `version`. It stores no email, password, or role.
-3. **`auth_identities`** stores `(user_id, provider, issuer, subject, email_at_provider,
-   email_verified)`. `subject` is the stable provider identifier; email is an attribute, never a
-   key. Unique `(provider, issuer, subject)`; unique `(user_id, provider, issuer)`.
+3. **`auth_identities`** stores `(organization_id, user_id, provider, issuer, subject,
+   email_at_provider, email_verified)`. `subject` is the stable provider identifier. Unique
+   `(provider, issuer, subject)`; unique `(user_id, provider, issuer)`. For the `local`
+   provider, `email_at_provider` is the login handle, so it has a partial unique index
+   `(organization_id, lower(email_at_provider)) WHERE provider = 'local'`. For OIDC/SAML/LDAP
+   the email is an attribute, not a key.
 4. **`local_credentials`** stores the local password hash (PHC string with embedded salt),
    algorithm, update time, failed attempts, and lockout. One row per user, only for local auth.
 5. **`user_sessions`** stores a SHA-256 hash of the session token, CSRF hash, idle/absolute

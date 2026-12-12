@@ -49,11 +49,14 @@ users 1 ─── 0..n user_sessions
 - **`users`** — аккаунт: `person_id`, `organization_id`, `status`, `preferred_locale`,
   `is_demo`, `last_login_at`, `deactivated_at/reason`, `version`. Уникально
   `(organization_id, person_id)`.
-- **`auth_identities`** — `user_id`, `provider` (FK на `auth_providers`), `issuer`,
-  `subject`, `email_at_provider`, `email_verified`, `created_at`, `last_used_at`.
+- **`auth_identities`** — `organization_id`, `user_id`, `provider` (FK на `auth_providers`),
+  `issuer`, `subject`, `email_at_provider`, `email_verified`, `created_at`, `last_used_at`.
   Уникально `(provider, issuer, subject)`; уникально `(user_id, provider, issuer)`.
-  `subject` — стабильный идентификатор у провайдера (OIDC `sub`, LDAP `entryUUID`), email
-  провайдера — только атрибут, не ключ.
+  `subject` — стабильный идентификатор у провайдера (OIDC `sub`, LDAP `entryUUID`).
+  Для `local` провайдера `email_at_provider` — логин, поэтому добавляется частичный
+  уникальный индекс `(organization_id, lower(email_at_provider)) WHERE provider = 'local'`.
+  Для OIDC/SAML/LDAP email — атрибут, не ключ: один человек может иметь несколько
+  корпоративных идентичностей, а смена почты не должна ломать вход.
 - **`local_credentials`** — `user_id PK`, `password_hash`, `password_algo`,
   `password_updated_at`, `must_change`, `failed_attempts`, `locked_until`. Отдельная таблица:
   секреты не попадают в выборки профилей; можно ограничить права и аудит.
