@@ -7,7 +7,13 @@ from sqlalchemy.orm import Session
 
 from staffloop.infrastructure.audit.sql import SqlAuditLog
 from staffloop.infrastructure.db.repositories.access import SqlAccessDirectory
+from staffloop.infrastructure.db.repositories.administration import (
+    SqlRoleRepository,
+    SqlUserRoleAssignmentRepository,
+)
 from staffloop.infrastructure.db.repositories.delegation import SqlDelegationRepository
+from staffloop.infrastructure.db.repositories.idempotency import SqlIdempotencyStore
+from staffloop.infrastructure.db.repositories.reference import SqlReferenceRepository
 from staffloop.infrastructure.db.repositories.user import (
     SqlUserRepository,
     SqlUserSessionRepository,
@@ -22,10 +28,14 @@ class SqlUnitOfWork:
         self._session = Session(engine)
         self.users = SqlUserRepository(self._session)
         self.sessions = SqlUserSessionRepository(self._session)
+        self.roles = SqlRoleRepository(self._session)
+        self.assignments = SqlUserRoleAssignmentRepository(self._session)
         self.delegations = SqlDelegationRepository(self._session)
+        self.references = SqlReferenceRepository(self._session)
         self.directory = SqlAccessDirectory(self._session)
         self.audit = SqlAuditLog(self._session)
         self.events = SqlEventLog(self._session)
+        self.idempotency = SqlIdempotencyStore(self._session)
 
     def __enter__(self) -> SqlUnitOfWork:
         return self

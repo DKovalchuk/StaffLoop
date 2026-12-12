@@ -1,0 +1,1 @@
+"""Administration application use cases."""

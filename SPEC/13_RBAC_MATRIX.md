@@ -112,7 +112,16 @@ configurable dictionaries (`delegation_scopes`, `delegation_reasons`, `document_
 storage and read models (see ADR-0013). The admin API is T03; the UI is T07. There is no
 separate "super-admin" screen in Tier-0. Every mutation is authorized by `admin.*`, written
 with an idempotency key, optimistic locking, an audit entry, and a `role.updated` /
-`reference.updated` outbox event that invalidates the permission cache.
+`reference.updated` event that invalidates the permission cache. The canonical routes are
+`GET /admin/roles`, `PUT /admin/roles/{code}/permissions`, `GET, POST /admin/assignments`,
+`POST /admin/assignments/{id}/revoke`, `GET /admin/reference-labels`, and
+`PUT /admin/reference-labels/{namespace}/{item}/{locale}` (endpoint map rows 39–44).
+
+No seeded system role carries `admin.*`: administration is a separate, custom role with an
+explicit company-scoped assignment, audited like any other grant. A narrowed (`self` or
+`org_unit`) assignment of an `admin.*` role is rejected by the admin API and fails closed at
+authorization time with `403 forbidden`. Bootstrapping that first administrator is an
+operational step (seed or migration), not an implicit owner permission.
 
 ## 4. Scopes
 
@@ -340,6 +349,12 @@ operational role unless the cell says otherwise.
 | 36 | `GET /readyz` | public | none | exempt | none | readiness |
 | 37 | `GET /metrics` | internal network | none | exempt | none | Prometheus |
 | 38 | `GET /version` | public | none | exempt | none | build metadata |
+| 39 | `GET /admin/roles` | any role holding `admin.role.manage` | company | n/a | read | permission matrix, no UI |
+| 40 | `PUT /admin/roles/{code}/permissions` | any role holding `admin.role.manage` | company | required | mutation + event | catalogue codes only; optimistic lock |
+| 41 | `GET /admin/assignments` | any role holding `admin.assignment.manage` | company | n/a | read | filter by `user_id` |
+| 42 | `POST /admin/assignments` | any role holding `admin.assignment.manage` | company | required | mutation + event | scope + validity window |
+| 43 | `POST /admin/assignments/{id}/revoke` | any role holding `admin.assignment.manage` | company | required | mutation + event | closes `valid_to`; history kept |
+| 44 | `GET, PUT /admin/reference-labels` | any role holding `admin.reference.manage` | company | PUT required | read / mutation + event | namespace, item, locale; validated |
 
 ### 9.1 Action summary
 
@@ -448,6 +463,11 @@ must be present in `specs/features/AC-09-rbac.feature` and the integration suite
 14. Candidate token can accept only its own offer; a second key returns
     `offer_already_accepted`; an expired token returns `offer_expired`.
 15. Export token is single-use, expires in 300 seconds, and is bound to period/kind/principal.
+16. Admin API: a user without `admin.*` receives `403 forbidden` on every admin route and the
+    denial is audited with actor and role; `admin.*` is valid only on a company-scoped
+    assignment. An administrator can read and change the role matrix, grant/revoke a scoped
+    assignment with optimistic locking and idempotency, and upsert a reference label. `owner`
+    does not gain `admin.*` by role.
 
 ## 13. Traceability
 
@@ -458,7 +478,7 @@ must be present in `specs/features/AC-09-rbac.feature` and the integration suite
 | AC-12 agent tools | 15 tool rows, scopes, two-phase | this file §10; `12_AGENT_TOOLS.yaml` |
 | AC-04 medical minimization | ABAC table §6.4, exports and calendar rows | this file §6.4, §9 rows 23–25 |
 | AC-10 audit replay | audit reads/verification | row 29; `04_API.yaml` `x-audit` |
-| T03 auth/RBAC | Phase 1 implementation | `09_TASKS.yaml` T03; endpoint map rows 1–3, 8–9 |
+| T03 auth/RBAC/admin API | Phase 1 implementation | `09_TASKS.yaml` T03; endpoint map rows 1–3, 8–9, 39–44 |
 
 ## 14. Open issues and assumptions for the lead
 
@@ -476,3 +496,7 @@ must be present in `specs/features/AC-09-rbac.feature` and the integration suite
    the tool surface; if parity is required, change both SPEC files together.
 5. **Manager medical visibility.** Managers see sick category and dates but not certificate
    metadata; this is stricter than “HR/director” in AC-04 and is the privacy default.
+6. **Administrator bootstrap.** No system role has `admin.*`. The first administrator role and
+   assignment must be provisioned by the seed or an operator migration; the admin API cannot
+   bootstrap itself. Adding an `admin` system role would change the six-role baseline and
+   needs a lead decision.
