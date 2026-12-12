@@ -6,11 +6,17 @@ from sqlalchemy import Engine
 from sqlalchemy.orm import Session
 
 from staffloop.infrastructure.audit.sql import SqlAuditLog
+from staffloop.infrastructure.db.repositories.absence import (
+    SqlAbsenceRepository,
+    SqlAbsenceTypeRepository,
+    SqlLeaveBalanceRepository,
+)
 from staffloop.infrastructure.db.repositories.access import SqlAccessDirectory
 from staffloop.infrastructure.db.repositories.administration import (
     SqlRoleRepository,
     SqlUserRoleAssignmentRepository,
 )
+from staffloop.infrastructure.db.repositories.decision_traces import SqlDecisionTraceRepository
 from staffloop.infrastructure.db.repositories.delegation import SqlDelegationRepository
 from staffloop.infrastructure.db.repositories.employee import SqlEmployeeRepository
 from staffloop.infrastructure.db.repositories.hiring import (
@@ -22,7 +28,12 @@ from staffloop.infrastructure.db.repositories.hiring import (
     SqlRequisitionRepository,
 )
 from staffloop.infrastructure.db.repositories.idempotency import SqlIdempotencyStore
+from staffloop.infrastructure.db.repositories.notifications import SqlNotificationRepository
+from staffloop.infrastructure.db.repositories.outbox import SqlOutboxRepository
+from staffloop.infrastructure.db.repositories.payroll import SqlPayrollRepository
 from staffloop.infrastructure.db.repositories.reference import SqlReferenceRepository
+from staffloop.infrastructure.db.repositories.requests import SqlRequestRepository
+from staffloop.infrastructure.db.repositories.requests_read import SqlRequestReadModel
 from staffloop.infrastructure.db.repositories.user import (
     SqlUserRepository,
     SqlUserSessionRepository,
@@ -52,6 +63,15 @@ class SqlUnitOfWork:
         self.onboarding_tasks = SqlOnboardingTaskRepository(self._session)
         self.scheduling = SqlHiringScheduling(self._session)
         self.provisioning = SqlHireProvisioning(self._session)
+        self.requests = SqlRequestRepository(self._session)
+        self.traces = SqlDecisionTraceRepository(self._session)
+        self.outbox = SqlOutboxRepository(self._session)
+        self.notifications = SqlNotificationRepository(self._session)
+        self.payroll = SqlPayrollRepository(self._session)
+        self.absences = SqlAbsenceRepository(self._session)
+        self.balances = SqlLeaveBalanceRepository(self._session)
+        self.absence_types = SqlAbsenceTypeRepository(self._session)
+        self.request_read = SqlRequestReadModel(self._session)
 
     def __enter__(self) -> SqlUnitOfWork:
         return self

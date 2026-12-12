@@ -88,6 +88,10 @@ def absence_to_domain(row: Any) -> Absence:
         request_id=row.request_id,
         document_id=row.document_id,
         coverage_alert=row.coverage_alert,
+        pay_split=row.pay_split,
+        coverage_snapshot=row.coverage_snapshot,
+        recorded_by_user_id=row.recorded_by_user_id,
+        recorded_at=row.recorded_at,
     )
 
 
@@ -107,5 +111,9 @@ def absence_to_row(absence: Absence) -> dict[str, Any]:
         "hours_count": absence.hours_count,
         "document_id": absence.document_id,
         "coverage_alert": absence.coverage_alert,
+        "pay_split": absence.pay_split,
+        "coverage_snapshot": absence.coverage_snapshot,
+        "recorded_by_user_id": absence.recorded_by_user_id,
+        "recorded_at": absence.recorded_at,
         "version": absence.version,
     }

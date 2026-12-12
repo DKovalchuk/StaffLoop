@@ -141,3 +141,60 @@ idempotency_keys = sa.Table(
     ),
     sa.Column("version", sa.Integer, nullable=False, server_default=sa.text("0")),
 )
+
+outbox_events = sa.Table(
+    "outbox_events",
+    Base.metadata,
+    sa.Column("id", sa.Uuid, primary_key=True),
+    sa.Column("organization_id", sa.Uuid, sa.ForeignKey("organizations.id"), nullable=False),
+    sa.Column("event_id", sa.Uuid, sa.ForeignKey("events.id"), nullable=True, unique=True),
+    sa.Column("aggregate_type", sa.Text, nullable=False),
+    sa.Column("aggregate_id", sa.Uuid, nullable=False),
+    sa.Column("event_type", sa.Text, nullable=False),
+    sa.Column("payload", JSON, nullable=False, server_default=sa.text("'{}'::jsonb")),
+    sa.Column("headers", JSON, nullable=False, server_default=sa.text("'{}'::jsonb")),
+    sa.Column("status", sa.Text, nullable=False, server_default=sa.text("'pending'")),
+    sa.Column("available_at", sa.DateTime(timezone=True), nullable=False),
+    sa.Column("attempts", sa.Integer, nullable=False, server_default=sa.text("0")),
+    sa.Column("max_attempts", sa.Integer, nullable=False, server_default=sa.text("5")),
+    sa.Column("locked_by", sa.Text, nullable=True),
+    sa.Column("locked_at", sa.DateTime(timezone=True), nullable=True),
+    sa.Column("last_error", sa.Text, nullable=True),
+    sa.Column("published_at", sa.DateTime(timezone=True), nullable=True),
+    sa.Column(
+        "created_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.text("now()")
+    ),
+    sa.Column(
+        "updated_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.text("now()")
+    ),
+    sa.Column("version", sa.Integer, nullable=False, server_default=sa.text("0")),
+)
+
+dead_letter_events = sa.Table(
+    "dead_letter_events",
+    Base.metadata,
+    sa.Column("id", sa.Uuid, primary_key=True),
+    sa.Column("organization_id", sa.Uuid, sa.ForeignKey("organizations.id"), nullable=False),
+    sa.Column(
+        "outbox_event_id",
+        sa.Uuid,
+        sa.ForeignKey("outbox_events.id"),
+        nullable=False,
+        unique=True,
+    ),
+    sa.Column("event_type", sa.Text, nullable=False),
+    sa.Column("payload", JSON, nullable=False, server_default=sa.text("'{}'::jsonb")),
+    sa.Column("error_code", sa.Text, nullable=False),
+    sa.Column("error_message", sa.Text, nullable=False),
+    sa.Column("attempts", sa.Integer, nullable=False),
+    sa.Column("failed_at", sa.DateTime(timezone=True), nullable=False),
+    sa.Column("requeued_at", sa.DateTime(timezone=True), nullable=True),
+    sa.Column("requeued_by_user_id", sa.Uuid, nullable=True),
+    sa.Column(
+        "created_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.text("now()")
+    ),
+    sa.Column(
+        "updated_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.text("now()")
+    ),
+    sa.Column("version", sa.Integer, nullable=False, server_default=sa.text("0")),
+)

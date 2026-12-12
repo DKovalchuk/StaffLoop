@@ -3,8 +3,11 @@
 from __future__ import annotations
 
 import sqlalchemy as sa
+from sqlalchemy.dialects import postgresql
 
 from staffloop.infrastructure.db.base import Base
+
+JSON = sa.JSON().with_variant(postgresql.JSONB(), "postgresql")
 
 approval_policies = sa.Table(
     "approval_policies",
@@ -84,6 +87,61 @@ approvals = sa.Table(
     sa.Column("status", sa.Text, nullable=False),
     sa.Column("decided_at", sa.DateTime(timezone=True), nullable=True),
     sa.Column("comment", sa.Text, nullable=True),
+    sa.Column(
+        "created_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.text("now()")
+    ),
+    sa.Column(
+        "updated_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.text("now()")
+    ),
+    sa.Column("version", sa.Integer, nullable=False, server_default=sa.text("0")),
+)
+
+
+decision_traces = sa.Table(
+    "decision_traces",
+    Base.metadata,
+    sa.Column("id", sa.Uuid, primary_key=True),
+    sa.Column("organization_id", sa.Uuid, nullable=False),
+    sa.Column("request_id", sa.Uuid, nullable=False),
+    sa.Column("policy_id", sa.Uuid, nullable=False),
+    sa.Column("policy_version", sa.Integer, nullable=False),
+    sa.Column("policy_effective_from", sa.Date, nullable=False),
+    sa.Column("evaluator_version", sa.Text, nullable=False),
+    sa.Column("evaluated_at", sa.DateTime(timezone=True), nullable=False),
+    sa.Column("actor_user_id", sa.Uuid, nullable=True),
+    sa.Column("correlation_id", sa.Uuid, nullable=True),
+    sa.Column("facts_snapshot", JSON, nullable=False),
+    sa.Column("facts_hash", sa.Text, nullable=False),
+    sa.Column("rules_evaluated", JSON, nullable=False),
+    sa.Column("matched_rule_id", sa.Text, nullable=False),
+    sa.Column("outcome", sa.Text, nullable=False),
+    sa.Column("request_status_after", sa.Text, nullable=False),
+    sa.Column("reason_code", sa.Text, nullable=False),
+    sa.Column("required_role", sa.Text, nullable=True),
+    sa.Column("approver_selector", sa.Text, nullable=True),
+    sa.Column("alternatives", JSON, nullable=True),
+    sa.Column("error", JSON, nullable=True),
+    sa.Column("veto", JSON, nullable=True),
+    sa.Column("duration_ms", sa.Integer, nullable=True),
+    sa.Column(
+        "created_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.text("now()")
+    ),
+)
+
+
+policy_rules = sa.Table(
+    "policy_rules",
+    Base.metadata,
+    sa.Column("id", sa.Uuid, primary_key=True),
+    sa.Column("approval_policy_id", sa.Uuid, nullable=False),
+    sa.Column("code", sa.Text, nullable=False),
+    sa.Column("priority", sa.Integer, nullable=False),
+    sa.Column("condition", JSON, nullable=False),
+    sa.Column("outcome", sa.Text, nullable=False),
+    sa.Column("reason_code", sa.Text, nullable=False),
+    sa.Column("explanation_key", sa.Text, nullable=False),
+    sa.Column("stop_processing", sa.Boolean, nullable=False, server_default=sa.text("true")),
+    sa.Column("is_fallback", sa.Boolean, nullable=False, server_default=sa.text("false")),
     sa.Column(
         "created_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.text("now()")
     ),
