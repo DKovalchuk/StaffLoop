@@ -4,7 +4,7 @@ spec:
   version: 1.0.0
   status: normative
   phase: 0
-  updated: 2026-12-11
+  updated: 2026-12-12
   owner: W1
   jurisdiction: Republic of Moldova
   language: en
@@ -1045,7 +1045,8 @@ outcomes:
     - require_owner maps to pending_director because pending_owner is not a canonical status.
     - auto_approve is allowed only when every guard fact is present and no fail-closed condition is active.
     - record_only is allowed only for sick.
-    - needs_documents is never used for sick; sick documents are tracked after recording.
+    - needs_documents is used for sick before recording (a document gate, never an Approval
+      row) and for maternity/parental; sick documents are tracked after recording.
 
 # ---------------------------------------------------------------------------
 # Absence types

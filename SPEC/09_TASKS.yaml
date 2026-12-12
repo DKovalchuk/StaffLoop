@@ -1,4 +1,4 @@
-spec_version: "1.3.0"
+spec_version: "1.3.4"
 status: phase_1_backlog
 notes: >
   Ordered backlog for Phase 1. One task = one branch/PR. Every task must satisfy the
@@ -91,6 +91,12 @@ tasks:
       - "alternative window generation and deterministic top-3 ranking"
       - "2028 reform fixture switches to 22 working days without code change"
     ac: [AC-02, AC-03, AC-10, AC-15, AC-16]
+    notes: >
+      Conditional completion: T05 delivers the typed AST, effective-dated catalogue,
+      evaluator, trace/replay, veto window, alternatives and the domain-level acceptance.
+      AC-02/AC-03/AC-16 API-bound evidence and T04's balance-consumption clause are
+      verified by T16 after T06/T14; policy/trace persistence and seed regeneration belong
+      to T06.
 
   - id: T06
     title: requests_approvals_outbox_idempotency

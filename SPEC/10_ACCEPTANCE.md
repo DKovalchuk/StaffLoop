@@ -25,6 +25,11 @@ is authoritative for execution, but the change must be reflected here in the sam
 | AC-15 | Effective-dated policy | `AC-15-policy-version.feature` | T05, T14 | unit + acceptance |
 | AC-16 | Leave validity | `AC-16-leave-validity.feature` | T02, T04, T05, T14, T16 | unit + acceptance |
 
+Conditional T05 evidence: T05 delivers the policy-engine, trace/replay, veto and alternatives
+acceptance at the domain boundary for AC-02/AC-03/AC-10/AC-15/AC-16. The API-bound
+AC-02/AC-03/AC-16 evidence is verified by T16, and policy/trace persistence plus seed
+regeneration is owned by T06.
+
 ## AC-01 — Hire end-to-end
 
 Given a seeded requisition and a synthetic candidate, when the CV is parsed (LLM or manual
