@@ -87,9 +87,7 @@ class SqlUserRepository:
             self._session.execute(insert(auth_identities).values(**values))
         else:
             self._session.execute(
-                update(auth_identities)
-                .where(auth_identities.c.id == values["id"])
-                .values(**values)
+                update(auth_identities).where(auth_identities.c.id == values["id"]).values(**values)
             )
 
     def _upsert_credential(self, values: dict[str, Any]) -> None:
