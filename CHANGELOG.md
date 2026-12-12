@@ -8,6 +8,9 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Privacy: the public repository and its rewritten history no longer include the real client
+  name, legal entity or client-site URLs; the demo tenant is synthetic (`Acme Demo`). No
+  functional change.
 - License/IP: Q-02 resolved — the repository is public, copyright remains with Dmitry
   Kovalchuk, and the code/docs/templates/demo assets are licensed under PolyForm
   Noncommercial 1.0.0 (source-available, not OSI open source); ADR-0017 supersedes ADR-0006.
