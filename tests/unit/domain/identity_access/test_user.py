@@ -427,6 +427,11 @@ def test_repr_hides_identity_and_credential_secrets() -> None:
     assert "identities=" not in rendered
     assert "credential=" not in rendered
 
+    identity_rendered = repr(user.identities[0])
+    assert "user@example.invalid" not in identity_rendered
+    assert "subject=" not in identity_rendered
+    assert "email_at_provider=" not in identity_rendered
+
 
 def test_reconstitute_preserves_state_without_events() -> None:
     user = make_user()

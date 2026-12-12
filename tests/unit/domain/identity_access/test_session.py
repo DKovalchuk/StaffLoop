@@ -92,6 +92,15 @@ def test_revoke_before_creation_is_rejected() -> None:
         session.revoke(CREATED - timedelta(seconds=1))
 
 
+def test_repr_hides_token_and_csrf_hashes() -> None:
+    session = make_session()
+    rendered = repr(session)
+    assert TOKEN_HASH not in rendered
+    assert CSRF_HASH not in rendered
+    assert "token_hash" not in rendered
+    assert "csrf_hash" not in rendered
+
+
 def test_token_and_csrf_hashes_must_be_sha256_hex() -> None:
     with pytest.raises(InvariantViolation):
         make_session(token_hash="not-a-hash")
