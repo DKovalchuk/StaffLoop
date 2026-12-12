@@ -1,8 +1,8 @@
 # Production harness (local)
 
 Status: normative for the Tier-0 delivery. StaffLoop is delivered as a local
-production-like Docker Compose stack. There is no public demo and no real staging
-environment.
+production-like Docker Compose stack. Production is local; staging is the same contract on
+port 8001 (`compose.staging.yaml`) and can run locally or on a future self-hosted runner.
 
 ## 1. Goals and non-goals
 
@@ -31,12 +31,21 @@ managed Postgres, real SSO, and a public URL.
 - `migrate` depends on `db` with `condition: service_healthy`.
 - `app` depends on `db` with `condition: service_healthy` and on `migrate` with
   `condition: service_completed_successfully`.
-- The app image is the same image built by `release.yml`; the compose file pins its digest.
+- The app image is the same tested image built once by CI on `main`; the compose file
+  references `${IMAGE:-staffloop:prod}` (digest in a remote environment, local tag for the
+  harness). `release.yml` only retags the tested digest.
 - `app` publishes only `127.0.0.1:8000:8000`. `db` publishes no port. The compose network is
   internal; only the app port is bound to loopback.
 - Named volumes: `db_data` for PostgreSQL, `documents_data` for generated documents. No host
   bind mounts, no `docker.sock`, no host network.
 - The stack requires Docker Compose v2 (the `service_completed_successfully` condition).
+
+### 2.1 Staging
+
+`compose.staging.yaml` mirrors the production contract on `127.0.0.1:8001`, with its own
+`.env.staging`, database and volumes. `make staging-up` builds `staffloop:staging` and starts
+it; `make staging-smoke` checks `/healthz`, `/readyz`, `/version`. The remote path uses the
+same file with `IMAGE=ghcr.io/...@sha256:...` and a migrate job, gated by `CD_ENABLED`.
 
 ## 3. Security baseline
 
@@ -153,7 +162,7 @@ docker compose -f compose.prod.yaml run --rm migrate
 
 | Target | Behaviour |
 |---|---|
-| `make prod-up` | validate `.env.prod`; pull/build the pinned image; `docker compose up -d`; wait for `/readyz`; print the local URL |
+| `make prod-up` | validate `.env.prod`; build the local `staffloop:prod` image; `docker compose up -d`; wait for `/readyz`; print the local URL |
 | `make prod-down` | `docker compose down`; preserve named volumes; do not delete data |
 | `make prod-migrate` | run the one-shot `migrate` service and show its exit status |
 | `make demo-seed` | load `SPEC/06_SEED.yaml` into the migrated database; explicit, not automatic |

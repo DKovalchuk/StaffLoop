@@ -36,6 +36,7 @@
 | D-27 | SSO только схемой и портом; демо — email + пароль | Нужен работающий демо-вход без внешнего IdP, но модель не должна переделываться при подключении OIDC | ADR-0011; `auth_identities` с provider/issuer/subject; `local_credentials` Argon2id; demo credentials генерируются при seed и не коммитятся |
 | D-28 | Отдельного экрана админки в Tier-0 нет | Пока неясен объём функций; перегруженная админка хуже её отсутствия | Роли/назначения/справочники — API T03; UI T07 только при обоснованном объёме |
 | D-29 | Законодательные absence types — только через релиз/политику; админ меняет параметры и переводы | Новый statutory тип без кода и политики — ложная юридическая функция | `absence_types` не расширяется админом; `reference_labels` переводит названия; policy-only типы — по политике |
+| D-30 | Trunk-based без `develop`; контуры — окружения; build once → promote by digest; прод локально | Долгоживущая `develop` создаёт два источника истины и замедляет CD; ветка не заменяет staging/production | ADR-0015; `main` + короткие ветки + опциональный `release/x.y`; `compose.staging`/`compose.prod`; CI собирает образ на main, release продвигает digest; `CD_ENABLED` для будущего runner |
 
 ## 2. Отменённые/уточнённые решения
 
@@ -64,7 +65,7 @@
 | Q-07 | Нужен ли публичный demo URL | заказчик | Delivery |
 | Q-08 | E-sign/API и число сотрудников | заказчик | Tier-1, KPI-модель |
 | Q-09 | GitHub org/имя репозитория | владелец | По умолчанию `DKovalchuk/StaffLoop` |
-| Q-10 | GitHub plan (Free/Pro/Team) | владелец | CodeQL, минуты Actions, branch protection; текущий Free private не даёт protection — fallback в `docs/engineering/BRANCHING.md`, попытка 2026-12-11 вернула 403 |
+| Q-10 | GitHub plan (Free/Pro/Team) | владелец | CodeQL, минуты Actions, branch protection; текущий Free private не даёт protection — fallback в `docs/engineering/BRANCHING.md`, попытка 2026-12-11 вернула 403. Environments `staging`/`production` создаются вручную; `CD_ENABLED=false` до появления runner |
 | Q-11 | ~~Нужен ли SSO в demo~~ | решено 2026-12-12 | Схема/порт; демо — email + пароль (D-27) |
 | Q-12 | ~~Отдельный экран админки~~ | решено 2026-12-12 | Пока нет; API T03, UI T07 при необходимости (D-28) |
 
@@ -84,3 +85,4 @@
 - [ADR-0012](adr/0012-database-backed-rbac.md) — DB-backed RBAC, code-owned enforcement.
 - [ADR-0013](adr/0013-reference-data-i18n.md) — reference labels in DB, UI catalogs in JSON.
 - [ADR-0014](adr/0014-index-strategy.md) — query-driven index policy.
+- [ADR-0015](adr/0015-branching-environments-promotion.md) — trunk-based branches, environments, build-once promotion.

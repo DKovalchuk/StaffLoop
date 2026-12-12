@@ -1,6 +1,6 @@
 # AGENTS.md — StaffLoop agent contract
 
-Status: normative. Version 1.4, Phase 1, 2026-12-12.
+Status: normative. Version 1.5, Phase 1, 2026-12-12.
 Applies to every AI agent that reads, edits, tests, reviews, or reports on this repository.
 If a task brief conflicts with this contract, stop and report the conflict; the lead resolves
 it before work continues.
@@ -146,6 +146,9 @@ A task without these is not ready.
 - Branch naming: `feat/T05-policy-engine`, `fix/AC-14-sick-cap`, `chore/ci`,
   `docs/engineering-rules`, `test/AC-13-easter`, `refactor/absence-mappers`; lower-case
   kebab-case; at most 60 characters.
+- Trunk-based: `main` is the only permanent branch; there is no `develop`. `release/x.y` is
+  temporary for a stabilization window; environments (CI/staging/production) are the testing
+  contours, not branches (ADR-0015).
 - Rebase on `main`; do not merge `main` into the branch. Squash-merge; delete the branch.
 - Commit and PR title follow Conventional Commits; a breaking change uses `!` and a
   `BREAKING CHANGE:` footer.
@@ -325,8 +328,8 @@ Phase 0 is complete; the specification package remains normative. Phase 1 implem
 active.
 
 Allowed in Phase 1: `src/`, `tests/`, `pyproject.toml`, `uv.lock`, `Dockerfile`,
-`compose*.yml`, `.github/workflows/*`, `migrations/`, `Makefile`, `scripts/`, and generated
-build artifacts excluded by `.gitignore`.
+`compose*.yml`, `.env*.example`, `.github/workflows/*`, `.github/actionlint.yaml`,
+`migrations/`, `Makefile`, `scripts/`, and generated build artifacts excluded by `.gitignore`.
 
 The Phase 0 source chat export and `docs/_work/` remain local and uncommitted. Do not add
 them to git.
@@ -359,6 +362,8 @@ make test-acceptance
 make test-contract
 make test-e2e
 make checkpoint BASE=origin/main SCOPE=task
+make staging-up
+make staging-smoke
 make coverage
 make spec
 make i18n

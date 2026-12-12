@@ -7,11 +7,13 @@ COMPOSE ?= docker compose
 DOCKER_CONFIG ?= $(CURDIR)/.docker
 export DOCKER_CONFIG
 APP := staffloop.bootstrap.app:create_app
+STAGING_IMAGE ?= staffloop:staging
 
 .PHONY: help setup env dev down run lint fmt type test test-unit test-integration \
 	test-acceptance test-e2e test-quality checkpoint coverage spec i18n security verify verify-full \
 	migrate seed demo-reset images prod-up prod-down prod-migrate prod-smoke \
-	prod-backup prod-restore
+	prod-backup prod-restore staging-env staging-up staging-down staging-migrate \
+	staging-smoke staging-logs
 
 help:
 	@echo "StaffLoop — common targets"
@@ -26,7 +28,8 @@ help:
 	@echo "  spec i18n        spec_lint and glossary lint"
 	@echo "  verify           lint + type + coverage + spec + i18n"
 	@echo "  verify-full      verify + integration + e2e + security"
-	@echo "  prod-*           production-like compose harness (T13 completes it)"
+	@echo "  staging-*        prod-like staging on :8001 (local image or tested digest)"
+	@echo "  prod-*           production-like compose harness on :8000 (T13 completes it)"
 
 setup: env
 	$(UV_ENV) $(UV) sync
@@ -120,16 +123,47 @@ images:
 
 prod-up:
 	@test -f .env.prod || cp .env.prod.example .env.prod
-	$(COMPOSE) -f compose.prod.yaml --env-file .env.prod up -d --build
+	docker build -t staffloop:prod .
+	IMAGE=staffloop:prod $(COMPOSE) -f compose.prod.yaml --env-file .env.prod up -d --remove-orphans
+	@for _ in $$(seq 1 60); do \
+		if curl -fsS http://127.0.0.1:8000/readyz >/dev/null; then \
+			echo "prod harness: http://127.0.0.1:8000"; exit 0; \
+		fi; \
+		sleep 2; \
+	done; \
+	echo "prod harness did not become ready" >&2; exit 1
 
 prod-down:
 	$(COMPOSE) -f compose.prod.yaml --env-file .env.prod down
 
 prod-migrate:
-	$(COMPOSE) -f compose.prod.yaml --env-file .env.prod run --rm migrate
+	IMAGE=staffloop:prod $(COMPOSE) -f compose.prod.yaml --env-file .env.prod run --rm migrate
 
 prod-smoke:
 	BASE_URL=http://127.0.0.1:8000 $(UV_ENV) $(UV) run pytest -m prod_smoke
+
+staging-env:
+	@test -f .env.staging || cp .env.staging.example .env.staging
+
+staging-up: staging-env
+	docker build -t $(STAGING_IMAGE) .
+	IMAGE=$(STAGING_IMAGE) $(COMPOSE) -f compose.staging.yaml --env-file .env.staging up -d --remove-orphans
+	@echo "staging: http://127.0.0.1:8001"
+
+staging-down:
+	IMAGE=$(STAGING_IMAGE) $(COMPOSE) -f compose.staging.yaml --env-file .env.staging down
+
+staging-migrate: staging-env
+	IMAGE=$(STAGING_IMAGE) $(COMPOSE) -f compose.staging.yaml --env-file .env.staging run --rm migrate
+
+staging-smoke:
+	@for path in healthz readyz version; do \
+		curl -fsS "http://127.0.0.1:8001/$$path" >/dev/null; \
+	done
+	@echo "staging smoke: ok"
+
+staging-logs:
+	IMAGE=$(STAGING_IMAGE) $(COMPOSE) -f compose.staging.yaml --env-file .env.staging logs -f --tail=100
 
 prod-backup:
 	./scripts/backup.sh

@@ -1,361 +1,160 @@
 # CI/CD (StaffLoop)
 
-Status: normative design. Phase 0 does not create workflow files; **T01 materialises**
-`.github/workflows/ci.yml`, `e2e.yml`, `release.yml`, `nightly.yml`, `.github/dependabot.yml`,
-`compose.yaml`, the Makefile, and `pyproject.toml` exactly as described here. **T13
-materialises** `compose.prod.yaml`, `.env.prod.example`, backup/restore, and the runbook (see
-[`PROD_HARNESS.md`](PROD_HARNESS.md)). The lead reviews the first green run.
+Status: normative. Materialised in `.github/workflows/`, `compose.staging.yaml`,
+`compose.prod.yaml`, the Makefile, and the scripts under `deploy/`. The model is
+**build once, promote by digest**; production is local in Tier-0 (ADR-0015).
 
 ## 1. Principles
 
-- Every pull request runs the same checks locally (`make verify`) and in CI.
-- A required check is deterministic, has a timeout, and fails closed.
+- Every PR runs the same checks locally (`make verify`) and in CI.
+- Required checks are deterministic, time-bounded, and fail closed.
 - No secret is available to a pull request; no LLM key exists in CI.
-- Actions are pinned by full commit SHA, permissions are minimal, and no workflow uses
-  `pull_request_target`.
-- The pipeline is fast enough to be run on every push: target **under 8 minutes** for
-  `ci.yml` on a warm cache.
-- CI is not a substitute for review; it proves the mechanical gates.
+- Actions are pinned by full commit SHA; permissions are minimal; no `pull_request_target`.
+- An image is built **once** on `main`, then promoted to staging and production by digest.
+- Migrations are a separate job with a backup; the app rollback is by digest, the database is
+  forward-only (expand/contract).
+- The pipeline is ready for remote staging/production but is gated by
+  `vars.CD_ENABLED` until a runner and an environment exist.
 
-## 2. Workflow overview
+## 2. Stages
 
-| Workflow | Trigger | Purpose | Required |
+| Stage | Trigger | What runs | Gate |
 |---|---|---|---|
-| `ci.yml` | PR to `main`, push to `main`, manual | lint, type, tests, coverage, spec/i18n/security | yes |
-| `e2e.yml` | PR with code paths, push to `main`, manual | compose + Playwright | yes (`e2e` gate) |
-| `release.yml` | tag `v*` | image, SBOM, provenance, Release | release only |
-| `nightly.yml` | cron `0 2 * * *` UTC, manual | mutation, audit, e2e, image scan | no |
+| PR fast | PR to `main` | lint, type, unit, integration, acceptance, coverage, spec, i18n, security, checkpoint | required |
+| PR deep | PR (path-filtered) | compose + Playwright e2e | required |
+| Main | push to `main` | all PR gates + image build/push + SBOM/provenance | required |
+| Staging | CI success on `main`, `CD_ENABLED=true` (self-hosted) or `make staging-up` locally | pull digest, migrate, deploy, smoke, e2e | staging smoke |
+| Production | tag `v*` + approval (remote) or `make prod-up` (local) | promote digest, migrate, smoke | manual |
+| Nightly | cron | e2e, mutation, pip-audit, restore drill | no |
 
-`concurrency` on every workflow:
+`concurrency` cancels superseded PR runs and serializes staging/production deploys.
 
-```text
-group: ${{ github.workflow }}-${{ github.ref }}
-cancel-in-progress: ${{ github.event_name == 'pull_request' }}
-```
+## 3. Workflows
 
-No workflow runs on a schedule with repository write permissions except `nightly`, which
-only needs `contents: read` and `security-events: write` when the plan supports it.
-
-## 3. `ci.yml`
-
-Triggers: `pull_request` (opened, synchronize, reopened, ready_for_review) to `main`;
-`push` to `main`; `workflow_dispatch`. Default permissions: `contents: read`.
-
-Common setup for every Python job:
-
-Install `astral-sh/setup-uv` pinned to a full commit SHA, with `enable-cache: true` and
-`cache-dependency-glob: uv.lock`, then run:
-
-```bash
-uv sync --frozen --all-extras
-```
-
-`uv.lock` is committed. `--frozen` fails if the lockfile is stale. Python 3.12 is selected
-by `uv python install 3.12` or the setup action.
-
-| Job | Runner | Timeout | Commands | Artifacts |
-|---|---|---|---|---|
-| `lint` | ubuntu-latest | 5 min | `uv run ruff format --check .`; `uv run ruff check .`; `uv run lint-imports` | none |
-| `type` | ubuntu-latest | 6 min | `uv run mypy --strict src/staffloop/domain src/staffloop/application`; `uv run mypy src/staffloop` | none |
-| `unit` | ubuntu-latest | 8 min | `uv run coverage run --parallel-mode -m pytest -m unit -n auto` | `.coverage.*` |
-| `integration` | ubuntu-latest + Postgres 16 | 12 min | `uv run alembic upgrade head`; `uv run coverage run --parallel-mode -m pytest -m "integration or contract" -n auto` | `.coverage.*` |
-| `acceptance` | ubuntu-latest + Postgres 16 | 12 min | `uv run alembic upgrade head`; `OFFLINE=1 uv run coverage run --parallel-mode -m pytest -m acceptance -n auto` | `.coverage.*` |
-| `coverage` | ubuntu-latest | 5 min | combine and enforce 90/80/85; generate XML/HTML | coverage XML/HTML |
-| `spec-lint` | ubuntu-latest | 3 min | `python3 tools/spec_lint.py` | lint report |
-| `i18n-lint` | ubuntu-latest | 4 min | `uv run python -m staffloop.i18n.lint` | lint report |
-| `security` | ubuntu-latest + Postgres 16 | 12 min | gitleaks, bandit, semgrep, trivy fs, pip-audit, SBOM; `alembic upgrade head`; `OFFLINE=1 pytest -m security` | SARIF/report/SBOM |
-
-### 3.1 Postgres service
-
-```yaml
-services:
-  postgres:
-    image: postgres:16
-    env:
-      POSTGRES_USER: staffloop
-      POSTGRES_PASSWORD: staffloop
-      POSTGRES_DB: staffloop_test
-    ports:
-      - 5432:5432
-    options: >-
-      --health-cmd "pg_isready -U staffloop -d staffloop_test"
-      --health-interval 5s
-      --health-timeout 5s
-      --health-retries 10
-```
-
-The image is pinned by digest in the workflow. Integration, acceptance, and security jobs export:
-
-```bash
-DATABASE_URL=postgresql+psycopg://staffloop:staffloop@127.0.0.1:5432/staffloop_test
-TEST_DATABASE_URL=$DATABASE_URL
-OFFLINE=1
-LOG_LLM=0
-TZ=UTC
-```
-
-Each xdist worker creates its own schema and runs migrations once. The migration test also
-runs `alembic upgrade head` against an empty database and against the previous release
-schema; a second upgrade is a no-op.
-
-The integration job also runs the `contract` marker (`-m "integration or contract"`), so the
-OpenAPI snapshot, agent-tool schemas, DOCX field maps, and i18n catalog contracts are enforced
-without a separate required check. The security job runs the `security`-marked authorization,
-CSRF, and privacy tests against the Postgres service in addition to the scanners below.
-
-### 3.2 Coverage job
-
-Needs `unit`, `integration`, `acceptance`. Downloads all `.coverage.*` artifacts and runs:
-
-```bash
-uv run coverage combine
-uv run coverage report --fail-under=80
-uv run coverage report --include="src/staffloop/domain/*" --fail-under=90
-uv run coverage xml -o coverage.xml
-uv run diff-cover coverage.xml --compare-branch=origin/main --fail-under=85
-```
-
-The job fails if any gate is below threshold, if a source file is unexpectedly omitted, or
-if `coverage combine` finds no data. The HTML report is uploaded for seven days. Thresholds
-are monotonic; the CI file is not edited to lower them.
-
-### 3.3 Security job
-
-| Tool | Command | Fails on |
+| Workflow | Trigger | Purpose |
 |---|---|---|
-| gitleaks (pinned binary) | `gitleaks dir . --redact --exit-code 1` | any secret in the working tree/history range |
-| bandit | `uv run bandit -q -r src -x tests -ll` | medium+ severity findings |
-| semgrep | `uv run semgrep scan --config=p/python --config=p/owasp-top-ten --metrics=off --error` | error-severity findings |
-| trivy fs | `trivy fs --scanners vuln,misconfig --severity HIGH,CRITICAL --exit-code 1 --ignore-unfixed .` | high/critical vulnerability or misconfiguration |
-| pip-audit | `uv export --frozen --no-emit-project --format requirements-txt -o /tmp/requirements.txt`; `uv run pip-audit -r /tmp/requirements.txt --strict --disable-pip` | any known vulnerability |
-| SBOM | `uv run cyclonedx-py environment -o sbom.cdx.json` | command failure |
+| `ci.yml` | PR to `main`, push to `main`, manual | gates; on `main` also builds and pushes the image |
+| `e2e.yml` | PR, push to `main`, manual | compose + Playwright |
+| `cd-staging.yml` | CI success on `main`, manual; `if vars.CD_ENABLED == 'true'` | deploy the main digest to staging, migrate, smoke |
+| `release.yml` | tag `v*`, manual with tag | promote the existing digest to the semver tag, create the Release |
+| `rollback.yml` | manual | redeploy a previous image digest to staging |
+| `nightly.yml` | cron, manual | e2e, pip-audit, mutation/restore when available |
 
-`gitleaks` runs on the checked-out content, not only the diff, so a secret committed in an
-earlier commit is still caught in the next PR. A detected secret is rotated immediately; the
-commit history is not rewritten as part of the PR.
+All workflows default to `permissions: contents: read`; write permissions are job-scoped.
 
-The same job runs `uv run pytest -m security` after `alembic upgrade head`, with `OFFLINE=1`.
-These tests cover the authorization matrix, self-approval denial, CSRF, session cookie flags,
-medical-data masking, and the absence of secrets in error payloads. Security tests need the
-Postgres service; they are not run in the scanner-only step.
+## 4. PR gates
 
-SARIF is uploaded as an artifact. Native GitHub code scanning is used only if the repository
-plan provides it (see section 8).
+`ci.yml` runs, with a Postgres 16 service where needed:
 
-### 3.4 `spec-lint` and `i18n-lint`
+- `lint`: ruff format/check, import-linter, test-quality, clock guard, checkpoint artifact;
+- `type`: mypy `src/staffloop`;
+- `unit`: `pytest -m unit`;
+- `integration`: `alembic upgrade head` + `pytest -m integration` on an isolated schema;
+- `acceptance`: `pytest -m acceptance`;
+- `coverage`: combine unit/integration/acceptance; domain 90%, overall 80%, changed 85%;
+- `spec-lint`, `i18n-lint`;
+- `security`: gitleaks, bandit, pip-audit, SBOM.
 
-`python3 tools/spec_lint.py` checks the specification package: required files, YAML parse,
-AC-to-feature-to-task mapping, canonical tables/routes/tools/roles, glossary, legal sources,
-and the absence of application code in Phase 0.
+`e2e.yml` builds the dev compose, waits for `/healthz`, runs Playwright, uploads artifacts.
+A PR never receives repository secrets; it cannot push an image.
 
-`uv run python -m staffloop.i18n.lint` checks catalogs for missing keys, placeholder
-mismatches, plural categories, glossary exactness, and hardcoded user-facing strings. Both
-jobs are fast and always run; a docs-only PR still validates the specification.
+## 5. Build once
 
-## 4. `e2e.yml`
+On a push to `main`, after every gate passes, the `image` job:
 
-Triggers: `pull_request` to `main`; `push` to `main`; `workflow_dispatch`.
-Permissions: `contents: read`.
+1. logs in to GHCR with `GITHUB_TOKEN` (`packages: write`, `id-token: write`);
+2. builds `ghcr.io/dkovalchuk/staffloop` with Buildx, `provenance: mode=max`, `sbom: true`;
+3. tags `sha-<full>` and `sha-<short>`; never `latest` on main;
+4. records `image-digest.txt` as an artifact and in the job summary.
 
-Path filter for pull requests: `src/**`, `templates/**`, `static/**`, `compose*.yml`,
-`migrations/**`, `pyproject.toml`, `uv.lock`, `tests/e2e/**`. On `push` to `main`, e2e always
-runs.
+The digest is the deployment identity. Staging and production pull
+`ghcr.io/dkovalchuk/staffloop@sha256:...`; nothing rebuilds for a different environment.
 
-Jobs:
+## 6. Staging
 
-1. `changes` — the `dorny/paths-filter` action, pinned to a full commit SHA, outputs
-   `code=true|false`.
-2. `e2e-run` — runs when `github.event_name == 'push'` or `code == 'true'`:
-   - build and start: `docker compose -f compose.yaml up -d --build`;
-   - run `alembic upgrade head` and load the demo seed;
-   - wait for `/readyz` with a bounded retry;
-   - `uv run playwright install --with-deps chromium`;
-   - `OFFLINE=1 uv run pytest -m e2e --reruns 1`;
-   - on failure, collect compose logs, Playwright traces, screenshots, and video;
-   - always: `docker compose -f compose.yaml down -v`.
-3. `e2e` — the required gate job, `if: always()`, `needs: [changes, e2e-run]`. It succeeds
-   when `e2e-run` succeeded or was skipped for a docs-only PR, and fails when `e2e-run`
-   failed or was cancelled. This keeps the required check deterministic even when path
-   filters skip the expensive job.
+- Local: `make staging-up` builds `staffloop:staging`, starts `compose.staging.yaml` on port
+  8001 with `.env.staging`, runs the migrate job, then `make staging-smoke`.
+- Remote (ready, gated): `cd-staging.yml` runs on a runner labelled
+  `[self-hosted, linux, staging]`, downloads the digest artifact, logs in to GHCR, runs the
+  migrate job, `up -d`, then `/healthz`, `/readyz`, `/version`, and the prod smoke. It is
+  disabled until `vars.CD_ENABLED=true` and the runner exists.
+- Staging uses its own database/volumes and a seeded demo; it never touches local dev data.
+- Before migrate: `scripts/backup.sh`; after migrate: smoke. A failed smoke blocks promotion.
 
-Playwright retries once for e2e only. Unit, integration, and acceptance tests never retry.
-Artifacts are retained for seven days.
+## 7. Production
 
-## 5. `release.yml`
+Tier-0 production is the **local prod harness**:
 
-Trigger: `push` of a tag matching `v*`. Permissions: `contents: write`, `packages: write`,
-`id-token: write` (keyless signing). Environment: `release` (see section 9).
+```bash
+make prod-up        # compose.prod.yaml, migrate job, app on :8000
+make prod-smoke
+make prod-backup
+make prod-restore FILE=...
+```
 
-Jobs:
+A tag promotes the same tested digest in GHCR (`release.yml`). If a remote production is
+added later, the GitHub Environment `production` gets required reviewers and the same
+promote-by-digest workflow; no branch or code change is required. Rollback on the local
+harness is `docker compose ... up -d` with the previous `IMAGE` tag/digest (documented in the
+runbook); remote rollback uses `rollback.yml`.
 
-1. `build`:
-   - checkout with full history;
-   - set up QEMU/buildx only when building `arm64`;
-   - log in to GHCR with `GITHUB_TOKEN`;
-   - `docker/build-push-action` with `provenance: mode=max`, `sbom: true`, labels
-     `org.opencontainers.image.version`, `revision`, `created`, `source`;
-   - tags `vX.Y.Z` and `sha-` plus the short commit;
-   - output the image digest.
-2. `sign` (conditional, `COSIGN_ENABLED=true`): keyless cosign signature over the digest;
-   the signature is verified with the release workflow identity.
-3. `release`:
-   - generate `SHA256SUMS` for the SBOM and attached files;
-   - create the GitHub Release with notes from the changelog section for the tag;
-   - attach `sbom.cdx.json`, `SHA256SUMS`, `compose.prod.yaml`, `AGENT_RUN.md`, and
-     `image-digest.txt`.
+## 8. Migrations and backup
 
-The release fails if the digest is empty, the SBOM is empty, or the tag does not match the
-version in `pyproject.toml`. The workflow never pushes to `main`.
+- The `migrate` service runs `alembic upgrade head` once, before the app starts.
+- Always take a backup before migrating an environment that holds data.
+- Migrations follow expand → backfill → contract; a downgrade is documented and may be
+  lossy, never the primary rollback.
+- The migration test runs on an empty schema and on the previous release schema; exactly one
+  Alembic head.
+- `lock_timeout` is set in DDL migrations; long index builds use `CONCURRENTLY` outside the
+  transaction when a real dataset exists.
 
-## 6. `nightly.yml`
+## 9. GitHub settings
 
-Trigger: `schedule` at `0 2 * * *` UTC and `workflow_dispatch`. Permissions: `contents: read`.
-Jobs, all non-blocking for merges:
+- Environments: `staging` (auto, no reviewers) and `production` (required reviewers when
+  remote). Environment secrets/vars are not visible to PRs.
+- Repository variable `CD_ENABLED` (default unset/false). When false, `cd-staging.yml` and
+  `rollback.yml` are no-ops and do not queue indefinitely.
+- Runner labels: `self-hosted`, `linux`, `staging`; production runner labels are added when
+  remote production exists.
+- Branch protection: intended settings in `BRANCHING.md`; GitHub Free private cannot enforce
+  them (Q-10), so CI + contract are the fallback.
+- No long-lived PAT; GHCR uses `GITHUB_TOKEN`. Add OIDC/cloud roles only when a cloud target
+  exists.
 
-- `mutation`: `uv run mutmut run --paths-to-mutate src/staffloop/domain` with the unit suite;
-  publish the score; target 70% in domain.
-- `dependency-audit`: `pip-audit` and `trivy fs` with a fresh database.
-- `e2e`: the same compose + Playwright flow as `e2e.yml`, with a full artifact set.
-- `image-scan`: `trivy image` on the released digest and on the current `sha-` image.
+## 10. Local commands
 
-Nightly failures are triaged the next working day. A repeated failure opens a tracked issue;
-it never silently disables a check.
+```bash
+make verify                 # lint, type, test-quality, coverage (needs Postgres), spec, i18n
+make verify-full            # + integration, e2e, security
+make checkpoint             # scaled self-review (CHECKPOINTS.md)
+make staging-env            # create .env.staging from the example
+make staging-up             # build local image + prod-like staging on :8001
+make staging-migrate        # run the migrate job only
+make staging-smoke          # health/ready/version + prod smoke on :8001
+make staging-down
+make prod-up                # local production harness on :8000
+make prod-smoke
+make prod-backup / prod-restore
+```
 
-## 7. Required checks
+## 11. Security and supply chain
 
-Branch protection on `main` requires exactly these check names:
+- gitleaks, bandit, pip-audit on every PR; SBOM artifact on PR and main.
+- CodeQL is unavailable on the current GitHub Free private plan (Q-10); if the plan
+  supports it, enable CodeQL in addition to these scans. It never replaces them.
+- Image build carries SBOM + provenance; cosign signing, trivy image scan, and SLSA
+  attestation are added in T14.
+- No secret in the repo; `.env*` is ignored except examples. Demo passwords are generated at
+  seed time and never committed.
+- A workflow change is reviewed like code and pinned by SHA; `actionlint` runs locally and in
+  CI when available.
 
-| Check | Workflow/job | Notes |
-|---|---|---|
-| `lint` | ci/lint | ruff + import-linter |
-| `type` | ci/type | mypy strict for domain/application |
-| `unit` | ci/unit | |
-| `integration` | ci/integration | Postgres 16 |
-| `acceptance` | ci/acceptance | all AC scenarios |
-| `coverage` | ci/coverage | 90/80/85 |
-| `spec-lint` | ci/spec-lint | |
-| `i18n-lint` | ci/i18n-lint | |
-| `security` | ci/security | gitleaks, bandit, semgrep, trivy, pip-audit; security-marked tests |
-| `e2e` | e2e/e2e | gate job, always reports |
+## 12. Limitations and next steps
 
-Also required: branch up to date, conversation resolution, linear history, no force push, no
-direct push to `main`. Approvals: 0 while there is one maintainer, 1 CODEOWNER after a
-second maintainer exists. See [`BRANCHING.md`](BRANCHING.md).
-
-A check may be made non-required only by a lead decision recorded in `docs/DECISIONS.md`.
-Disabling a check in a PR is forbidden.
-
-## 8. Private repository caveats
-
-The default repository is private. Plan-dependent limitations are handled explicitly:
-
-- **CodeQL / GitHub code scanning.** Not available on Free or Pro private repositories; it
-  requires GitHub Code Security (GHAS). Do not add a CodeQL workflow until the organisation
-  has the add-on. `gitleaks`, `bandit`, `semgrep`, `trivy`, and `pip-audit` are the Tier-0
-  substitutes.
-- **GitHub secret scanning and push protection.** Not available on Free/Pro private
-  repositories; they require GitHub Secret Protection. `gitleaks` runs in CI and in the
-  pre-commit hook. A leaked secret is rotated, not excused.
-- **SARIF / code-scanning upload.** Unavailable without code scanning; keep SARIF as a
-  build artifact and review it in the PR.
-- **Dependabot.** Alerts and security updates are available for private repositories on all
-  plans; version updates run GitHub Actions and consume minutes. Configure ecosystems `uv`,
-  `github-actions`, and `docker`; weekly schedule; group patch updates; no auto-merge.
-- **Actions minutes.** Free private repositories have **2,000 minutes/month**. The budget in
-  section 11 is designed to stay below it. A Team/Enterprise plan changes the cap but not
-  the design.
-- **GHCR.** Private images require authentication. The reviewer uses a fine-grained PAT with
-  `read:packages` (plus contents/metadata read), 7-day expiry, revoked after review. Inside
-  Actions, `GITHUB_TOKEN` receives `packages: write` only in `release.yml`.
-- **Environments.** Environment-scoped secrets and deployment rules depend on the plan for
-  private repositories. If Environments are unavailable, the release secret is scoped to the
-  `release` job and protected by the tag trigger; the exception is recorded in
-  `docs/DECISIONS.md`.
-- **Branch protection.** Availability on private repositories depends on the plan; see
-  `BRANCHING.md` for the fallback. The protection intent is not dropped.
-- **Fork PRs.** Forks are disabled for the private repository; no workflow runs with secrets
-  from an untrusted fork. `pull_request_target` is forbidden regardless.
-
-## 9. Secrets, permissions, action pinning
-
-- No LLM API key exists in CI. Tests use the fake adapter and `OFFLINE=1`.
-- No secret is printed; `gitleaks` and review catch accidental values.
-- Long-lived secrets are avoided. `GITHUB_TOKEN` is the default for GHCR and releases;
-  cosign keyless uses OIDC, not a stored key.
-- If a secret is unavoidable, it lives in an Environment named `release`, limited to the
-  release job, with deployment branches restricted to `main` and tags `v*`.
-- Default workflow permission is `contents: read`. Each job adds only what it needs:
-  `packages: write` and `contents: write` for release, `id-token: write` for keyless signing.
-- Every `uses:` is pinned to a full 40-character commit SHA with a version comment, for
-  example `actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2`. Dependabot
-  updates pins; a floating tag such as `@v4` is not used.
-- `pull_request_target` is forbidden. Untrusted input is not interpolated into `run:`;
-  values go through environment variables or action inputs.
-- Workflows declare `timeout-minutes` on every job and `concurrency` at the workflow level.
-- `permissions` are declared at the workflow level, not inherited from repository defaults.
-
-## 10. Caching and artifacts
-
-- uv cache: `astral-sh/setup-uv` cache keyed on `uv.lock`; install is skipped when the
-  environment is warm.
-- Playwright browsers: cache `~/.cache/ms-playwright` keyed on the lockfile hash; install only
-  on a miss.
-- Docker: buildx `type=gha,mode=max` cache for the app image; compose builds reuse it.
-- pytest and coverage artifacts are small; no cache is needed.
-- Artifacts: coverage XML/HTML, JUnit XML, e2e traces/screenshots/video/compose logs,
-  security reports, SBOM. Retention seven days in CI, ninety days for release assets.
-- Logs are not uploaded when they may contain PII; compose logs are scrubbed of environment
-  values before upload.
-
-## 11. Minutes budget
-
-Target for a 2–3 day delivery month, Free plan (2,000 minutes):
-
-| Activity | Runs | Job-minutes each | Total |
-|---|---|---|---|
-| PR pipeline (`ci` + `e2e`) | 25 | 33 | 825 |
-| Post-merge `main` pipeline | 25 | 30 | 750 |
-| Nightly | 3 | 20 | 60 |
-| Release | 2 | 20 | 40 |
-| Buffer | | | 325 |
-| **Total** | | | **2,000** |
-
-The buffer is the stop line, not a target. If usage approaches 1,800 minutes, the lead
-reduces the matrix (single Python version, single Postgres version, amd64 only) and keeps
-all required checks. Minutes are not saved by disabling security scans or acceptance tests.
-Concurrency cancellation on PRs and the e2e path filter are the first levers.
-
-## 12. Local parity
-
-| CI job | Local command |
-|---|---|
-| `lint` | `make lint` |
-| `type` | `make type` |
-| `unit` | `make test-unit` |
-| `integration` | `make test-integration` |
-| `acceptance` | `make test-acceptance` |
-| `coverage` | `make coverage` |
-| `spec-lint` | `make spec` |
-| `i18n-lint` | `make i18n` |
-| `security` | `make security` |
-| `e2e` | `make test-e2e` |
-| all gates | `make verify` |
-| all gates plus e2e and prod smoke | `make verify-full` |
-
-Local runs use the same tool versions from `uv.lock`. CI is the authority when the local and
-CI results differ; the difference is investigated, not ignored.
-
-## 13. Failure handling
-
-- A test failure is fixed, not retried. The only retry is e2e, once.
-- A failure caused by infrastructure (runner outage, registry timeout, package registry
-  outage) may be rerun once after the cause is identified; the rerun is noted in the PR.
-- A flaky test is quarantined with an issue and fixed within three days; it is not skipped
-  indefinitely.
-- A security finding blocks merge. A false positive needs a documented inline suppression
-  with a reason and lead approval; a blanket ignore file is not used.
-- A red `main` blocks new merges until the revert or fix lands.
-- Nightly failures are triaged the next working day; they do not block a merge but are not
-  ignored.
-- Workflow changes are themselves code: they require review, pinned actions, and a green run
-  before they become required.
+- No persistent remote staging until a self-hosted runner/VM exists; `CD_ENABLED=false`.
+- Production stays local for the demo; remote production is a later environment, not a
+  branching change.
+- Mutation testing and restore drills are Tier-1/nightly.
+- K8s/GitOps, cosign, and multi-environment approvals are future layers; the digest promotion
+  and compose contract are the seam.
