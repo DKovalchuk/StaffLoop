@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import pytest
 
+from staffloop.bootstrap.seed.absences import ABSENCE_TYPE_IDS
 from staffloop.bootstrap.seed.catalogues import (
     AUTH_PROVIDERS,
     LABELS,
@@ -20,6 +21,7 @@ from staffloop.bootstrap.seed.runner import (
     ensure_demo_reset_allowed,
 )
 from staffloop.bootstrap.settings import Settings
+from staffloop.domain.absences.absence_type import AbsenceCode
 from staffloop.domain.administration.catalogue import PERMISSION_CODES
 from staffloop.domain.platform.reference import (
     ReferenceCatalog,
@@ -123,3 +125,9 @@ def test_demo_reset_guard_fails_closed() -> None:
 def test_demo_reset_fails_closed_without_explicit_authorization() -> None:
     with pytest.raises(DemoResetForbidden):
         demo_reset(None)  # type: ignore[arg-type]
+
+
+def test_absence_type_ids_are_explicit_and_stable() -> None:
+    assert len(ABSENCE_TYPE_IDS) == 7
+    assert ABSENCE_TYPE_IDS[AbsenceCode.ANNUAL].hex == "0a000000000040008000000000000001"
+    assert ABSENCE_TYPE_IDS[AbsenceCode.TIME_OFF].hex == "0a000000000040008000000000000007"

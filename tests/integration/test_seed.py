@@ -4,17 +4,25 @@ from __future__ import annotations
 
 from datetime import UTC, datetime
 from pathlib import Path
+from uuid import uuid4
 
 import pytest
 import yaml
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
+from staffloop.bootstrap.seed.absences import (
+    ABSENCE_TYPE_IDS,
+    absence_type_rows,
+    accrual_rule_rows,
+    delegation_rule_rows,
+)
 from staffloop.bootstrap.seed.personas import (
     ASSIGNMENTS,
     AUTH_IDENTITIES,
     DOCS_UNIT_ID,
     FIN_UNIT_ID,
+    ORG_ID,
     ROLE_IDS,
     USERS_ROWS,
     user_id,
@@ -23,6 +31,8 @@ from staffloop.bootstrap.seed.runner import demo_reset, seed_all
 from staffloop.domain.absences.absence_type import ABSENCE_TYPES, AbsenceCode
 from staffloop.domain.platform.reference import missing_labels
 from staffloop.infrastructure.db.repositories.reference import SqlReferenceRepository
+from staffloop.infrastructure.db.tables.absences import absence_types, accrual_rules
+from staffloop.infrastructure.db.tables.identity_access import organizations
 from tests.integration.support import MigratedDb
 
 pytestmark = pytest.mark.integration
@@ -126,6 +136,7 @@ def test_seed_is_idempotent_and_preserves_the_demo_clock(migrated_db: MigratedDb
         "labels": count(migrated_db.engine, "reference_labels"),
         "absence_types": count(migrated_db.engine, "absence_types"),
         "accrual_rules": count(migrated_db.engine, "accrual_rules"),
+        "delegation_rules": count(migrated_db.engine, "delegation_rules"),
     }
 
     with migrated_db.engine.begin() as connection:
@@ -157,6 +168,7 @@ def test_seed_is_idempotent_and_preserves_the_demo_clock(migrated_db: MigratedDb
     assert count(migrated_db.engine, "reference_labels") == first_counts["labels"]
     assert count(migrated_db.engine, "absence_types") == first_counts["absence_types"]
     assert count(migrated_db.engine, "accrual_rules") == first_counts["accrual_rules"]
+    assert count(migrated_db.engine, "delegation_rules") == first_counts["delegation_rules"]
 
     with migrated_db.engine.connect() as connection:
         clock = connection.execute(text("SELECT clock_instant FROM demo_state")).scalar_one()
@@ -404,3 +416,113 @@ def test_absence_type_seed_metadata_matches_presets(migrated_db: MigratedDb) -> 
         assert row["verify"] is absence_type.verify
         assert row["pending_reform"] is absence_type.pending_reform
         assert row["document_gate"] is absence_type.document_gate
+
+
+def test_seeded_absence_rows_match_the_source_rows(migrated_db: MigratedDb) -> None:
+    seed_all(migrated_db.engine)
+    expected_types = {row["code"]: row for row in absence_type_rows(ORG_ID)}
+    expected_rules = {row["code"]: row for row in accrual_rule_rows(ORG_ID)}
+    expected_delegation = delegation_rule_rows(
+        ORG_ID, {index: user_id(index) for index in range(1, 15)}
+    )[0]
+
+    with migrated_db.engine.connect() as connection:
+        type_rows = connection.execute(text("SELECT * FROM absence_types")).mappings().all()
+        rule_rows = connection.execute(text("SELECT * FROM accrual_rules")).mappings().all()
+        delegation = connection.execute(text("SELECT * FROM delegation_rules")).mappings().one()
+
+    assert len(type_rows) == 7
+    for row in type_rows:
+        expected = expected_types[row["code"]]
+        for field in (
+            "unit",
+            "requires_approval",
+            "requires_documents",
+            "document_kind",
+            "document_gate",
+            "coverage_alert",
+            "paid",
+            "statutory",
+            "policy_only",
+            "max_days_per_year",
+            "max_days_per_request",
+            "min_split_part_days",
+            "payment_config",
+            "variants",
+            "verify",
+            "pending_reform",
+            "is_active",
+        ):
+            assert row[field] == expected[field], (row["code"], field)
+
+    assert len(rule_rows) == 3
+    for row in rule_rows:
+        expected = expected_rules[row["code"]]
+        assert (
+            row["absence_type_id"]
+            == ABSENCE_TYPE_IDS[
+                __import__(
+                    "staffloop.bootstrap.seed.absences", fromlist=["ACCRUAL_RULE_TYPES"]
+                ).ACCRUAL_RULE_TYPES[row["code"]]
+            ]
+        )
+        for field in (
+            "method",
+            "days_per_year",
+            "waiting_period_months",
+            "prorate_by_fte",
+            "effective_from",
+            "effective_to",
+            "verify",
+            "pending_reform",
+            "is_active",
+        ):
+            assert row[field] == expected[field], (row["code"], field)
+
+    assert delegation["delegator_user_id"] == user_id(2)
+    assert delegation["delegate_user_id"] == user_id(1)
+    assert delegation["created_by_user_id"] == user_id(14)
+    assert delegation["scope"] == "all"
+    assert delegation["reason_code"] == "maternity_leave"
+    assert delegation["starts_at"] == expected_delegation["starts_at"]
+    assert delegation["ends_at"] == expected_delegation["ends_at"]
+    assert delegation["revoked_at"] is None
+
+
+def test_seed_reuses_existing_absence_ids(migrated_db: MigratedDb) -> None:
+    from sqlalchemy import insert
+
+    existing_type = uuid4()
+    existing_rule = uuid4()
+    with migrated_db.engine.begin() as connection:
+        connection.execute(
+            insert(organizations).values(
+                id=ORG_ID,
+                code="STAFFLOOP-DEMO",
+                name="Demo",
+                legal_name="Demo SRL",
+                country_code="MD",
+            )
+        )
+        type_row = absence_type_rows(ORG_ID)[0]
+        type_row["id"] = existing_type
+        connection.execute(insert(absence_types).values(**type_row))
+        rule_row = accrual_rule_rows(ORG_ID)[0]
+        rule_row["id"] = existing_rule
+        rule_row["absence_type_id"] = existing_type
+        connection.execute(insert(accrual_rules).values(**rule_row))
+
+    seed_all(migrated_db.engine)
+
+    with migrated_db.engine.connect() as connection:
+        type_id = connection.execute(
+            text("SELECT id FROM absence_types WHERE code = 'annual'")
+        ).scalar_one()
+        rule = connection.execute(
+            text("SELECT id, absence_type_id FROM accrual_rules WHERE code = 'AR-ANNUAL-2026'")
+        ).one()
+    assert type_id == existing_type
+    assert rule.id == existing_rule
+    assert rule.absence_type_id == existing_type
+    assert count(migrated_db.engine, "absence_types") == 7
+    assert count(migrated_db.engine, "accrual_rules") == 3

@@ -18,6 +18,7 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.engine import Connection
 
 from staffloop.bootstrap.seed.absences import (
+    ACCRUAL_RULE_TYPES,
     absence_type_rows,
     accrual_rule_rows,
     delegation_rule_rows,
@@ -265,8 +266,8 @@ def _seed_absence_data(connection: Connection, context: SeedContext) -> None:
     # Accrual rows reference deterministic type ids; remap to resolved type ids.
     type_id_by_code = {str(row["code"]): row["id"] for row in type_rows}
     for row in rule_rows:
-        code = "annual" if str(row["code"]).startswith("AR-ANNUAL") else "unpaid"
-        row["absence_type_id"] = type_id_by_code[code]
+        type_code = ACCRUAL_RULE_TYPES[str(row["code"])].value
+        row["absence_type_id"] = type_id_by_code[type_code]
     _upsert(connection, accrual_rules, rule_rows, ["id"])
 
 
