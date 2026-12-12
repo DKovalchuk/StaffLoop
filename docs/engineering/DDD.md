@@ -91,17 +91,19 @@ nothing else is excluded by default.
 
 | Context | Responsibility | Aggregate roots | Owned tables |
 |---|---|---|---|
-| Identity & Access | users, sessions, roles, agent tokens, delegation | User, AgentToken, DelegationRule | `users`, `agent_tokens`, `delegation_rules` |
+| Identity & Access | people, accounts, identities, sessions, agent tokens, delegation | User, AgentToken, DelegationRule | `people`, `users`, `auth_identities`, `local_credentials`, `user_sessions`, `agent_tokens`, `agent_token_scopes`, `delegation_rules` |
 | People & Contracts | organisation, people, employees, contracts, schedules | Employee | `organizations`, `org_units`, `positions`, `people`, `employees`, `employment_contracts`, `work_schedules` |
 | Absences | calendars, balances, requests, approvals, absences, policy evaluation | LeaveRequest, LeaveBalance, ApprovalPolicy | `holiday_calendars`, `absence_types`, `leave_balances`, `accrual_rules`, `coverage_requirements`, `blackout_periods`, `approval_policies`, `policy_rules`, `notice_rules`, `compensation_rules`, `requests`, `approvals`, `absences`, `decision_traces` |
 | Hiring | requisitions, candidates, interviews, scorecards, offers | Candidate/Offer, Requisition | `requisitions`, `candidates`, `interviews`, `scorecards`, `offers` |
 | Offboarding | notice, handover, settlement, access revocation, alumni | OffboardingCase | `offboarding_cases`, `lifecycle_tasks`, `payroll_export_rows` |
 | Documents & Notifications | templates, generated documents, notifications | Document | `documents`, `document_templates`, `notifications` |
+| Administration | configurable roles, permissions, assignments, reference labels, dictionaries | Role, UserRoleAssignment, ReferenceLabel | `roles`, `permissions`, `role_permissions`, `user_role_assignments`, `reference_namespaces`, `reference_labels`, `locales` |
 
 Cross-cutting platform tables are not a business context: `events`, `audit_logs`,
-`idempotency_keys`, `outbox_events`, `dead_letter_events`, `demo_state`. They are owned by
-shared infrastructure and exposed through ports. `demo_state` is written only by the demo
-module and read by the virtual clock.
+`idempotency_keys`, `outbox_events`, `dead_letter_events`, `demo_state`, `reference_namespaces`.
+They are owned by shared infrastructure and exposed through ports. `demo_state` is written only
+by the demo module and read by the virtual clock. `locales` and `reference_labels` are
+configuration data owned by the `administration` context and read through a cache/port.
 
 Context relationships:
 

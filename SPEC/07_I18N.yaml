@@ -752,3 +752,47 @@ acceptance:
       impact: "en document wording before the demo"
   open_questions:
     - "Q-06: video language — subtitle tracks are ru/ro/en regardless; the voiceover language is a video decision, not an i18n one"
+
+# ---------------------------------------------------------------------------------------
+# 9. Reference data in the database (v2, ADR-0013)
+# ---------------------------------------------------------------------------------------
+reference_data:
+  reason: >
+    Administrators must rename and translate reference items without a release. UI strings and
+    legal document text keep their existing guarantees; only dictionary labels move to the DB.
+  storage:
+    locales: locales
+    namespaces: reference_namespaces
+    labels: reference_labels
+    configurable_sets:
+      - delegation_scopes
+      - delegation_reasons
+      - document_families
+      - document_order_types
+      - export_kinds
+      - pay_codes
+      - absence_types
+  key: "(namespace_code, item_code, locale_code)"
+  rules:
+    - "No name_ru/name_ro/name_en columns; adding a locale is a data change, not DDL."
+    - "UI chrome, errors and plurals stay in config/i18n/{ru,ro,en}.json."
+    - "Legal document content stays in per-locale DOCX templates with version + SHA-256."
+    - "State-machine statuses are code enums; their labels are translatable, but new statuses cannot be created in the admin panel."
+    - "Statutory absence types are code/policy-owned; the admin may change parameters and labels only, never add a statutory type."
+    - "A missing label is a seed/lint error. At runtime the resolver returns the item code, logs i18n.missing_label, and never renders an empty string."
+  fallback: "requested locale -> en -> item code; the chain is stored in locales.fallback_code"
+  api:
+    user_facing: "code + localized label for the requested locale"
+    admin: "all locales for the namespace"
+  caching:
+    strategy: "in-process cache keyed by namespace + locale + reference version"
+    invalidation: "reference.updated outbox event; no time-based stale cache"
+  lint:
+    - "all namespaces have labels for ru/ro/en for every seeded item"
+    - "no empty label; no duplicate (namespace, item, locale)"
+    - "labels must not contain HTML"
+    - "glossary terms are exact in every locale"
+  forbidden:
+    - "a polymorphic translations(entity_type, entity_id, field, value) table"
+    - "UI strings or legal sentences stored in reference_labels"
+    - "a locale stored as a free-form string outside locales.code"

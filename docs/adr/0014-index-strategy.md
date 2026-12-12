@@ -1,6 +1,6 @@
 # ADR-0014: Query-driven index policy
 
-- **Status:** Proposed (needs owner approval)
+- **Status:** Accepted (owner approved 2026-12-12)
 - **Date:** 2026-12-12
 - **Deciders:** project lead
 - **Related:** `docs/architecture/DATA_MODEL_REVIEW.md` §6; `SPEC/11_DATA_MODEL.sql`

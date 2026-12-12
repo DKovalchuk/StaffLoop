@@ -1,4 +1,4 @@
-spec_version: "1.1.0"
+spec_version: "1.2.0"
 status: phase_1_backlog
 notes: >
   Ordered backlog for Phase 1. One task = one branch/PR. Every task must satisfy the
@@ -31,10 +31,10 @@ tasks:
     critical_path: true
     spec_refs: [02_DOMAIN.yaml, 11_DATA_MODEL.sql, 06_SEED.yaml, 14_AVAILABILITY.md]
     dod:
-      - "domain dataclasses/value objects/aggregates for core contexts"
+      - "domain dataclasses/value objects/aggregates for core contexts, including User/AuthIdentity/LocalCredential/UserSession/Role/UserRoleAssignment/ReferenceLabel"
       - "SQLAlchemy persistence models + explicit mappers for core aggregates"
-      - "Alembic initial migration covers all canonical tables incl. audit/outbox/idempotency/demo_state"
-      - "seed loads 12+ personas, HR maternity absence, delegation, owner, schedules, coverage, requests, hiring seed"
+      - "linear Alembic chain (0001 + 0002) covers all canonical tables incl. auth/RBAC/reference labels, audit/outbox/idempotency/demo_state"
+      - "seed loads 12+ personas, six system roles, permission catalogue, locales/labels, HR maternity absence, delegation, owner, schedules, coverage, requests, hiring seed"
       - "virtual clock + demo_state wired; no datetime.now/date.today in app code"
       - "audit hash chain and event writes implemented"
     ac: [AC-10, AC-16]
@@ -47,13 +47,15 @@ tasks:
     critical_path: false
     spec_refs: [13_RBAC_MATRIX.md, 04_API.yaml, 06_SEED.yaml]
     dod:
-      - "signed session cookie + CSRF for mutations"
-      - "demo role switcher in demo mode; no passwords required"
-      - "roles employee/manager/director/hr/accountant/owner enforced server-side"
+      - "local email+password login with Argon2id PHC strings; demo role switcher remains available"
+      - "server-side session table + CSRF for mutations; logout/disable revokes sessions"
+      - "roles and permissions as data: roles, role_permissions, user_role_assignments (scope + validity)"
+      - "agent_token_scopes; identity provider port with local adapter (OIDC/SAML/LDAP are schema-ready, not implemented)"
       - "ABAC subtree scoping for managers; accountant restricted to exports"
       - "SoD: no self-approval; director->owner; HR->director"
       - "delegation rules and fallback manager.manager->director->owner"
-      - "unit/integration tests for every denial path"
+      - "admin API for roles/assignments/reference labels; no separate super-admin screen in Tier-0"
+      - "unit/integration tests for every allow/deny path and the Argon2id verify/rehash path"
     ac: [AC-06, AC-09]
 
   - id: T04
@@ -112,7 +114,7 @@ tasks:
       - "base layout, nav, language switcher, role switcher, demo panel"
       - "employee cabinet, requests, calendar, NL box, sick report, resignation"
       - "manager inbox with reasons and alternatives; team calendar heatmap"
-      - "trace viewer and automation/human ledger"
+      - "trace viewer and automation/human ledger; admin panel only if the T03 API scope justifies it (no separate screen by default)"
       - "HTMX partials; accessible forms; empty/error/offline states"
     ac: [AC-02, AC-03, AC-06, AC-08]
 

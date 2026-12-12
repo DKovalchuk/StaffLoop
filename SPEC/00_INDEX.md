@@ -1,7 +1,7 @@
 # StaffLoop — Specification Index
 
-**SPEC_VERSION:** 1.1.0 (Phase 0, 2026-12-11)
-**Status:** Phase 1 active — T01 scaffold implemented; business flows follow T02+.
+**SPEC_VERSION:** 1.2.0 (Phase 1, 2026-12-12)
+**Status:** Phase 1 active — T01 scaffold and T02a (canonical schema, audit chain, virtual clock) merged; schema v2 adds identity/auth, RBAC and reference labels; business flows follow T02b+.
 **Normative language:** English. Human summaries may be Russian.
 **Source of truth:** this `SPEC/` tree. Code must conform; deviations require a spec patch
 or ADR.
@@ -18,7 +18,7 @@ automated work and human decisions, and runs locally via Docker without LLM keys
   PostgreSQL 16, psycopg3.
 - **UI:** Jinja2 + HTMX + Tailwind/daisyUI, server-rendered, minimal Alpine. Assets vendored;
   no CDN; CSS built into the image.
-- **Architecture:** DDD-lite modular monolith; bounded contexts and aggregates; domain events;
+- **Architecture:** DDD-lite modular monolith; bounded contexts and aggregates (incl. `administration`); domain events;
   ports & adapters; no CQRS, event sourcing, or microservices.
 - **Spec flow:** spec-first; executable Gherkin in `specs/features/`; pytest-bdd binds steps
   to application/API level; Playwright covers UI e2e.
@@ -30,11 +30,13 @@ automated work and human decisions, and runs locally via Docker without LLM keys
 - **Time:** all date math through `staffloop.core.clock.Clock.now()`; virtual clock in `demo_state`;
   timezone `Europe/Chisinau`.
 - **Jobs:** APScheduler in-process + transactional outbox; no Redis.
-- **Auth:** signed session cookie, demo role switcher, CSRF; scoped agent tokens; mutations
+- **Auth:** local email+password (Argon2id PHC) plus signed server-side session, demo role switcher; SSO
+  (OIDC/SAML/LDAP) is schema-ready but not implemented in Tier-0; scoped agent tokens; mutations
   are two-phase (`dry_run → preview → confirm`) with idempotency keys.
 - **Delivery:** private GitHub repo; Docker Compose (app + Postgres + migrate); local
   production-like harness; no public demo; no real staging.
-- **Quality gates:** domain 90% branch, overall 80%, changed lines 85%, all AC covered;
+- **Quality gates:** domain 90% branch, overall 80%, changed lines 85%, all AC covered; qualitative
+  test matrix (happy/negative/boundary/side effects) is normative;
   ruff, mypy, pytest, pytest-bdd, Playwright, gitleaks, bandit, semgrep, trivy, SBOM.
 - **License/IP:** deferred; private repo; no public/open-source claim until ownership is known.
 
@@ -53,7 +55,7 @@ automated work and human decisions, and runs locally via Docker without LLM keys
 | `08_NFR.yaml` | run profiles, offline guard, security, reliability, observability, delivery |
 | `09_TASKS.yaml` | ordered Phase 1 backlog T01–T15 with deps, estimates, DoD, AC refs |
 | `10_ACCEPTANCE.md` | AC-01…AC-16 criteria and executable feature links |
-| `11_DATA_MODEL.sql` | PostgreSQL 16 DDL for all tables |
+| `11_DATA_MODEL.sql` | PostgreSQL 16 DDL for all tables, including identity, RBAC and reference labels |
 | `12_AGENT_TOOLS.yaml` | 15 agent tools, JSON schemas, two-phase protocol, scopes |
 | `13_RBAC_MATRIX.md` | roles × actions × scopes, ABAC, delegation, SoD |
 | `14_AVAILABILITY.md` | schedules, holidays, coverage, leave conflicts, interview slots |
