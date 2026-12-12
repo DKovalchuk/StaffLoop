@@ -14,7 +14,11 @@ from sqlalchemy.orm import Session
 from staffloop.domain.identity_access.credential import LocalCredential
 from staffloop.domain.identity_access.session import UserSession
 from staffloop.domain.identity_access.user import AuthIdentity, User, UserStatus
-from staffloop.domain.shared.errors import ConcurrencyConflict, InvalidTransition
+from staffloop.domain.shared.errors import (
+    ConcurrencyConflict,
+    InvalidTransition,
+    InvariantViolation,
+)
 from staffloop.infrastructure.db.repositories.user import (
     SqlUserRepository,
     SqlUserSessionRepository,
@@ -341,3 +345,20 @@ def test_revoke_then_save_is_rejected(migrated_db: MigratedDb) -> None:
         repository.revoke(item)
         stored = repository.get_by_token_hash(item.token_hash)
         assert stored.revoked_at == NOW + timedelta(minutes=1)
+
+
+def test_revoke_requires_a_pending_revocation(migrated_db: MigratedDb) -> None:
+    seed_org_person(migrated_db.engine)
+    user = make_user()
+    with Session(migrated_db.engine) as session, session.begin():
+        SqlUserRepository(session).add(user)
+
+    item = make_session(user.id)
+    with Session(migrated_db.engine) as session, session.begin():
+        SqlUserSessionRepository(session).add(item)
+
+    with Session(migrated_db.engine) as session:
+        repository = SqlUserSessionRepository(session)
+        with pytest.raises(InvariantViolation):
+            repository.revoke(item)
+        assert repository.get_by_token_hash(item.token_hash).revoked_at is None
