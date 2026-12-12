@@ -37,6 +37,29 @@ organizations = sa.Table(
     sa.Column("version", sa.Integer, nullable=False, server_default=sa.text("0")),
 )
 
+org_units = sa.Table(
+    "org_units",
+    Base.metadata,
+    sa.Column("id", sa.Uuid, primary_key=True),
+    sa.Column("organization_id", sa.Uuid, nullable=False),
+    sa.Column("parent_id", sa.Uuid, nullable=True),
+    sa.Column("code", sa.Text, nullable=False),
+    sa.Column("name", sa.Text, nullable=False),
+    sa.Column("unit_type", sa.Text, nullable=False),
+    sa.Column("path", sa.Text, nullable=False),
+    sa.Column("manager_employee_id", sa.Uuid, nullable=True),
+    sa.Column("cost_center", sa.Text, nullable=True),
+    sa.Column("headcount_target", sa.Integer, nullable=True),
+    sa.Column("is_active", sa.Boolean, nullable=False),
+    sa.Column(
+        "created_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.text("now()")
+    ),
+    sa.Column(
+        "updated_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.text("now()")
+    ),
+    sa.Column("version", sa.Integer, nullable=False, server_default=sa.text("0")),
+)
+
 people = sa.Table(
     "people",
     Base.metadata,
