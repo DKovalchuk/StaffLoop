@@ -42,6 +42,20 @@ def test_migration_is_deep() -> None:
     assert "data" in assessment.areas
 
 
+def test_persistence_change_is_standard() -> None:
+    assessment = assess([change("src/staffloop/infrastructure/db/mappers/employee.py", 50)])
+
+    assert assessment.level == "L1"
+    assert "persistence" in assessment.areas
+
+
+def test_large_persistence_change_is_deep() -> None:
+    assessment = assess([change("src/staffloop/infrastructure/db/repositories/employee.py", 500)])
+
+    assert assessment.level == "L2"
+    assert "data" not in assessment.areas
+
+
 def test_large_auth_change_is_critical() -> None:
     assessment = assess([change("src/staffloop/application/identity/login.py", 500)])
 
