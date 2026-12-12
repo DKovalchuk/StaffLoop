@@ -15,6 +15,7 @@ from staffloop.bootstrap.seed.personas import (
     AUTH_IDENTITIES,
     DOCS_UNIT_ID,
     FIN_UNIT_ID,
+    ROLE_IDS,
     USERS_ROWS,
     user_id,
 )
@@ -108,6 +109,20 @@ def test_seed_is_idempotent_and_preserves_the_demo_clock(migrated_db: MigratedDb
             text("UPDATE demo_state SET clock_instant = :instant"),
             {"instant": datetime(2026, 1, 1, tzinfo=UTC)},
         )
+        connection.execute(
+            text(
+                "DELETE FROM role_permissions WHERE role_id = :role "
+                "AND permission_code = 'leave.request.decide'"
+            ),
+            {"role": ROLE_IDS["manager"]},
+        )
+        connection.execute(
+            text(
+                "INSERT INTO role_permissions (role_id, permission_code) VALUES "
+                "(:role, 'calendar.read_company')"
+            ),
+            {"role": ROLE_IDS["manager"]},
+        )
 
     second = seed_all(migrated_db.engine)
 
@@ -119,7 +134,16 @@ def test_seed_is_idempotent_and_preserves_the_demo_clock(migrated_db: MigratedDb
 
     with migrated_db.engine.connect() as connection:
         clock = connection.execute(text("SELECT clock_instant FROM demo_state")).scalar_one()
+        manager_codes = set(
+            connection.execute(
+                text("SELECT permission_code FROM role_permissions WHERE role_id = :role"),
+                {"role": ROLE_IDS["manager"]},
+            ).scalars()
+        )
     assert clock == datetime(2026, 1, 1, tzinfo=UTC)
+    assert "leave.request.decide" in manager_codes
+    assert "calendar.read_company" not in manager_codes
+    assert len(manager_codes) == 14
 
 
 def test_demo_reset_restores_the_seed(migrated_db: MigratedDb) -> None:

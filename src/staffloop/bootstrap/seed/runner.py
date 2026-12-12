@@ -11,7 +11,7 @@ from dataclasses import asdict, dataclass
 from typing import Any
 
 import sqlalchemy as sa
-from sqlalchemy import Engine, func, text
+from sqlalchemy import Engine, delete, func, text
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.engine import Connection
 
@@ -141,12 +141,22 @@ def _seed_roles(connection: Connection) -> None:
     ]
     _upsert(connection, roles, role_rows, ["id"])
 
-    links = [
-        {"role_id": ROLE_IDS[role.code], "permission_code": code}
-        for role in ROLE_SEEDS
-        for code in sorted(role.permission_codes)
-    ]
-    _upsert(connection, role_permissions, links, ["role_id", "permission_code"])
+    for role in ROLE_SEEDS:
+        role_id = ROLE_IDS[role.code]
+        codes = sorted(role.permission_codes)
+        _upsert(
+            connection,
+            role_permissions,
+            [{"role_id": role_id, "permission_code": code} for code in codes],
+            ["role_id", "permission_code"],
+        )
+        # A seed rerun restores the documented baseline; stale links are removed.
+        connection.execute(
+            delete(role_permissions).where(
+                role_permissions.c.role_id == role_id,
+                role_permissions.c.permission_code.notin_(codes),
+            )
+        )
 
 
 def _seed_labels(connection: Connection) -> None:
