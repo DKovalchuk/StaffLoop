@@ -1,12 +1,12 @@
 spec:
   id: SPEC/02_DOMAIN
   name: StaffLoop domain model
-  version: 1.1.0
+  version: 1.1.1
   status: phase_0_specification
   phase: 0
   owner: W2
   language: en
-  last_updated: 2026-12-11
+  last_updated: 2026-12-12
   source_of_truth:
     - SPEC/00_INDEX.md
     - SPEC/01_PRD.yaml
@@ -409,7 +409,8 @@ entities:
   - name: UserSession
     table: user_sessions
     context: identity_access
-    aggregate: User
+    aggregate: UserSession
+    aggregate_root: true
     mutable: true
     fields:
       - {name: id, type: uuid, key: pk, required: true}
@@ -473,7 +474,7 @@ entities:
       - {name: bcp47, type: text, required: true}
       - {name: is_default, type: boolean, required: true}
       - {name: fallback_code, type: text, fk: locales.code}
-    invariants: ["fallback chain terminates", "at least one default locale"]
+    invariants: ["fallback chain terminates", "exactly one default locale"]
   - name: ReferenceLabel
     table: reference_labels
     context: platform
@@ -1577,8 +1578,12 @@ aggregates:
     invariants: [email unique per organization]
   - name: User
     root: User
-    members: [AuthIdentity, LocalCredential, UserSession]
+    members: [AuthIdentity, LocalCredential]
     invariants: [one account per person, status transitions, active account has an identity]
+  - name: UserSession
+    root: UserSession
+    members: []
+    invariants: [raw token never stored, idle and absolute expiry, revocation]
   - name: Role
     root: Role
     members: [Permission]
