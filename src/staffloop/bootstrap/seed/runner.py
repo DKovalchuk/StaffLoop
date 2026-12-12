@@ -54,6 +54,16 @@ from staffloop.bootstrap.seed.employment import (
     work_schedule_id,
     work_schedule_rows,
 )
+from staffloop.bootstrap.seed.hiring import (
+    REQUISITION_ID,
+    candidate_id,
+    candidate_rows,
+    interview_id,
+    interview_row,
+    requisition_row,
+    scorecard_id,
+    scorecard_rows,
+)
 from staffloop.bootstrap.seed.leave import (
     blackout_period_rows,
     coverage_requirement_rows,
@@ -96,6 +106,12 @@ from staffloop.infrastructure.db.tables.administration import (
     user_role_assignments,
 )
 from staffloop.infrastructure.db.tables.documents import document_templates, documents
+from staffloop.infrastructure.db.tables.hiring import (
+    candidates,
+    interviews,
+    requisitions,
+    scorecards,
+)
 from staffloop.infrastructure.db.tables.identity_access import (
     auth_identities,
     auth_providers,
@@ -171,6 +187,10 @@ class SeedReport:
     document_templates: int
     documents: int
     absences: int
+    requisitions: int
+    candidates: int
+    interviews: int
+    scorecards: int
     people: int
     users: int
     auth_identities: int
@@ -680,6 +700,87 @@ def _seed_documents(
     return template_id, cast(UUID, document["id"])
 
 
+def _seed_hiring(
+    connection: Connection,
+    context: SeedContext,
+    employment: EmploymentContext,
+    user_ids: dict[int, sa.Uuid],
+) -> None:
+    resolved_users = cast(dict[int, UUID], user_ids)
+    requisition = requisition_row(
+        context.organization_id,
+        unit_ids=dict(context.unit_ids),
+        employee_ids=dict(employment.employee_ids),
+        user_ids=resolved_users,
+    )
+    existing_requisition = connection.execute(
+        select(requisitions.c.id).where(
+            requisitions.c.organization_id == context.organization_id,
+            requisitions.c.code == requisition["code"],
+        )
+    ).scalar_one_or_none()
+    requisition["id"] = existing_requisition or REQUISITION_ID
+    _upsert(connection, requisitions, [requisition], ["id"])
+    resolved_requisition_id = cast(UUID, requisition["id"])
+
+    candidate_rows_data = candidate_rows(
+        context.organization_id,
+        person_ids=dict(context.person_ids),
+        requisition_id=resolved_requisition_id,
+    )
+    existing_candidates = {
+        str(row.email): row.id
+        for row in connection.execute(
+            select(candidates.c.id, candidates.c.email).where(
+                candidates.c.organization_id == context.organization_id
+            )
+        )
+    }
+    resolved_candidate_ids: dict[int, UUID] = {}
+    for index, row in enumerate(candidate_rows_data, start=1):
+        row["id"] = existing_candidates.get(str(row["email"]), candidate_id(index))
+        resolved_candidate_ids[index] = cast(UUID, row["id"])
+    _upsert(connection, candidates, candidate_rows_data, ["id"])
+
+    interview = interview_row(
+        context.organization_id,
+        employee_ids=dict(employment.employee_ids),
+        candidate_id_value=resolved_candidate_ids[1],
+        requisition_id=resolved_requisition_id,
+    )
+    existing_interview = connection.execute(
+        select(interviews.c.id).where(
+            interviews.c.organization_id == context.organization_id,
+            interviews.c.candidate_id == resolved_candidate_ids[1],
+            interviews.c.round == 1,
+        )
+    ).scalar_one_or_none()
+    interview["id"] = existing_interview or interview_id(1)
+    _upsert(connection, interviews, [interview], ["id"])
+    resolved_interview_id = cast(UUID, interview["id"])
+
+    scorecard_rows_data = scorecard_rows(
+        context.organization_id,
+        employee_ids=dict(employment.employee_ids),
+        user_ids=resolved_users,
+        interview_id_value=resolved_interview_id,
+    )
+    existing_scorecards = {
+        (row.interview_id, row.interviewer_user_id): row.id
+        for row in connection.execute(
+            select(
+                scorecards.c.id,
+                scorecards.c.interview_id,
+                scorecards.c.interviewer_user_id,
+            ).where(scorecards.c.organization_id == context.organization_id)
+        )
+    }
+    for index, row in enumerate(scorecard_rows_data, start=1):
+        key = (row["interview_id"], row["interviewer_user_id"])
+        row["id"] = existing_scorecards.get(key, scorecard_id(index))
+    _upsert(connection, scorecards, scorecard_rows_data, ["id"])
+
+
 def _seed_roles(connection: Connection, organization_id: UUID) -> dict[str, sa.Uuid]:
     existing = {
         row.code: row.id
@@ -871,6 +972,7 @@ def seed_all(engine: Engine) -> SeedReport:
             user_ids,
             document_id,
         )
+        _seed_hiring(connection, context, employment, user_ids)
         _seed_demo_state(connection, context, user_ids)
     return SeedReport(
         version=SEED_VERSION,
@@ -889,6 +991,10 @@ def seed_all(engine: Engine) -> SeedReport:
         document_templates=1,
         documents=1,
         absences=5,
+        requisitions=1,
+        candidates=3,
+        interviews=1,
+        scorecards=2,
         people=len(PEOPLE_ROWS),
         users=len(USERS_ROWS),
         auth_identities=len(AUTH_IDENTITIES),

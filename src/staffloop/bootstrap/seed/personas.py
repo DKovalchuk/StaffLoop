@@ -135,6 +135,7 @@ class PersonSeed:
     email: str
     phone: str
     national_id: str
+    address: str = "Chisinau, str. Exemplu 1 (synthetic)"
 
 
 PEOPLE: tuple[PersonSeed, ...] = (
@@ -264,6 +265,36 @@ PEOPLE: tuple[PersonSeed, ...] = (
         "+37300000014",
         "2000000000014",
     ),
+    PersonSeed(
+        15,
+        "Alexandru",
+        "Ursu",
+        date(1992, 3, 18),
+        "alexandru.ursu@example.invalid",
+        "+37300000101",
+        "2000000000015",
+        address="Chisinau, str. Exemplu 2 (synthetic)",
+    ),
+    PersonSeed(
+        16,
+        "Diana",
+        "Popa",
+        date(1997, 9, 7),
+        "diana.popa@example.invalid",
+        "+37300000102",
+        "2000000000016",
+        address="Chisinau, str. Exemplu 2 (synthetic)",
+    ),
+    PersonSeed(
+        17,
+        "Mihai",
+        "Gavril",
+        date(1989, 12, 1),
+        "mihai.gavril@example.invalid",
+        "+37300000103",
+        "2000000000017",
+        address="Chisinau, str. Exemplu 2 (synthetic)",
+    ),
 )
 
 PEOPLE_ROWS: tuple[dict[str, object], ...] = tuple(
@@ -277,7 +308,7 @@ PEOPLE_ROWS: tuple[dict[str, object], ...] = tuple(
         "email": person.email,
         "phone": person.phone,
         "national_id": person.national_id,
-        "address": "Chisinau, str. Exemplu 1 (synthetic)",
+        "address": person.address,
         "locale": "ru",
         "created_at": CREATED_AT,
         "updated_at": CREATED_AT,
@@ -450,7 +481,7 @@ DEMO_STATE: dict[str, object] = {
         "delegate_user_id": str(user_id(1)),
         "director_user_id": str(user_id(1)),
         "owner_user_id": str(user_id(14)),
-        "seed_slice": "identity_rbac_reference_absences",
+        "seed_slice": "identity_rbac_employment_absences_hiring",
     },
     "ledger_seq": 0,
     "reset_count": 0,

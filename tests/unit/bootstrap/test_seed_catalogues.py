@@ -94,8 +94,16 @@ def test_labels_use_the_glossary_terms() -> None:
 
 
 def test_personas_are_synthetic_unique_and_role_assigned() -> None:
-    assert len(PEOPLE) == 14
-    assert len({person.email for person in PEOPLE}) == 14
+    assert len(PEOPLE) == 17
+    assert len({person.email for person in PEOPLE}) == 17
+    assert len(USERS) == 14
+    assert {person.email for person in PEOPLE[14:]} == {
+        "alexandru.ursu@example.invalid",
+        "diana.popa@example.invalid",
+        "mihai.gavril@example.invalid",
+    }
+    assert all(person.address.endswith("Exemplu 2 (synthetic)") for person in PEOPLE[14:])
+    assert all(person.address.endswith("Exemplu 1 (synthetic)") for person in PEOPLE[:14])
     assert all(person.email.endswith("@example.invalid") for person in PEOPLE)
     assert {user.role_code for user in USERS} == {
         "employee",
