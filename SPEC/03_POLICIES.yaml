@@ -255,13 +255,6 @@ sources:
     note: >-
       Official draft rationale: minimum 22 working days from 2028. The same draft
       mentions other changes not adopted by the Phase 0 brief; those are out of scope.
-  - id: SRC-CLIENT-EXAMPLE
-    title: "Acme Demo - Romanian citizenship / dossier services"
-    type: client
-    url: "https://example.org/"
-    about_url: "https://example.org/about/"
-    accessed_on: 2026-12-11
-    note: "Client context only; no legal weight."
   - id: SRC-MONITORUL
     title: "Monitorul Oficial al Republicii Moldova"
     type: official

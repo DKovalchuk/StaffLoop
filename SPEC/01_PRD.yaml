@@ -5,14 +5,13 @@ normative_language: en
 
 product:
   codename: StaffLoop
-  client_context: example-demo.md
+  client_context: synthetic demonstration tenant
   client_domain: romanian_citizenship_and_dossier_services
-  client_legal_entity: ACME DEMO SRL, Chisinau
   client_domain_note: >
-    The client is a citizenship/dossier-services company, not a document-workflow or e-sign
+    The demo models a citizenship/dossier-services company, not a document-workflow or e-sign
     vendor. The design borrows dossier-first thinking, completeness checklists, statuses,
-    deadlines, and appointments. No claim is made about the client's internal APIs or e-sign
-    needs.
+    deadlines, and appointments. No claim is made about any real client's internal APIs or
+    e-sign needs.
   thesis: >
     Automate HR paperwork so the company survives an HR absence without hiring a replacement.
     Decisions about people stay human; the machine does the rest.

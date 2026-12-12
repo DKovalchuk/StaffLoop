@@ -579,7 +579,7 @@ def check_legal() -> None:
             if not re.search(rf"\b(?:art\.?|article)\s*{article}\b", notes, re.IGNORECASE):
                 warn(f"docs/legal/md-labor-code-notes.md: no reference to art. {article}")
     sources = read("docs/legal/sources.md")
-    for needle in ("e-lex.md", "cnas.gov.md", "example-demo.md"):
+    for needle in ("e-lex.md", "cnas.gov.md"):
         if needle not in sources:
             warn(f"docs/legal/sources.md: source {needle} not found")
     policies = read("SPEC/03_POLICIES.yaml")

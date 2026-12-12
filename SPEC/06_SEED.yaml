@@ -309,7 +309,7 @@ seed:
   organizations:
   - id: 01000000-0000-4000-8000-000000000001
     code: STAFFLOOP-DEMO
-    name: Acme Demo Demo
+    name: Acme Demo
     legal_name: ACME DEMO SRL (synthetic demo tenant)
     country_code: MD
     timezone: Europe/Chisinau

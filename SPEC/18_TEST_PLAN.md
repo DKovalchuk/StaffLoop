@@ -136,7 +136,7 @@ export TZ=UTC
 
 - **Factories:** `factory_boy` 3.x with fixed Faker seed `1337`; explicit builders for legal
   dates and amounts. Randomness never decides a date or amount that a legal assertion uses.
-- **Seed:** `python -m staffloop.cli seed` from `SPEC/06_SEED.yaml`: Acme Demo Demo, four
+- **Seed:** `python -m staffloop.cli seed` from `SPEC/06_SEED.yaml`: Acme Demo, four
   org units, three schedules, 12+ personas, HR on maternity 126 days, delegation to the
   director, coverage requirements, blackout, balances, one auto-approve request, one coverage
   conflict, one hiring requisition/candidate, and `hr_user_active: false`.

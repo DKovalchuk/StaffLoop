@@ -22,7 +22,7 @@
    больничного работодателем и CNAS.
 4. **Новости и проект:** TV8, Monitorul Fiscal, `particip.gov.md` — только для
    `pending_reform` (22 рабочих дня с 2028), не как действующее право.
-5. **Клиентский контекст:** `example-demo.md` — только продуктовый контекст, не право.
+5. **Клиентский контекст:** в публичном репозитории не раскрывается; демо-тенант синтетический.
 6. **Внутренние источники:** Phase 0 brief и продуктовые решения — не право; используются
    для продуктовых порогов и пометки `verify: true`.
 
@@ -48,7 +48,6 @@
 | `SRC-REFORM-TV8` | TV8: Guvernul a aprobat proiectul de lege | news | [tv8.md, 2026-12-07](https://tv8.md/2026/12/07/video-concediile-ar-urma-sa-fie-calculate-in-zile-lucratoare-incepand-cu-2028-guvernul-a-aprobat-proiectul-de-lege/313953) | 2026-12-07 | 2026-12-11, поисковая выдача | 22 рабочих дня с 2028; не закон |
 | `SRC-REFORM-FISC` | Monitorul Fiscal: изменения с 1 января 2028 | news | [monitorul.fisc.md](https://monitorul.fisc.md/concediul-de-odihna-anual-in-zile-lucratoare-modificarile-corespunzatoare-la-codul-muncii-vor-intra-in-vigoare-din-1-ianuarie-2028/) | без даты в URL | 2026-12-11, поисковая выдача | Подтверждение даты 2028 |
 | `SRC-REFORM-PARTICIP` | Nota de fundamentare к проекту | official_draft | [particip.gov.md, attachment 46198](https://particip.gov.md/ro/download_attachment/46198) | проект | 2026-12-11, поисковая выдача | 22 рабочих дня; прочие детали не приняты |
-| `SRC-CLIENT-EXAMPLE` | Acme Demo — cetățenie română / dosare | client | [example-demo.md](https://example.org/), [Despre noi](https://example.org/about/) | живой сайт | 2026-12-11, поисковая выдача | Клиентский контекст; не право |
 | `SRC-BRIEF` | StaffLoop internal Phase 0 brief (not committed) | internal | — | 2026-12-11 | internal | Provenance only; locked values mirrored in `SPEC/03_POLICIES.yaml` and `SPEC/00_INDEX.md` §6 |
 | `SRC-PRODUCT-POLICY` | Продуктовые пороги StaffLoop | internal | — | 2026-12-11 | — | Пороговые значения, не право |
 
@@ -101,10 +100,10 @@ art. 126 для этой цели. Значение сплита взято из
 
 ## 6. Клиентский контекст
 
-`example-demo.md` — компания по румынскому гражданству и сопровождению досье (Кишинёв),
-а не document-workflow/e-sign вендор. Это соответствует Phase 0 brief. Сайт используется
-только для продуктового контекста (dossier-first, чек-листы, статусы, сроки, приёмы); он не
-является источником права.
+В публичном репозитории клиентский контекст не раскрывается. Демо-тенант синтетический:
+компания по румынскому гражданству и сопровождению досье, не document-workflow/e-sign
+вендор. Продуктовые приёмы (dossier-first, чек-листы, статусы, сроки) взяты из brief и не
+являются источником права.
 
 ## 7. Внутренние источники
 
@@ -125,7 +124,6 @@ art. 126 для этой цели. Значение сплита взято из
 | 2026-12-11 | `legis.md` запись акта | Автоматический fetch → HTTP 403; нужна ручная проверка |
 | 2026-12-11 | CNAS, услуга и FAQ | Поисковая выдача; полная страница не вычитана |
 | 2026-12-11 | TV8 / Monitorul Fiscal / particip.gov.md | Поисковая выдача; даты и тезисы совпадают |
-| 2026-12-11 | `example-demo.md` | Поисковая выдача; домен и профиль подтверждены |
 | 2026-12-11 | `dateutil.easter(2026, EASTER_ORTHODOX)` | `2026-04-12`; совпало с Meeus Julian + 13 дней |
 
 **Ограничения:**

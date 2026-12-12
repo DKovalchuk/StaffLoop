@@ -27,7 +27,7 @@ HR_LAST_LOGIN = datetime(2026, 4, 1, 14, 20, tzinfo=UTC)
 ORGANIZATION: dict[str, object] = {
     "id": ORG_ID,
     "code": "STAFFLOOP-DEMO",
-    "name": "Acme Demo Demo",
+    "name": "Acme Demo",
     "legal_name": "ACME DEMO SRL (synthetic demo tenant)",
     "country_code": "MD",
     "timezone": "Europe/Chisinau",

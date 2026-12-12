@@ -168,7 +168,7 @@ schema per xdist worker and run migrations once per worker.
 - **Factories.** `factory_boy` 3.x with a fixed `Faker` seed (`1337`) in
   `tests/factories/`. Domain builders are explicit functions for legal dates and amounts;
   randomness is never used for a date that a legal assertion depends on.
-- **Seed.** `python -m staffloop.cli seed` loads `SPEC/06_SEED.yaml`: Acme Demo Demo,
+- **Seed.** `python -m staffloop.cli seed` loads `SPEC/06_SEED.yaml`: Acme Demo,
   four org units, three schedules, twelve-plus personas, HR on maternity (126 days),
   delegation to the director, coverage requirements, blackout, balances, and the
   `hr_user_active: false` anchor.
