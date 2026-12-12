@@ -1008,7 +1008,7 @@ seed:
     user_id: 05000000-0000-4000-8000-000000000001
     provider: local
     issuer: staffloop
-    subject: andrei.rusu@example.invalid
+    subject: 05000000-0000-4000-8000-000000000001
     email_at_provider: andrei.rusu@example.invalid
     email_verified: true
     created_at: '2025-12-01T00:00:00Z'
@@ -1018,7 +1018,7 @@ seed:
     user_id: 05000000-0000-4000-8000-000000000002
     provider: local
     issuer: staffloop
-    subject: maria.ionescu@example.invalid
+    subject: 05000000-0000-4000-8000-000000000002
     email_at_provider: maria.ionescu@example.invalid
     email_verified: true
     created_at: '2025-12-01T00:00:00Z'
@@ -1028,7 +1028,7 @@ seed:
     user_id: 05000000-0000-4000-8000-000000000003
     provider: local
     issuer: staffloop
-    subject: cristina.borta@example.invalid
+    subject: 05000000-0000-4000-8000-000000000003
     email_at_provider: cristina.borta@example.invalid
     email_verified: true
     created_at: '2025-12-01T00:00:00Z'
@@ -1038,7 +1038,7 @@ seed:
     user_id: 05000000-0000-4000-8000-000000000004
     provider: local
     issuer: staffloop
-    subject: dmitri.ceban@example.invalid
+    subject: 05000000-0000-4000-8000-000000000004
     email_at_provider: dmitri.ceban@example.invalid
     email_verified: true
     created_at: '2025-12-01T00:00:00Z'
@@ -1048,7 +1048,7 @@ seed:
     user_id: 05000000-0000-4000-8000-000000000005
     provider: local
     issuer: staffloop
-    subject: ana.munteanu@example.invalid
+    subject: 05000000-0000-4000-8000-000000000005
     email_at_provider: ana.munteanu@example.invalid
     email_verified: true
     created_at: '2025-12-01T00:00:00Z'
@@ -1058,7 +1058,7 @@ seed:
     user_id: 05000000-0000-4000-8000-000000000006
     provider: local
     issuer: staffloop
-    subject: ion.ciobanu@example.invalid
+    subject: 05000000-0000-4000-8000-000000000006
     email_at_provider: ion.ciobanu@example.invalid
     email_verified: true
     created_at: '2025-12-01T00:00:00Z'
@@ -1068,7 +1068,7 @@ seed:
     user_id: 05000000-0000-4000-8000-000000000007
     provider: local
     issuer: staffloop
-    subject: tatiana.lupu@example.invalid
+    subject: 05000000-0000-4000-8000-000000000007
     email_at_provider: tatiana.lupu@example.invalid
     email_verified: true
     created_at: '2025-12-01T00:00:00Z'
@@ -1078,7 +1078,7 @@ seed:
     user_id: 05000000-0000-4000-8000-000000000008
     provider: local
     issuer: staffloop
-    subject: sergiu.rotaru@example.invalid
+    subject: 05000000-0000-4000-8000-000000000008
     email_at_provider: sergiu.rotaru@example.invalid
     email_verified: true
     created_at: '2025-12-01T00:00:00Z'
@@ -1088,7 +1088,7 @@ seed:
     user_id: 05000000-0000-4000-8000-000000000009
     provider: local
     issuer: staffloop
-    subject: natalia.cojocaru@example.invalid
+    subject: 05000000-0000-4000-8000-000000000009
     email_at_provider: natalia.cojocaru@example.invalid
     email_verified: true
     created_at: '2025-12-01T00:00:00Z'
@@ -1098,7 +1098,7 @@ seed:
     user_id: 05000000-0000-4000-8000-000000000010
     provider: local
     issuer: staffloop
-    subject: pavel.moraru@example.invalid
+    subject: 05000000-0000-4000-8000-000000000010
     email_at_provider: pavel.moraru@example.invalid
     email_verified: true
     created_at: '2025-12-01T00:00:00Z'
@@ -1108,7 +1108,7 @@ seed:
     user_id: 05000000-0000-4000-8000-000000000011
     provider: local
     issuer: staffloop
-    subject: victor.spinei@example.invalid
+    subject: 05000000-0000-4000-8000-000000000011
     email_at_provider: victor.spinei@example.invalid
     email_verified: true
     created_at: '2025-12-01T00:00:00Z'
@@ -1118,7 +1118,7 @@ seed:
     user_id: 05000000-0000-4000-8000-000000000012
     provider: local
     issuer: staffloop
-    subject: olga.bejan@example.invalid
+    subject: 05000000-0000-4000-8000-000000000012
     email_at_provider: olga.bejan@example.invalid
     email_verified: true
     created_at: '2025-12-01T00:00:00Z'
@@ -1128,7 +1128,7 @@ seed:
     user_id: 05000000-0000-4000-8000-000000000013
     provider: local
     issuer: staffloop
-    subject: irina.cazacu@example.invalid
+    subject: 05000000-0000-4000-8000-000000000013
     email_at_provider: irina.cazacu@example.invalid
     email_verified: true
     created_at: '2025-12-01T00:00:00Z'
@@ -1138,7 +1138,7 @@ seed:
     user_id: 05000000-0000-4000-8000-000000000014
     provider: local
     issuer: staffloop
-    subject: elena.popescu@example.invalid
+    subject: 05000000-0000-4000-8000-000000000014
     email_at_provider: elena.popescu@example.invalid
     email_verified: true
     created_at: '2025-12-01T00:00:00Z'

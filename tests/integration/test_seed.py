@@ -214,8 +214,11 @@ def test_seed_sections_match_spec_06(migrated_db: MigratedDb) -> None:
     spec_identities = {row["id"]: row for row in spec_seed["auth_identities"]}
     code_identities = {str(row["id"]): row for row in AUTH_IDENTITIES}
     assert set(spec_identities) == set(code_identities)
+    assert spec_identities["2a000000-0000-4000-8000-000000000001"]["subject"] == (
+        "05000000-0000-4000-8000-000000000001"
+    )
     assert (
-        spec_identities["2a000000-0000-4000-8000-000000000001"]["subject"]
+        spec_identities["2a000000-0000-4000-8000-000000000001"]["email_at_provider"]
         == "andrei.rusu@example.invalid"
     )
 

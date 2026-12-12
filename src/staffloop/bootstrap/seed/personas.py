@@ -401,7 +401,7 @@ AUTH_IDENTITIES: tuple[dict[str, object], ...] = tuple(
         "user_id": user.identifier,
         "provider": "local",
         "issuer": "staffloop",
-        "subject": user.email,
+        "subject": str(user.identifier),
         "email_at_provider": user.email,
         "email_verified": True,
         "created_at": CREATED_AT,
