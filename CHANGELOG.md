@@ -37,6 +37,11 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Absence seed (T02b-4d): five absences including the 126-day HR maternity absence, the
   sick pay split, coverage snapshots, and the minimal maternity order document/template
   required by the absence FK.
+- Hiring seed (T02b-4e): three candidate persons, the fixed-term requisition, three
+  candidates, one interview with ranked slots and two blind scorecards.
+- T02 seed closure (T02b-4f): seed version `2.2.0` with the full employment, leave, request,
+  absence and hiring fixture; `seed_slice` now
+  `identity_rbac_employment_absences_hiring`; SPEC_VERSION `1.2.10`.
 - Identity/RBAC/reference slice of T02: `User`/`AuthIdentity`/`LocalCredential`/`UserSession`
   domain and persistence, code-owned 40-permission catalogue, six configurable system roles,
   scoped assignments, locale/label catalogues, and the idempotent demo seed (`make seed`,

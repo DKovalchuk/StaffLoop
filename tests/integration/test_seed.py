@@ -39,6 +39,7 @@ from staffloop.infrastructure.db.tables.absences import (
     leave_balances,
 )
 from staffloop.infrastructure.db.tables.documents import document_templates, documents
+from staffloop.infrastructure.db.tables.hiring import candidates, interviews, requisitions
 from staffloop.infrastructure.db.tables.identity_access import (
     org_units,
     organizations,
@@ -66,7 +67,7 @@ def count(engine: object, table: str) -> int:
 def test_seed_loads_identity_rbac_and_reference_data(migrated_db: MigratedDb) -> None:
     report = seed_all(migrated_db.engine)
 
-    assert report.version == "2.1.0"
+    assert report.version == "2.2.0"
     assert report.users == 14
     assert report.auth_identities == 14
     assert report.assignments == 14
@@ -80,7 +81,7 @@ def test_seed_loads_identity_rbac_and_reference_data(migrated_db: MigratedDb) ->
 
     assert count(migrated_db.engine, "organizations") == 1
     assert count(migrated_db.engine, "org_units") == 4
-    assert count(migrated_db.engine, "people") == 14
+    assert count(migrated_db.engine, "people") == 17
     assert count(migrated_db.engine, "users") == 14
     assert count(migrated_db.engine, "auth_identities") == 14
     assert count(migrated_db.engine, "user_role_assignments") == 14
@@ -129,9 +130,9 @@ def test_seed_loads_identity_rbac_and_reference_data(migrated_db: MigratedDb) ->
             text("SELECT verify FROM absence_types WHERE code = 'maternity'")
         ).scalar_one()
 
-    assert demo.seed_version == "2.1.0"
+    assert demo.seed_version == "2.2.0"
     assert demo.clock_instant == datetime(2026, 6, 15, 6, 0, tzinfo=UTC)
-    assert demo.seed_slice == "identity_rbac_reference_absences"
+    assert demo.seed_slice == "identity_rbac_employment_absences_hiring"
     assert hr.status == "disabled"
     assert hr.deactivated_at is not None
     assert hr.deactivation_reason == "maternity_leave_delegation"
@@ -170,6 +171,10 @@ def test_seed_is_idempotent_and_preserves_the_demo_clock(migrated_db: MigratedDb
         "document_templates": count(migrated_db.engine, "document_templates"),
         "documents": count(migrated_db.engine, "documents"),
         "absences": count(migrated_db.engine, "absences"),
+        "requisitions": count(migrated_db.engine, "requisitions"),
+        "candidates": count(migrated_db.engine, "candidates"),
+        "interviews": count(migrated_db.engine, "interviews"),
+        "scorecards": count(migrated_db.engine, "scorecards"),
     }
 
     with migrated_db.engine.begin() as connection:
@@ -217,6 +222,10 @@ def test_seed_is_idempotent_and_preserves_the_demo_clock(migrated_db: MigratedDb
     assert count(migrated_db.engine, "document_templates") == first_counts["document_templates"]
     assert count(migrated_db.engine, "documents") == first_counts["documents"]
     assert count(migrated_db.engine, "absences") == first_counts["absences"]
+    assert count(migrated_db.engine, "requisitions") == first_counts["requisitions"]
+    assert count(migrated_db.engine, "candidates") == first_counts["candidates"]
+    assert count(migrated_db.engine, "interviews") == first_counts["interviews"]
+    assert count(migrated_db.engine, "scorecards") == first_counts["scorecards"]
 
     with migrated_db.engine.connect() as connection:
         clock = connection.execute(text("SELECT clock_instant FROM demo_state")).scalar_one()
@@ -245,6 +254,20 @@ def test_demo_reset_restores_the_seed(migrated_db: MigratedDb) -> None:
             text("UPDATE work_schedules SET is_active = false WHERE code = 'SCH-STD-5-2'")
         )
         connection.execute(text("DELETE FROM positions WHERE code = 'POS-013'"))
+        connection.execute(
+            text(
+                "INSERT INTO candidates "
+                "(id, organization_id, requisition_id, first_name, last_name, email, status, applied_at) "
+                "VALUES (:id, :org, :req, 'Extra', 'Person', 'extra@example.invalid', "
+                "'screening', :applied)"
+            ),
+            {
+                "id": uuid4(),
+                "org": ORG_ID,
+                "req": "18000000-0000-4000-8000-000000000001",
+                "applied": datetime(2026, 6, 1, tzinfo=UTC),
+            },
+        )
 
     demo_reset(migrated_db.engine, allowed=True)
 
@@ -281,6 +304,15 @@ def test_demo_reset_restores_the_seed(migrated_db: MigratedDb) -> None:
     assert count(migrated_db.engine, "document_templates") == 1
     assert count(migrated_db.engine, "documents") == 1
     assert count(migrated_db.engine, "absences") == 5
+    assert count(migrated_db.engine, "requisitions") == 1
+    assert count(migrated_db.engine, "candidates") == 3
+    assert count(migrated_db.engine, "interviews") == 1
+    assert count(migrated_db.engine, "scorecards") == 2
+    with migrated_db.engine.connect() as connection:
+        extra_candidate = connection.execute(
+            text("SELECT count(*) FROM candidates WHERE email = 'extra@example.invalid'")
+        ).scalar_one()
+    assert extra_candidate == 0
     with migrated_db.engine.connect() as connection:
         restored = connection.execute(
             text("SELECT is_active FROM work_schedules WHERE code = 'SCH-STD-5-2'")
@@ -875,6 +907,101 @@ SPEC_COLUMNS: dict[str, tuple[str, ...]] = {
         "updated_at",
         "version",
     ),
+    "people": (
+        "id",
+        "organization_id",
+        "first_name",
+        "last_name",
+        "middle_name",
+        "birth_date",
+        "email",
+        "phone",
+        "national_id",
+        "address",
+        "locale",
+        "created_at",
+        "updated_at",
+        "version",
+    ),
+    "requisitions": (
+        "id",
+        "organization_id",
+        "org_unit_id",
+        "position_id",
+        "code",
+        "title",
+        "headcount",
+        "term_type",
+        "fte",
+        "salary_min",
+        "salary_max",
+        "currency",
+        "reason",
+        "hiring_manager_employee_id",
+        "requested_by_user_id",
+        "approved_by_user_id",
+        "opened_at",
+        "closed_at",
+        "filled_at",
+        "created_at",
+        "updated_at",
+        "version",
+    ),
+    "candidates": (
+        "id",
+        "organization_id",
+        "requisition_id",
+        "person_id",
+        "first_name",
+        "last_name",
+        "email",
+        "phone",
+        "source",
+        "status",
+        "cv_document_id",
+        "cv_parsed",
+        "applied_at",
+        "rejected_at",
+        "rejection_reason",
+        "created_at",
+        "updated_at",
+        "version",
+    ),
+    "interviews": (
+        "id",
+        "organization_id",
+        "candidate_id",
+        "requisition_id",
+        "round",
+        "scheduled_at",
+        "duration_minutes",
+        "mode",
+        "interviewer_employee_ids",
+        "proposed_slots",
+        "completed_at",
+        "cancelled_at",
+        "created_at",
+        "updated_at",
+        "version",
+    ),
+    "scorecards": (
+        "id",
+        "organization_id",
+        "interview_id",
+        "interviewer_user_id",
+        "interviewer_employee_id",
+        "is_blind",
+        "recommendation",
+        "ratings",
+        "strengths",
+        "concerns",
+        "summary",
+        "content_hash",
+        "submitted_at",
+        "created_at",
+        "updated_at",
+        "version",
+    ),
 }
 
 
@@ -899,6 +1026,12 @@ def _assert_seed_value(actual: object, expected: object) -> None:
         return
     if isinstance(actual, UUIDType):
         assert str(actual) == expected
+        return
+    if isinstance(actual, list):
+        assert isinstance(expected, list)
+        assert len(actual) == len(expected)
+        for actual_item, expected_item in zip(actual, expected, strict=True):
+            _assert_seed_value(actual_item, expected_item)
         return
     assert actual == expected
 
@@ -1844,6 +1977,10 @@ def test_seed_loads_absences_including_hr_maternity(migrated_db: MigratedDb) -> 
 
     assert report.absences == 5
     assert count(migrated_db.engine, "absences") == 5
+    assert count(migrated_db.engine, "requisitions") == 1
+    assert count(migrated_db.engine, "candidates") == 3
+    assert count(migrated_db.engine, "interviews") == 1
+    assert count(migrated_db.engine, "scorecards") == 2
     with migrated_db.engine.connect() as connection:
         statuses = (
             connection.execute(text("SELECT status, count(*) AS n FROM absences GROUP BY status"))
@@ -2130,3 +2267,208 @@ def test_seed_reuses_existing_document_and_absence_ids(migrated_db: MigratedDb) 
     assert count(migrated_db.engine, "document_templates") == 1
     assert count(migrated_db.engine, "documents") == 1
     assert count(migrated_db.engine, "absences") == 5
+
+
+def test_hiring_rows_match_spec_06(migrated_db: MigratedDb) -> None:
+    seed_all(migrated_db.engine)
+    spec = yaml.safe_load((Path(__file__).resolve().parents[2] / "SPEC/06_SEED.yaml").read_text())
+    spec_seed = spec["seed"]
+
+    with migrated_db.engine.connect() as connection:
+        actual = {
+            "requisitions": connection.execute(text("SELECT * FROM requisitions")).mappings().all(),
+            "candidates": connection.execute(text("SELECT * FROM candidates")).mappings().all(),
+            "interviews": connection.execute(text("SELECT * FROM interviews")).mappings().all(),
+            "scorecards": connection.execute(text("SELECT * FROM scorecards")).mappings().all(),
+        }
+
+    assert len(actual["requisitions"]) == 1
+    assert len(actual["candidates"]) == 3
+    assert len(actual["interviews"]) == 1
+    assert len(actual["scorecards"]) == 2
+    for table, key in (
+        ("requisitions", "id"),
+        ("candidates", "id"),
+        ("interviews", "id"),
+        ("scorecards", "id"),
+    ):
+        _assert_rows_match_spec(
+            [dict(row) for row in actual[table]],
+            spec_seed[table],
+            key,
+            SPEC_COLUMNS[table],
+        )
+
+
+def test_candidate_persons_match_spec_06(migrated_db: MigratedDb) -> None:
+    seed_all(migrated_db.engine)
+    spec = yaml.safe_load((Path(__file__).resolve().parents[2] / "SPEC/06_SEED.yaml").read_text())
+    spec_people = [row for row in spec["seed"]["people"] if int(row["id"][-12:]) >= 15]
+    with migrated_db.engine.connect() as connection:
+        actual = (
+            connection.execute(
+                text("SELECT * FROM people WHERE id IN (:a, :b, :c)"),
+                {
+                    "a": "04000000-0000-4000-8000-000000000015",
+                    "b": "04000000-0000-4000-8000-000000000016",
+                    "c": "04000000-0000-4000-8000-000000000017",
+                },
+            )
+            .mappings()
+            .all()
+        )
+    assert len(actual) == 3
+    _assert_rows_match_spec(
+        [dict(row) for row in actual],
+        spec_people,
+        "id",
+        SPEC_COLUMNS["people"],
+    )
+
+
+def test_seed_reuses_existing_hiring_ids(migrated_db: MigratedDb) -> None:
+    existing_requisition = uuid4()
+    existing_candidate = uuid4()
+    existing_interview = uuid4()
+    existing_employee = uuid4()
+    existing_user = uuid4()
+    existing_schedule = uuid4()
+    with migrated_db.engine.begin() as connection:
+        connection.execute(
+            insert(organizations).values(
+                id=ORG_ID,
+                code="STAFFLOOP-DEMO",
+                name="Demo",
+                legal_name="Demo SRL",
+                country_code="MD",
+            )
+        )
+        connection.execute(
+            insert(org_units).values(
+                id=DOCS_UNIT_ID,
+                organization_id=ORG_ID,
+                code="DOCS",
+                name="Document Services",
+                unit_type="department",
+                path=f"/{DOCS_UNIT_ID}/",
+                is_active=True,
+            )
+        )
+        connection.execute(
+            insert(people).values(
+                id=person_id(1),
+                organization_id=ORG_ID,
+                first_name="Andrei",
+                last_name="Rusu",
+                locale="ru",
+                email="andrei.rusu@example.invalid",
+            )
+        )
+        connection.execute(
+            insert(users).values(
+                id=existing_user,
+                organization_id=ORG_ID,
+                person_id=person_id(1),
+                status="active",
+                is_demo=True,
+            )
+        )
+        connection.execute(
+            insert(work_schedules).values(
+                id=existing_schedule,
+                organization_id=ORG_ID,
+                code="SCH-STD-5-2",
+                name="Existing schedule",
+                kind="weekly",
+                timezone="Europe/Chisinau",
+                weekly_hours=40,
+                workdays=[1, 2, 3, 4, 5],
+                daily_hours=8,
+                break_minutes=60,
+                fte=1,
+                is_active=True,
+                effective_from=date(2026, 1, 1),
+            )
+        )
+        connection.execute(
+            insert(employees).values(
+                id=existing_employee,
+                organization_id=ORG_ID,
+                person_id=person_id(1),
+                employee_no="EMP-0004",
+                org_unit_id=DOCS_UNIT_ID,
+                status="active",
+                hire_date=date(2018, 6, 15),
+                fte=1,
+                schedule_id=existing_schedule,
+            )
+        )
+        connection.execute(
+            insert(requisitions).values(
+                id=existing_requisition,
+                organization_id=ORG_ID,
+                org_unit_id=DOCS_UNIT_ID,
+                code="VAC-2026-001",
+                title="Existing requisition",
+                headcount=1,
+                term_type="fixed_term",
+                fte=1,
+                salary_min=1,
+                salary_max=2,
+                currency="MDL",
+                reason="replacement",
+                hiring_manager_employee_id=existing_employee,
+                requested_by_user_id=existing_user,
+            )
+        )
+        connection.execute(
+            insert(candidates).values(
+                id=existing_candidate,
+                organization_id=ORG_ID,
+                requisition_id=existing_requisition,
+                first_name="Alexandru",
+                last_name="Ursu",
+                email="alexandru.ursu@example.invalid",
+                status="interview",
+                applied_at=datetime(2026, 5, 26, 10, 15, tzinfo=UTC),
+            )
+        )
+        connection.execute(
+            insert(interviews).values(
+                id=existing_interview,
+                organization_id=ORG_ID,
+                candidate_id=existing_candidate,
+                requisition_id=existing_requisition,
+                round=1,
+                duration_minutes=60,
+                mode="video",
+                interviewer_employee_ids=[existing_employee],
+            )
+        )
+
+    seed_all(migrated_db.engine)
+
+    with migrated_db.engine.connect() as connection:
+        requisition = connection.execute(
+            text("SELECT id FROM requisitions WHERE code = 'VAC-2026-001'")
+        ).scalar_one()
+        candidate = connection.execute(
+            text(
+                "SELECT id, requisition_id FROM candidates "
+                "WHERE email = 'alexandru.ursu@example.invalid'"
+            )
+        ).one()
+        interview = connection.execute(
+            text("SELECT id, candidate_id, requisition_id FROM interviews WHERE id = :id"),
+            {"id": existing_interview},
+        ).one()
+    assert requisition == existing_requisition
+    assert candidate.id == existing_candidate
+    assert candidate.requisition_id == existing_requisition
+    assert interview.id == existing_interview
+    assert interview.candidate_id == existing_candidate
+    assert interview.requisition_id == existing_requisition
+    assert count(migrated_db.engine, "requisitions") == 1
+    assert count(migrated_db.engine, "candidates") == 3
+    assert count(migrated_db.engine, "interviews") == 1
+    assert count(migrated_db.engine, "scorecards") == 2

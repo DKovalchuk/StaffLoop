@@ -5,7 +5,7 @@
 # config/policies/leave_approval_v1.yaml so there is a single source of truth.
 meta:
   id: SPEC/06_SEED
-  version: 1.2.7
+  version: 1.2.8
   status: phase_1_seed
   phase: 1
   owner: W2
@@ -5642,14 +5642,14 @@ seed:
     timezone: Europe/Chisinau
     clock_instant: '2026-06-15T09:00:00+03:00'
     clock_frozen: true
-    seed_version: 2.1.0
+    seed_version: 2.2.0
     anchor:
       hr_user_id: 05000000-0000-4000-8000-000000000002
       hr_user_active: false
       delegate_user_id: 05000000-0000-4000-8000-000000000001
       director_user_id: 05000000-0000-4000-8000-000000000001
       owner_user_id: 05000000-0000-4000-8000-000000000014
-      seed_slice: identity_rbac_reference_absences
+      seed_slice: identity_rbac_employment_absences_hiring
     ledger_seq: 0
     reset_count: 0
     last_reset_at: null
