@@ -28,6 +28,8 @@ jobs:
       - run: uv sync --frozen
       - run: uv run ruff format --check .
       - run: uv run ruff check .
+      - run: uv run python tools/check_test_quality.py
+      - run: uv run python tools/check_clock.py
 
   type:
     runs-on: ubuntu-latest
