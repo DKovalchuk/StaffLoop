@@ -118,16 +118,6 @@ class SeedContext:
 
 
 @dataclass(frozen=True, slots=True)
-class EmploymentContext:
-    """Resolved ids for the employment slice; later slices use the same rows."""
-
-    schedule_ids: Mapping[int, UUID]
-    position_ids: Mapping[int, UUID]
-    employee_ids: Mapping[int, UUID]
-    contract_ids: Mapping[int, UUID]
-
-
-@dataclass(frozen=True, slots=True)
 class SeedReport:
     """Rows written by one seed run; counts are deterministic constants."""
 
@@ -431,11 +421,14 @@ def _seed_employment_pointers(
     employee_ids: Mapping[int, UUID],
     contract_ids: Mapping[int, UUID],
 ) -> None:
+    current_contract_by_employee = {
+        contract.employee_index: contract_ids[contract.index] for contract in CONTRACTS
+    }
     for employee in EMPLOYEES:
         connection.execute(
             sa.update(employees)
             .where(employees.c.id == employee_ids[employee.index])
-            .values(current_contract_id=contract_ids[employee.index])
+            .values(current_contract_id=current_contract_by_employee[employee.index])
         )
     for unit_code, manager_index in UNIT_MANAGERS.items():
         connection.execute(
@@ -445,21 +438,12 @@ def _seed_employment_pointers(
         )
 
 
-def _seed_employment(
-    connection: Connection,
-    context: SeedContext,
-) -> EmploymentContext:
+def _seed_employment(connection: Connection, context: SeedContext) -> None:
     schedule_ids = _seed_work_schedules(connection, context)
     position_ids = _seed_positions(connection, context, schedule_ids)
     employee_ids = _seed_employees(connection, context, schedule_ids, position_ids)
     contract_ids = _seed_contracts(connection, context, employee_ids)
     _seed_employment_pointers(connection, context, employee_ids, contract_ids)
-    return EmploymentContext(
-        schedule_ids=schedule_ids,
-        position_ids=position_ids,
-        employee_ids=employee_ids,
-        contract_ids=contract_ids,
-    )
 
 
 def _seed_roles(connection: Connection, organization_id: UUID) -> dict[str, sa.Uuid]:

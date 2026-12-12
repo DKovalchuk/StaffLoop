@@ -313,12 +313,6 @@ def _contract(row: tuple[object, ...]) -> ContractSeed:
 CONTRACTS: tuple[ContractSeed, ...] = tuple(_contract(row) for row in _CONTRACT_ROWS)
 
 
-EMPLOYEE_MANAGERS: dict[int, int] = {
-    employee.index: employee.manager_index
-    for employee in EMPLOYEES
-    if employee.manager_index is not None
-}
-
 UNIT_MANAGERS: dict[str, int] = {
     "MGMT": 1,
     "HRADM": 2,
