@@ -1,6 +1,6 @@
 # AGENTS.md — StaffLoop agent contract
 
-Status: normative. Version 1.3, Phase 1, 2026-12-12.
+Status: normative. Version 1.4, Phase 1, 2026-12-12.
 Applies to every AI agent that reads, edits, tests, reviews, or reports on this repository.
 If a task brief conflicts with this contract, stop and report the conflict; the lead resolves
 it before work continues.
@@ -15,8 +15,8 @@ it before work continues.
 6. The normative files for the change: `SPEC/02_DOMAIN.yaml`, `SPEC/03_POLICIES.yaml`,
    `SPEC/04_API.yaml`, `SPEC/11_DATA_MODEL.sql`, `SPEC/12_AGENT_TOOLS.yaml`,
    `SPEC/13_RBAC_MATRIX.md`, and the relevant `SPEC/14`–`SPEC/19`.
-7. The engineering guide for the concern: PATTERNS, DDD, TESTING, TEST_QUALITY, VERSIONING,
-   BRANCHING, CI_CD, RELIABILITY, OBSERVABILITY, PROD_HARNESS.
+7. The engineering guide for the concern: PATTERNS, DDD, TESTING, TEST_QUALITY, CHECKPOINTS,
+   VERSIONING, BRANCHING, CI_CD, RELIABILITY, OBSERVABILITY, PROD_HARNESS.
 8. The matching playbook in [`docs/agents/skills/`](docs/agents/skills/).
 9. `docs/DECISIONS.md` and the relevant ADR.
 
@@ -35,6 +35,9 @@ normative inputs.
 - Write the failing acceptance or unit test before the implementation.
 - Fill the qualitative test matrix in [`TEST_QUALITY.md`](docs/engineering/TEST_QUALITY.md):
   happy, negative, boundary, side effects, error contract. Coverage alone is not a gate.
+- Run a checkpoint after every significant step and before merge, scaled to the change
+  (`L0`–`L3`) per [`CHECKPOINTS.md`](docs/engineering/CHECKPOINTS.md). Record findings and
+  decisions; fix blockers and majors or create an owned task.
 - Keep the acceptance coverage for AC-01 through AC-16 green.
 - Meet the gates: domain branch coverage at least **90%**, overall branch coverage at least
   **80%**, changed lines at least **85%**, all AC covered.
@@ -125,11 +128,13 @@ Coverage rules:
 6. **Implement.** Keep the change inside the context and the owned files. No drive-by
    refactors.
 7. **Green.** Run unit, integration, acceptance, coverage, lint, type, spec, i18n, security.
-8. **Self-review.** Read the diff for secrets, PII, debug code, dead code, and placeholder
+8. **Checkpoint.** Run `make checkpoint`, walk the required criteria, record findings and
+   decisions, fix blockers/majors or create owned tasks. A feature checkpoint is end-to-end.
+9. **Self-review.** Read the diff for secrets, PII, debug code, dead code, and placeholder
    comments. Confirm the DoD.
-9. **PR.** Fill `.github/PULL_REQUEST_TEMPLATE.md`, including red/green evidence, coverage
-   numbers, risk, rollback, and screenshots for UI changes.
-10. **Review.** The reviewer agent reviews; address findings. The human owner makes the final
+10. **PR.** Fill `.github/PULL_REQUEST_TEMPLATE.md`, including red/green evidence, coverage
+    numbers, checkpoint results, risk, rollback, and screenshots for UI changes.
+11. **Review.** The reviewer agent reviews; address findings. The human owner makes the final
     decision and merges.
 
 Task brief requirements: task ID, AC IDs, feature files, normative inputs, files allowed and
@@ -242,6 +247,7 @@ A PR is done only when all items are true:
 
 - the red test existed and the green test passes;
 - the test matrix is filled; negative, boundary, and side-effect paths are covered;
+- a checkpoint at the required depth is recorded; blockers are fixed and majors have an owner;
 - the AC scenarios pass and no other AC regresses;
 - domain 90%, overall 80%, changed 85%, all AC covered;
 - lint, type, import-linter, spec-lint, i18n-lint, and security pass;
@@ -267,7 +273,7 @@ Review checklist:
 2. **DDD.** Invariants in aggregates, dependency rule, no cross-context repository access,
    events and trace present, mapper round-trip.
 3. **Tests.** Red evidence, meaningful assertions, coverage thresholds, no skips, no weakened
-   tests, acceptance at the right boundary.
+   tests, acceptance at the right boundary, checkpoint matrix filled at the right depth.
 4. **Reliability.** Idempotency, retry classification, timeouts, circuit breaker, outbox/DLQ,
    optimistic locking, offline fallback.
 5. **i18n.** All keys, plurals, glossary, no hardcoded strings.
@@ -352,6 +358,7 @@ make test-integration
 make test-acceptance
 make test-contract
 make test-e2e
+make checkpoint BASE=origin/main SCOPE=task
 make coverage
 make spec
 make i18n

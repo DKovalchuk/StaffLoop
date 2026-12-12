@@ -8,6 +8,11 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Checkpoint protocol (`docs/engineering/CHECKPOINTS.md`): scaled L0–L3 verification and
+  analysis after every significant step, with dimensions, severity/decision rules, feature and
+  release checkpoints, PR template section, CI artifact, `make checkpoint`, and the
+  `tools/checkpoint.py` classifier. AGENTS.md v1.4, RULES.md non-negotiable #18 and DoD,
+  TEST_QUALITY/TESTING links, and the agent playbook in `docs/agents/skills/checkpoint.md`.
 - Schema v2 (migration `0002`): identity vs account separation (`auth_identities`,
   `local_credentials` with Argon2id PHC, `user_sessions`), DB-backed RBAC (`roles`,
   `permissions`, `role_permissions`, `user_role_assignments`, `agent_token_scopes`),

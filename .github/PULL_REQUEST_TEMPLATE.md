@@ -20,6 +20,16 @@ which acceptance criterion it makes true.
 - Acceptance scenarios passed:
 - E2E evidence, if UI changed:
 
+## Checkpoint
+
+Generated with `make checkpoint BASE=origin/main SCOPE=task`.
+
+- Scope and level (L0–L3, why):
+- Criteria covered (spec, correctness, tests, security, data, architecture, reliability,
+  observability, performance, i18n, ops):
+- Findings and decisions (blocker / major / minor / decision needed):
+- Residual risk and follow-up task ids:
+
 ## Risk and rollback
 
 - Risk:
@@ -50,6 +60,7 @@ Add before/after screenshots from the seeded demo for any user-visible change.
 - [ ] Normative docs and the spec patch are in this PR; no silent drift.
 - [ ] No secret, `.env` file, personal data, debug print, or unresolved placeholder remains.
 - [ ] The PR is at most 400 changed lines, excluding the lockfile, OpenAPI snapshot, and SBOM.
+- [ ] A checkpoint was run at the required depth; blockers are fixed and majors have an owner/date.
 
 ## Reviewer notes
 
