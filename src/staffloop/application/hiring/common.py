@@ -87,6 +87,7 @@ class HiringUseCase:
         permission: str,
         now: datetime,
         request_id: str | None,
+        audit_denial: bool = True,
     ) -> AccessProfile:
         """RBAC + ``hr_company_wide_or_active_hr_delegation`` ABAC.
 
@@ -108,22 +109,23 @@ class HiringUseCase:
                         details={"abac": "hr_company_wide_or_active_hr_delegation"},
                     )
         except AuthorizationDenied as denied:
-            uow.audit.append(
-                AuditRecord(
-                    organization_id=profile.organization_id,
-                    action="hiring.authorize",
-                    entity_type="permission",
-                    actor_type="user",
-                    actor_user_id=profile.user_id,
-                    actor_role=profile.primary_role_code,
-                    occurred_at=now,
-                    outcome="denied",
-                    error_code=denied.code,
-                    request_id=request_id,
-                    after_state={"permission": permission},
+            if audit_denial:
+                uow.audit.append(
+                    AuditRecord(
+                        organization_id=profile.organization_id,
+                        action="hiring.authorize",
+                        entity_type="permission",
+                        actor_type="user",
+                        actor_user_id=profile.user_id,
+                        actor_role=profile.primary_role_code,
+                        occurred_at=now,
+                        outcome="denied",
+                        error_code=denied.code,
+                        request_id=request_id,
+                        after_state={"permission": permission},
+                    )
                 )
-            )
-            uow.commit()
+                uow.commit()
             raise
         return profile
 

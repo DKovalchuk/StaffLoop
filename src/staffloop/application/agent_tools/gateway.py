@@ -244,6 +244,7 @@ class InvokeAgentTool:
                     "arguments_hash": arguments_hash,
                     "replayed": True,
                     "idempotency_key_hash": sha256_hex(context.idempotency_key),
+                    **(dict(outcome.audit_fields) if outcome.audit_fields else {}),
                 },
             )
             return GatewayResponse(
@@ -315,6 +316,7 @@ class InvokeAgentTool:
                 "arguments_hash": sha256_hex(envelope.arguments),
                 "preview_hash": prefixed(claimed.preview_hash),
                 "idempotency_key_hash": sha256_hex(context.idempotency_key),
+                **(dict(outcome.audit_fields) if outcome.audit_fields else {}),
             },
         )
         return GatewayResponse(

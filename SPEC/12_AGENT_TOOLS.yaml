@@ -1406,6 +1406,10 @@ tools:
         work_schedule_id:
           type: string
           format: uuid
+        end_date:
+          type: [string, "null"]
+          format: date
+          description: Required for a fixed-term requisition; forbidden for an indefinite one.
         expires_at:
           type: string
           format: date-time
@@ -1535,6 +1539,9 @@ tools:
       document_hash: true
     trust_rules:
       - The server validates requisition, candidate stage, position, schedule, and probation <= 6 months.
+      - The agent tool requires `send=true`; its output includes the immutable offer DOCX and
+        the `offer_sent` candidate state. Draft offers remain on the human `/hr/offers` path.
+      - end_date must be supplied for a fixed-term requisition and omitted for an indefinite one.
       - The client cannot set a hire date outside the policy or bypass the probation ceiling.
       - The generated DOCX text comes from templates and field maps, never from free LLM text.
       - The document hash and template version are stored; the client cannot supply either.

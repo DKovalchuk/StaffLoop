@@ -8,6 +8,10 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- Offers (T21b): `/hr/offers` now generates the offer DOCX in the requested locale; a
+  `send=false` draft still gets its document per SPEC/04. Fixed-term `end_date` and
+  schedule/FTE, salary-range and requisition-open checks are shared by preview and confirm;
+  the agent tool reloads the immutable artifact on an idempotent replay.
 - Production harness (T13): the prod and staging app ports bind to `127.0.0.1` only;
   `make prod-restore` now verifies the matching documents archive and the append-only audit
   hash chain in the restored database before dropping the check database. The harness docs
@@ -26,6 +30,10 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `hiring.onboarding.task.{cim_signed,account_created,payroll_registered}` are translated in
   ru, ro and en using the glossary forms for CIM and payroll. SPEC/07 documents the keys and
   namespace; SPEC_VERSION `1.8.9`.
+- Hiring agent tool (T21b): `make_offer` is HR-scoped (director through an active HR
+  delegation), previews the server-computed offer terms, active template version and checks,
+  then confirms through `CreateOffer` and returns the immutable offer DOCX metadata. The
+  confirm audit carries `document_hash`; replay returns the stored document metadata.
 - Production harness (T13): the operator runbook `docs/runbook.md`, the read-only
   `prod_smoke` test pack used by `make prod-smoke`, and an explicit `make demo-seed` target
   that seeds the composed production database instead of relying on the developer database.
