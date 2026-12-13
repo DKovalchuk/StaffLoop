@@ -10,7 +10,7 @@ APP := staffloop.bootstrap.app:create_app
 STAGING_IMAGE ?= staffloop:staging
 
 .PHONY: help setup env dev down run lint fmt type test test-unit test-integration \
-	test-acceptance test-e2e e2e-prepare test-quality checkpoint coverage spec i18n documents-hash security verify verify-full \
+	test-acceptance test-e2e e2e-prepare test-quality checkpoint coverage spec i18n documents-hash documents-seed security verify verify-full \
 	migrate seed demo-reset images prod-up prod-down prod-migrate prod-smoke \
 	prod-backup prod-restore staging-env staging-up staging-down staging-migrate \
 	staging-smoke staging-logs
@@ -108,6 +108,9 @@ i18n:
 documents-hash:
 	$(UV_ENV) $(UV) run python scripts/build_document_templates.py
 
+documents-seed:
+	$(UV_ENV) $(UV) run python -m staffloop.bootstrap.documents_registry
+
 security:
 	$(UV_ENV) $(UV) run bandit -q -c pyproject.toml -r src -x tests -ll
 	$(UV_ENV) $(UV) run pip-audit
@@ -122,9 +125,11 @@ migrate:
 
 seed:
 	$(UV_ENV) $(UV) run python -m staffloop.bootstrap.seed
+	$(UV_ENV) $(UV) run python -m staffloop.bootstrap.documents_registry
 
 demo-reset:
 	$(UV_ENV) $(UV) run python -m staffloop.bootstrap.seed --reset
+	$(UV_ENV) $(UV) run python -m staffloop.bootstrap.documents_registry
 
 images:
 	docker build -t staffloop:dev .
