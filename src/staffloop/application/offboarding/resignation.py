@@ -3,13 +3,16 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from datetime import date, datetime
+from decimal import Decimal
 from uuid import UUID, uuid4
 
+from staffloop.application.absences.ports import EmployeeSnapshot
 from staffloop.application.offboarding.common import (
     OFFBOARDING_ROLES,
     OffboardingUseCase,
+    money,
     position_kind_for,
     request_no,
 )
@@ -32,12 +35,26 @@ from staffloop.domain.offboarding import (
     NoticeRuleMissing,
     OffboardingCase,
     OffboardingReason,
+    OffboardingTask,
     TaskType,
     build_offboarding_checklist,
     calculate_notice,
     unused_leave_days,
 )
 from staffloop.domain.offboarding.compensation import CompensationRule
+from staffloop.domain.people.employee import Employee
+
+
+@dataclass(frozen=True, slots=True)
+class _ResignationFacts:
+    """Server-computed resignation facts shared by preview and confirm (D-44)."""
+
+    employee: Employee
+    snapshot: EmployeeSnapshot
+    notice: NoticeResult
+    compensation_rule: CompensationRule
+    compensation_days: Decimal
+    tasks: tuple[OffboardingTask, ...]
 
 
 class SubmitResignation(OffboardingUseCase):
@@ -76,47 +93,19 @@ class SubmitResignation(OffboardingUseCase):
             )
             if replay is not None:
                 return replay
-            employee = uow.employees.get(employee_id)
-            if employee is None:
-                raise ApplicationError("not_found", status=404)
-            if uow.offboarding.active_for_employee(employee_id) is not None:
-                raise ApplicationError("offboarding_exists", status=409)
-            if employee.status.value not in {"active", "on_leave"}:
-                raise ApplicationError("state_conflict", status=409)
-            snapshot = uow.request_read.employee_snapshot(employee_id, on_date=resignation_date)
-            if snapshot is None:
-                raise ApplicationError("not_found", status=404)
-            compensation_rule = uow.compensation_rules.get_unused_leave(
-                profile.organization_id, on_date=resignation_date
-            )
-            if compensation_rule is None:
-                raise ApplicationError("policy_not_effective", status=422)
-            notice = self._notice(
-                uow=uow,
-                profile=profile,
-                submitted_on=resignation_date,
-                ground=ground,
-                calendars=calendars,
-                requested_last_working_day=requested_last_working_day,
-                schedule=snapshot.schedule,
-            )
-            buckets = uow.offboarding.annual_leave_buckets(employee_id)
-            compensation_days = unused_leave_days(buckets)
             case_id = uuid4()
-            owners = self._owners(
+            facts = self._facts(
                 uow,
-                organization_id=profile.organization_id,
-                manager_employee_id=employee.manager_employee_id,
-                now=now,
-            )
-            tasks = build_offboarding_checklist(
-                case_id=case_id,
-                organization_id=profile.organization_id,
+                profile=profile,
                 employee_id=employee_id,
+                case_id=case_id,
+                resignation_date=resignation_date,
+                ground=ground,
+                requested_last_working_day=requested_last_working_day,
+                calendars=calendars,
                 now=now,
-                last_working_day=notice.last_working_day,
-                owners=owners,
             )
+            tasks = facts.tasks
             if handover_note:
                 tasks = tuple(
                     replace(task, description=handover_note)
@@ -124,6 +113,7 @@ class SubmitResignation(OffboardingUseCase):
                     else task
                     for task in tasks
                 )
+            employee = facts.employee
             case = OffboardingCase.initiate_resignation(
                 case_id=case_id,
                 organization_id=profile.organization_id,
@@ -132,13 +122,9 @@ class SubmitResignation(OffboardingUseCase):
                     organization_id=profile.organization_id, year=now.year
                 ),
                 submitted_on=resignation_date,
-                notice=notice,
-                unused_leave_days=compensation_days,
-                currency=(
-                    employee.current_contract.gross_salary.currency
-                    if employee.current_contract is not None
-                    else "MDL"
-                ),
+                notice=facts.notice,
+                unused_leave_days=facts.compensation_days,
+                currency=_currency(employee),
                 initiated_by_user_id=profile.user_id,
                 now=now,
                 tasks=tasks,
@@ -150,7 +136,7 @@ class SubmitResignation(OffboardingUseCase):
                 subject_employee_id=employee_id,
                 requested_by_user_id=profile.user_id,
                 created_by_user_id=profile.user_id,
-                org_unit_id=snapshot.org_unit_id,
+                org_unit_id=facts.snapshot.org_unit_id,
                 now=now,
                 reason=reason,
             )
@@ -169,9 +155,9 @@ class SubmitResignation(OffboardingUseCase):
                 entity_id=case.id,
                 after_state={
                     "reason": case.reason.value,
-                    "notice_rule": notice.rule_code,
-                    "last_working_day": notice.last_working_day.isoformat(),
-                    "unused_leave_days": str(compensation_days),
+                    "notice_rule": facts.notice.rule_code,
+                    "last_working_day": facts.notice.last_working_day.isoformat(),
+                    "unused_leave_days": str(facts.compensation_days),
                     "request_id": str(request.id),
                 },
                 request_id=request_id,
@@ -182,8 +168,8 @@ class SubmitResignation(OffboardingUseCase):
             body = {
                 "request": request_view(request),
                 "offboarding_case": offboarding_case_view(case, pending_requests=0),
-                "notice": notice_view(notice),
-                "compensation": _compensation_body(case, compensation_rule),
+                "notice": notice_view(facts.notice),
+                "compensation": _compensation_body(case, facts.compensation_rule),
                 "pending_requests": 0,
                 "trace_id": None,
                 "state_transition": {
@@ -202,6 +188,123 @@ class SubmitResignation(OffboardingUseCase):
             )
             uow.commit()
             return result
+
+    def preview(
+        self,
+        *,
+        actor_user_id: UUID,
+        resignation_date: date,
+        ground: str,
+        requested_last_working_day: date | None,
+        calendars: Mapping[int, HolidayCalendar],
+    ) -> dict[str, object]:
+        """Evaluate a resignation without writing (agent dry_run, D-44)."""
+        now = self._now()
+        with self._uow_factory() as uow:
+            profile = self._profile(uow, actor_user_id)
+            self._require_roles(profile, OFFBOARDING_ROLES)
+            employee_id = self._self_employee(profile)
+            facts = self._facts(
+                uow,
+                profile=profile,
+                employee_id=employee_id,
+                case_id=uuid4(),
+                resignation_date=resignation_date,
+                ground=ground,
+                requested_last_working_day=requested_last_working_day,
+                calendars=calendars,
+                now=now,
+            )
+            compensation: dict[str, object] = {
+                "unused_leave_days": float(facts.compensation_days),
+                "amount": money(Decimal("0"), _currency(facts.employee)),
+                "policy_id": facts.compensation_rule.code,
+                "policy_version": 1,
+            }
+            return {
+                "notice": notice_view(facts.notice),
+                "last_working_day": facts.notice.last_working_day.isoformat(),
+                "access_revocation_date": facts.notice.last_working_day.isoformat(),
+                "compensation": compensation,
+                "checklist_preview": [
+                    {
+                        "task_type": task.task_type.value,
+                        "title": task.title,
+                        "assigned_user_id": (
+                            str(task.assigned_user_id)
+                            if task.assigned_user_id is not None
+                            else None
+                        ),
+                        "due_at": task.due_at.isoformat() if task.due_at is not None else None,
+                        "sequence": task.sequence,
+                    }
+                    for task in facts.tasks
+                ],
+                "pending_requests": uow.offboarding.pending_request_count(employee_id),
+                "warnings": [],
+            }
+
+    def _facts(
+        self,
+        uow: OffboardingUnitOfWork,
+        *,
+        profile: AccessProfile,
+        employee_id: UUID,
+        case_id: UUID,
+        resignation_date: date,
+        ground: str,
+        requested_last_working_day: date | None,
+        calendars: Mapping[int, HolidayCalendar],
+        now: datetime,
+    ) -> _ResignationFacts:
+        """Compute the server-owned resignation facts; no write, no side effect."""
+        employee = uow.employees.get(employee_id)
+        if employee is None:
+            raise ApplicationError("not_found", status=404)
+        if uow.offboarding.active_for_employee(employee_id) is not None:
+            raise ApplicationError("offboarding_exists", status=409)
+        if employee.status.value not in {"active", "on_leave"}:
+            raise ApplicationError("state_conflict", status=409)
+        snapshot = uow.request_read.employee_snapshot(employee_id, on_date=resignation_date)
+        if snapshot is None:
+            raise ApplicationError("not_found", status=404)
+        compensation_rule = uow.compensation_rules.get_unused_leave(
+            profile.organization_id, on_date=resignation_date
+        )
+        if compensation_rule is None:
+            raise ApplicationError("policy_not_effective", status=422)
+        notice = self._notice(
+            uow=uow,
+            profile=profile,
+            submitted_on=resignation_date,
+            ground=ground,
+            calendars=calendars,
+            requested_last_working_day=requested_last_working_day,
+            schedule=snapshot.schedule,
+        )
+        compensation_days = unused_leave_days(uow.offboarding.annual_leave_buckets(employee_id))
+        owners = self._owners(
+            uow,
+            organization_id=profile.organization_id,
+            manager_employee_id=employee.manager_employee_id,
+            now=now,
+        )
+        tasks = build_offboarding_checklist(
+            case_id=case_id,
+            organization_id=profile.organization_id,
+            employee_id=employee_id,
+            now=now,
+            last_working_day=notice.last_working_day,
+            owners=owners,
+        )
+        return _ResignationFacts(
+            employee=employee,
+            snapshot=snapshot,
+            notice=notice,
+            compensation_rule=compensation_rule,
+            compensation_days=compensation_days,
+            tasks=tasks,
+        )
 
     def _notice(
         self,
@@ -269,3 +372,9 @@ def _compensation_body(case: OffboardingCase, rule: CompensationRule) -> dict[st
     if rule.legal_basis:
         body["source_article"] = rule.legal_basis
     return body
+
+
+def _currency(employee: Employee) -> str:
+    if employee.current_contract is not None:
+        return employee.current_contract.gross_salary.currency
+    return "MDL"

@@ -15,6 +15,11 @@ from staffloop.application.offboarding.views import (
     offboarding_list_view,
 )
 from staffloop.application.ports.identity import ApplicationError
+from staffloop.domain.offboarding.enums import (
+    OffboardingStatus,
+    OffboardingTaskStatus,
+    TaskType,
+)
 
 
 class ListOffboardingCases(OffboardingUseCase):
@@ -94,7 +99,7 @@ class CompleteOffboardingTask(OffboardingUseCase):
             if replay is not None:
                 return replay
             case = uow.offboarding.get(case_id)
-            if case is None:
+            if case is None or case.organization_id != profile.organization_id:
                 raise ApplicationError("not_found", status=404)
             task = case.find_task(task_id)
             if task is None:
@@ -157,6 +162,55 @@ class CompleteOffboardingTask(OffboardingUseCase):
             )
             uow.commit()
             return result
+
+    def preview(
+        self,
+        *,
+        actor_user_id: UUID,
+        case_id: UUID,
+        task_id: UUID,
+        expected_version: int,
+    ) -> dict[str, object]:
+        """Validate the assigned task and its post-completion state (agent dry_run)."""
+        with self._uow_factory() as uow:
+            profile = self._profile(uow, actor_user_id)
+            self._require_roles(profile, TASK_ROLES)
+            case = uow.offboarding.get(case_id)
+            if case is None or case.organization_id != profile.organization_id:
+                raise ApplicationError("not_found", status=404)
+            task = case.find_task(task_id)
+            if task is None:
+                raise ApplicationError("not_found", status=404)
+            if task.assigned_user_id != profile.user_id:
+                raise ApplicationError("task_not_assigned", status=403)
+            if task.version != expected_version:
+                raise ApplicationError("version_mismatch", status=409)
+            if task.is_done:
+                raise ApplicationError("task_already_done", status=409)
+            if task.status is OffboardingTaskStatus.BLOCKED:
+                raise ApplicationError("state_conflict", status=409)
+            next_status = case.status
+            if next_status is OffboardingStatus.NOTICE_RUNNING:
+                next_status = OffboardingStatus.HANDOVER
+            if next_status is OffboardingStatus.HANDOVER and task.task_type is TaskType.PAYROLL:
+                next_status = OffboardingStatus.SETTLED
+            return {
+                "task": {
+                    "id": str(task.id),
+                    "task_type": task.task_type.value,
+                    "title": task.title,
+                    "status": task.status.value,
+                    "assigned_user_id": (
+                        str(task.assigned_user_id) if task.assigned_user_id is not None else None
+                    ),
+                    "due_at": task.due_at.isoformat() if task.due_at is not None else None,
+                    "sequence": task.sequence,
+                },
+                "offboarding_case_status": case.status.value,
+                "remaining_tasks": case.pending_task_count - 1,
+                "next_case_status": next_status.value,
+                "warnings": [],
+            }
 
 
 class WithdrawResignation(OffboardingUseCase):

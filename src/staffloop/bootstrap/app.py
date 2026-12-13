@@ -29,6 +29,11 @@ from staffloop.application.agent_tools.leave_tools import (
     ReportSickTool,
 )
 from staffloop.application.agent_tools.list_requests import ListRequestsTool
+from staffloop.application.agent_tools.offboarding_tools import (
+    CompleteTaskTool,
+    GetOffboardingStatusTool,
+    InitiateResignationTool,
+)
 from staffloop.application.documents.dossier import BuildDossier
 from staffloop.application.documents.exports import BuildPayrollExport
 from staffloop.application.documents.generation import GenerateDocument
@@ -166,6 +171,17 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                     calendars=load_holiday_calendar,
                 )
             )
+        app.state.agent_tools.register(
+            InitiateResignationTool(
+                app.state.uow_factory,
+                clock=tool_clock,
+                calendars=load_holiday_calendar,
+            )
+        )
+        app.state.agent_tools.register(CompleteTaskTool(app.state.uow_factory, clock=tool_clock))
+        app.state.agent_tools.register(
+            GetOffboardingStatusTool(app.state.uow_factory, clock=tool_clock)
+        )
         app.state.confirm_tokens = ConfirmTokenService(app.state.uow_factory, clock=tool_clock)
     else:
         app.state.confirm_tokens = None

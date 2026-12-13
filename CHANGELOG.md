@@ -8,6 +8,13 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Offboarding agent tools (T20): `initiate_resignation` previews the server-computed
+  notice/last-working-day and unused-leave compensation through `SubmitResignation` and
+  confirms the case, checklist and `leaving` transition exactly once; `complete_task`
+  validates the assigned task, expected version, evidence and blocked state through
+  `CompleteOffboardingTask`; `get_offboarding_status` serves the employee self, HR/director
+  and the assigned task owner (no compensation, D-54). The previews are extracted into the
+  T09 use cases (D-44); the gateway keeps the tool audit, confirm token and replay envelope.
 - Documents end to end (T10): deterministic DOCX rendering, `Document` aggregate and gap-free
   numbering, 12 templates and registry, immutable `var/documents` storage, authorized download,
   employee dossier ZIP with manifest/audit, pontaj/borderou CSV exports, and offer/CIM documents
