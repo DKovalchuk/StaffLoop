@@ -55,13 +55,13 @@ class OrderType(StrEnum):
     OTHER = "other"
 
 
-_DOC_NUMBER = re.compile(r"^(OF|CIM|ORD|ADE)-\d{4}-\d{4}$")
-_PREFIX_BY_FAMILY = {
+DOCUMENT_PREFIX = {
     DocumentFamily.OFFER: "OF",
     DocumentFamily.CIM: "CIM",
     DocumentFamily.ORDIN: "ORD",
     DocumentFamily.ADEVERINTA: "ADE",
 }
+_DOC_NUMBER = re.compile(r"^(OF|CIM|ORD|ADE)-\d{4}-\d{4}$")
 _HASH = re.compile(r"^[0-9a-f]{64}$")
 
 
@@ -134,7 +134,7 @@ class Document(AggregateRoot[UUID]):
         _require_hash(self.sha256, "document.sha256.invalid")
         if not _DOC_NUMBER.match(self.doc_number):
             raise InvariantViolation("document.doc_number.invalid")
-        if not self.doc_number.startswith(f"{_PREFIX_BY_FAMILY[self.family]}-"):
+        if not self.doc_number.startswith(f"{DOCUMENT_PREFIX[self.family]}-"):
             raise InvariantViolation("document.doc_number.family")
         if not isinstance(self.issued_on, date) or isinstance(self.issued_on, datetime):
             raise InvariantViolation("document.issued_on.invalid")
@@ -352,3 +352,12 @@ class DocumentTemplate(AggregateRoot[UUID]):
         self.retired_at = now
         self.updated_at = now
         self.version += 1
+
+
+def format_document_number(family: DocumentFamily, year: int, sequence: int) -> str:
+    """Format the canonical ``PFX-YYYY-NNNN`` number (SPEC/16 §3)."""
+    if not isinstance(family, DocumentFamily):
+        raise InvariantViolation("document.number.family_invalid")
+    if sequence < 1 or sequence > 9999:
+        raise InvariantViolation("document.number.exhausted")
+    return f"{DOCUMENT_PREFIX[family]}-{year:04d}-{sequence:04d}"
