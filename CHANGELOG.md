@@ -19,6 +19,10 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Offboarding (T10): `CompleteOffboardingTask` now checks that a document evidence id exists
   and is readable by the caller (HR/director or the subject employee), matching the document
   download policy; a missing/foreign document is 404 and an unauthorized one is 403.
+- Spec alignment (T17, SPEC_VERSION 1.8.10): SPEC/05 §5.8 and the F-10 row now name the merged
+  manual CV profile route `POST /hr/candidates/{id}/profile` (HTML form, CSRF, idempotency,
+  303, citation-free profile) instead of the non-existent `POST /hr/candidates` update; the
+  interview row records the web slot/create page routes and the Tier-0 `location` limitation.
 
 ### Added
 
@@ -367,7 +371,6 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   "Parse CV", the F-10 manual form (current role, years, skills, notes) backed by the new
   `AttachManualProfile` use case, and the degraded parse path. The panel is read-only once the
   candidate leaves screening.
-
 ### Changed
 
 - i18n (T12): `tests/unit/test_i18n_usage.py` statically scans Jinja `t("...")` and
