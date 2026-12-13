@@ -17,7 +17,7 @@ from staffloop.application.ports.identity import (
     UnitOfWorkFactory,
 )
 from staffloop.interfaces.api.deps import get_clock, get_uow_factory
-from staffloop.interfaces.api.tracing import CORRELATION_HEADER, request_correlation_id
+from staffloop.interfaces.api.tracing import correlation_id_of
 
 router = APIRouter(prefix="/api/v1", tags=["agent"])
 
@@ -60,7 +60,7 @@ def agent_tools_invoke(
 ) -> JSONResponse:
     registry: ToolRegistry = request.app.state.agent_tools
     confirm_tokens: ConfirmTokenService = request.app.state.confirm_tokens
-    correlation_id = request_correlation_id(request)
+    correlation_id = correlation_id_of(request)
     gateway = InvokeAgentTool(
         uow_factory,
         clock=clock,
@@ -88,5 +88,4 @@ def agent_tools_invoke(
     return JSONResponse(
         content=response.body,
         status_code=response.status_code,
-        headers={CORRELATION_HEADER: str(correlation_id)},
     )

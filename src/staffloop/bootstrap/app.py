@@ -2,10 +2,8 @@
 
 from __future__ import annotations
 
-import re
 from datetime import date, datetime
 from typing import Any
-from uuid import uuid4
 from zoneinfo import ZoneInfo
 
 from fastapi import FastAPI, Request
@@ -58,6 +56,7 @@ from staffloop.interfaces.api import (
 )
 from staffloop.interfaces.api.errors import install_error_handlers
 from staffloop.interfaces.api.health import router as health_router
+from staffloop.interfaces.api.tracing import install_tracing
 from staffloop.interfaces.web.calendar_pages import router as calendar_pages_router
 from staffloop.interfaces.web.demo_pages import router as demo_pages_router
 from staffloop.interfaces.web.manager_pages import router as manager_pages_router
@@ -68,8 +67,6 @@ from staffloop.interfaces.web.render import STATIC_DIR
 from staffloop.interfaces.web.request_pages import router as request_pages_router
 from staffloop.interfaces.web.trace_pages import router as trace_pages_router
 from staffloop.interfaces.web.workspace_pages import router as workspace_router
-
-_REQUEST_ID = re.compile(r"^[A-Za-z0-9._:-]{8,128}$")
 
 
 class _AppClock:
@@ -187,16 +184,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(demo_pages_router)
     app.include_router(trace_pages_router)
     install_error_handlers(app)
-
-    @app.middleware("http")
-    async def request_id_middleware(request: Request, call_next):  # type: ignore[no-untyped-def]
-        supplied = request.headers.get("X-Request-ID")
-        request.state.request_id = (
-            supplied if supplied and _REQUEST_ID.match(supplied) else uuid4().hex
-        )
-        response = await call_next(request)
-        response.headers["X-Request-ID"] = request.state.request_id
-        return response
+    install_tracing(app)
 
     @app.middleware("http")
     async def security_headers(request: Request, call_next):  # type: ignore[no-untyped-def]

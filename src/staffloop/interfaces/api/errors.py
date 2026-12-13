@@ -31,6 +31,7 @@ from staffloop.domain.shared.errors import (
     InvalidTransition,
     InvariantViolation,
 )
+from staffloop.interfaces.api.tracing import CORRELATION_HEADER, optional_correlation_id
 
 
 def request_id_of(request: Request) -> str:
@@ -93,15 +94,21 @@ def problem(
         "instance": request.url.path,
         "request_id": request_id_of(request),
     }
+    correlation_id = optional_correlation_id(request)
+    if correlation_id is not None:
+        body["correlation_id"] = str(correlation_id)
     if errors:
         body["errors"] = errors
     if extra:
         body.update(extra)
+    headers = {"X-Request-ID": body["request_id"]}
+    if correlation_id is not None:
+        headers[CORRELATION_HEADER] = str(correlation_id)
     return JSONResponse(
         status_code=status,
         content=body,
         media_type="application/problem+json",
-        headers={"X-Request-ID": body["request_id"]},
+        headers=headers,
     )
 
 
@@ -157,9 +164,11 @@ def install_error_handlers(app: FastAPI) -> None:
 
     @app.exception_handler(Exception)
     async def unhandled_error_handler(request: Request, exc: Exception) -> Response:
+        correlation_id = optional_correlation_id(request)
         structlog.get_logger().exception(
             "unhandled_error",
             request_id=request_id_of(request),
+            correlation_id=str(correlation_id) if correlation_id is not None else None,
             path=request.url.path,
             error_type=type(exc).__name__,
         )
