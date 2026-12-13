@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import date, datetime
+from pathlib import Path
 from typing import Any
 from zoneinfo import ZoneInfo
 
@@ -28,6 +29,7 @@ from staffloop.application.agent_tools.leave_tools import (
     ReportSickTool,
 )
 from staffloop.application.agent_tools.list_requests import ListRequestsTool
+from staffloop.application.documents.generation import GenerateDocument
 from staffloop.bootstrap.seed import demo_reset
 from staffloop.bootstrap.settings import Settings, get_settings
 from staffloop.core.clock import SystemClock
@@ -36,6 +38,9 @@ from staffloop.infrastructure.availability.calendars import load_holiday_calenda
 from staffloop.infrastructure.clock.virtual import DemoClock, VirtualClock
 from staffloop.infrastructure.db import build_engine
 from staffloop.infrastructure.db.uow import SqlUnitOfWorkFactory
+from staffloop.infrastructure.documents.docx import DocxTemplateRenderer
+from staffloop.infrastructure.documents.storage import LocalDocumentStorage
+from staffloop.infrastructure.documents.templates import FileTemplateSource
 from staffloop.infrastructure.llm.offline import OfflineLlm
 from staffloop.infrastructure.llm.openai import OpenAiCompatibleLlm
 from staffloop.infrastructure.llm.resilience import ResilientLlm
@@ -50,6 +55,7 @@ from staffloop.interfaces.api import (
     agent_tools_api,
     assist,
     auth,
+    documents,
     hiring,
     offboarding,
     requests,
@@ -159,6 +165,19 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         app.state.confirm_tokens = ConfirmTokenService(app.state.uow_factory, clock=tool_clock)
     else:
         app.state.confirm_tokens = None
+    app.state.document_storage = LocalDocumentStorage(Path(resolved.documents_root))
+    app.state.document_templates = FileTemplateSource(Path(resolved.templates_root))
+    app.state.document_generation = (
+        GenerateDocument(
+            app.state.uow_factory,
+            renderer=DocxTemplateRenderer(),
+            storage=app.state.document_storage,
+            templates=app.state.document_templates,
+            clock=app.state.clock,
+        )
+        if app.state.uow_factory is not None
+        else None
+    )
     app.state.catalogs = CatalogSet.load()
     if engine is not None:
         app.state.demo_reset = _DemoResetAdapter(engine)
@@ -169,6 +188,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(auth.router)
     app.include_router(admin.router)
     app.include_router(agent_tokens.router)
+    app.include_router(documents.router)
     app.include_router(hiring.router)
     app.include_router(requests.router)
     app.include_router(agent_tools_api.router)
