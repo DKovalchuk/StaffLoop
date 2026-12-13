@@ -177,11 +177,11 @@ def _pontaj_lines(
                 first["employee_no"],
                 f"{first['last_name']} {first['first_name']}".strip(),
                 first["org_unit"],
-                "",
+                first["position"] or "",
                 first["period_month"].strftime("%Y-%m"),
-                "",
-                "",
-                "",
+                first["term_type"] or "",
+                _fte(first["fte"]),
+                first["schedule_kind"] or "",
                 *cells,
                 *(counts[column] for column in _COUNT_COLUMNS),
                 counts["days_absent"],
@@ -227,6 +227,10 @@ def _absence_code(rows: Sequence[Mapping[str, Any]], current: date) -> str:
         start = min(row["starts_on"] for row in sick)
         return "SICK_ER" if (current - start).days < employer_days else "SICK_CNAS"
     return str(rows[0]["pay_code"])
+
+
+def _fte(value: object) -> str:
+    return f"{Decimal(str(value)):.1f}".replace(".", ",")
 
 
 def _number(value: object) -> str:
