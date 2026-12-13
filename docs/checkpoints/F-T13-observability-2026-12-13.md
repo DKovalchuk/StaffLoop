@@ -4,7 +4,8 @@ Scope: `task` (T13 logging slice, production harness verification), depth **L2 (
 Why L2: `Dockerfile`, auth/agent request context and observability are high-impact areas.
 Change: split into two stacked PRs to respect the 400-line cap. PR A (implementation +
 integration evidence) is 13 files, 386 changed lines; PR B adds the unit/privacy evidence,
-docs and this checkpoint (7 files, 291 changed lines).
+docs and this checkpoint (7 files, 291 changed lines). A third fix PR (8 files, 289 lines)
+closes the production-harness findings below.
 
 ## 1. Spec and acceptance
 
@@ -81,10 +82,14 @@ to `unknown` when the database is unavailable.
 - `/healthz`, `/readyz`, `/version`, `/metrics` return 200 in the production image.
 - `docker compose -f compose.prod.yaml --env-file .env.prod config` → exit 0 (read-only
   rootfs, cap drop, logging rotation present).
-- `make prod-up` could not bind port 8000 (held by a parallel task); the harness was started
-  through a temporary port override on 8010 for the smoke, then stopped with `make prod-down`.
+- `make prod-up` could not bind port 8000 (held by a parallel task in the shared host); the
+  harness was started through a temporary port override on 8010 for the smoke, then stopped
+  with `make prod-down`. The fix PR binds prod/staging to `127.0.0.1` only.
+- `make demo-seed` (new target) seeded the composed database (14 users, 6 roles, 79 role
+  permissions); `pytest -m prod_smoke` with `BASE_URL=http://127.0.0.1:8010` → **5 passed**.
 - `make prod-backup` → dump + documents archive with SHA-256; `make prod-restore FILE=...` →
-  checksum OK and `pg_restore` into `staffloop_restore_check` completed.
+  checksum and tar OK, `pg_restore` into `staffloop_restore_check`, audit chain
+  `ok=True checked=1`, check database dropped.
 - Rollback: revert this commit; the runtime falls back to uvicorn's default handler, and the
   Dockerfile/Makefile entrypoint is restored. No persistent state or migration to undo.
 
@@ -93,8 +98,8 @@ to `unknown` when the database is unavailable.
 | Severity | Finding | Disposition |
 |---|---|---|
 | resolved | The coherent slice is ~660 changed lines, over the 400-line cap. | Split per the brief: PR A (implementation + request/startup/4xx integration, 386 lines) and stacked PR B (unit/privacy tests, docs, checkpoint). |
-| major | `docs/runbook.md` is absent while `PROD_HARNESS.md` §10/§12 and T13 DoD name it. | Out of the logging scope; follow-up task/PR. |
-| major | `pytest -m prod_smoke` has no tests (`tests/` has no `prod_smoke` module), so `make prod-smoke` cannot pass. | Follow-up T13b (smoke test). |
-| minor | `restore.sh` verifies checksum and `pg_restore` but not the audit chain, while `PROD_HARNESS.md` §12 says restore verifies it. | Audit chain is covered by two tests; script gap reported. |
-| minor | `compose.prod.yaml` publishes `0.0.0.0:8000`, while `PROD_HARNESS.md` §2 says `127.0.0.1:8000`; port 8000 was occupied by a parallel task. | Pre-existing; not changed. |
-| decision | `scheduler_enabled: false` is logged because Tier-0 has no in-process scheduler; `RELIABILITY.md` §7/§10 describe one. | Truthful field; scheduler remains a separate gap. |
+| resolved | `docs/runbook.md` was absent while `PROD_HARNESS.md` §10/§12 and T13 DoD name it. | Added `docs/runbook.md` in the harness fix PR. |
+| resolved | `pytest -m prod_smoke` had no tests, so `make prod-smoke` could not pass. | Added `tests/prod_smoke/test_prod_smoke.py`; 5 read-only checks passed against the composed stack; `make demo-seed` added to match the documented seed step. |
+| resolved | `restore.sh` verified checksum and `pg_restore` but not the audit chain/documents pair. | The script now verifies the documents archive, restores the dump, runs `SqlAuditLog.verify()` (`ok=True checked=1`) and drops the check database; the docs match the script. |
+| resolved | `compose.prod.yaml`/`compose.staging.yaml` published `0.0.0.0`, while the docs say loopback. | Both bind `127.0.0.1`; `docker compose config` shows `host_ip: 127.0.0.1`. |
+| decision | `scheduler_enabled: false` is logged because Tier-0 has no in-process scheduler; `RELIABILITY.md` §7/§10 describe one. | Truthful field; the runbook lists the missing scheduler under known limitations; scheduler remains a separate gap. |

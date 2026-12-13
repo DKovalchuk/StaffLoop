@@ -8,6 +8,10 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- Production harness (T13): the prod and staging app ports bind to `127.0.0.1` only;
+  `make prod-restore` now verifies the matching documents archive and the append-only audit
+  hash chain in the restored database before dropping the check database. The harness docs
+  match the implemented restore and smoke behaviour.
 - Offboarding (T09): the resignation response and case view now report the actual number of
   pending non-resignation requests instead of a hardcoded `0`.
 - Offboarding (T10): `CompleteOffboardingTask` now checks that a document evidence id exists
@@ -16,6 +20,9 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Production harness (T13): the operator runbook `docs/runbook.md`, the read-only
+  `prod_smoke` test pack used by `make prod-smoke`, and an explicit `make demo-seed` target
+  that seeds the composed production database instead of relying on the developer database.
 - Structured logging (T13): structlog is configured with the JSON renderer by default
   (`LOG_FORMAT=pretty` is an explicit local opt-in), a clock-derived UTC timestamp, build
   identity (`version`, `git_sha`) and service/environment fields. One request log per call

@@ -11,7 +11,7 @@ STAGING_IMAGE ?= staffloop:staging
 
 .PHONY: help setup env dev down run lint fmt type test test-unit test-integration \
 	test-acceptance test-e2e e2e-prepare test-quality checkpoint coverage spec i18n documents-hash documents-seed security verify verify-full \
-	migrate seed demo-reset images prod-up prod-down prod-migrate prod-smoke \
+	migrate seed demo-reset images prod-up prod-down prod-migrate demo-seed prod-smoke \
 	prod-backup prod-restore staging-env staging-up staging-down staging-migrate \
 	staging-smoke staging-logs
 
@@ -153,6 +153,10 @@ prod-down:
 
 prod-migrate:
 	IMAGE=staffloop:prod $(COMPOSE) -f compose.prod.yaml --env-file .env.prod run --rm migrate
+
+demo-seed:
+	IMAGE=staffloop:prod $(COMPOSE) -f compose.prod.yaml --env-file .env.prod run --rm --no-deps app \
+		python -m staffloop.bootstrap.seed
 
 prod-smoke:
 	BASE_URL=http://127.0.0.1:8000 $(UV_ENV) $(UV) run pytest -m prod_smoke

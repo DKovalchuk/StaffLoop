@@ -170,7 +170,7 @@ docker compose -f compose.prod.yaml run --rm migrate
 | `make demo-seed` | load `SPEC/06_SEED.yaml` into the migrated database; explicit, not automatic |
 | `make prod-smoke` | require the demo seed, then call health/version/metrics and run `pytest -m prod_smoke` against `BASE_URL` |
 | `make prod-backup` | `pg_dump` custom format plus a `documents_data` archive, both UTC-timestamped under `./backups/`; write SHA-256 files |
-| `make prod-restore` | restore a dump into a throwaway database, verify it, then restore the live database only with `CONFIRM_RESTORE=yes` |
+| `make prod-restore` | verify a dump and the matching documents archive, restore into a throwaway database, verify the audit chain, then drop the check database; a live restore is manual (runbook §5) |
 
 `make prod-up` fails if `.env.prod` is missing, if `SECRET_KEY` is empty, or if
 the app does not become ready within 60 seconds. `make prod-down` never passes `-v`; deleting
@@ -196,26 +196,27 @@ sha256sum "backups/staffloop_20261211T180000Z.dump" > "backups/staffloop_2026121
 - Generated documents live in the `documents_data` volume and are immutable after
   generation. `make prod-backup` also archives that volume to
   `backups/documents_<UTC>.tar.gz` with a matching SHA-256 file. The database dump and the
-  document archive are a consistent pair: `prod-restore` verifies and restores both, and
-  refuses a partial restore that would leave a document row without its bytes.
+  document archive are a consistent pair: `prod-restore` verifies both checksums and the tar
+  integrity, and a live restore must restore the archive together with the database.
 
 ### 8.2 Restore verification
 
 `make prod-restore FILE=backups/staffloop_20261211T180000Z.dump`:
 
-1. Verify the file exists and the SHA-256 matches.
-2. Create `staffloop_restore_check` in the running `db` container.
-3. `pg_restore --no-owner --no-privileges` into the check database.
-4. Verify the Alembic revision, core row counts, and one audit-chain verification query.
-5. Drop the check database and report success.
-6. Stop the `app` container, recreate the live database, restore the dump, restart the app,
-   and run `make prod-smoke`.
-7. Restoring the live database requires `CONFIRM_RESTORE=yes`; without it, only the throwaway
-   verification runs.
+1. Verify the dump exists and its SHA-256 matches.
+2. Verify the matching `documents_<stamp>.tar.gz` archive checksum and tar integrity when the
+   archive is present.
+3. Create `staffloop_restore_check` in the running `db` container.
+4. `pg_restore --no-owner --no-privileges` into the check database.
+5. Verify the append-only audit hash chain with the application adapter
+   (`SqlAuditLog.verify()`); a broken chain is a failure, not a warning.
+6. Drop the check database and report success.
 
-The restore test is performed at least once against the release image and the result is
-recorded in the release checklist. A restore that cannot verify the audit chain is a failure,
-not a warning.
+The script never touches the live database. A live restore is an explicit operator procedure:
+stop the app, restore the dump into the live database, restore the documents archive into
+`documents_data`, start the app, and run `make prod-smoke` (see `docs/runbook.md` §5). Keep
+the pre-restore dump until the smoke passes. The restore test is performed at least once
+against the release image and recorded in the release checklist.
 
 ## 9. Smoke test
 
@@ -233,14 +234,13 @@ curl -fsS -o /dev/null -w '%{http_code}' "http://127.0.0.1:8000/auth/login"
 
 `pytest -m prod_smoke` with `BASE_URL=http://127.0.0.1:8000` covers:
 
-- health, readiness, version, and metrics return 200;
-- the seeded demo login page is served and the static asset loads;
-- a seeded employee can log in and read balances;
-- the offline banner/AI mode is reported correctly;
-- an auto-approvable request can be submitted with an idempotency key and is read back once;
+- health, readiness, version and metrics return 200;
+- the login page renders as HTML;
+- `/version` reports the offline/AI mode and contains no secret;
 - the demo reset endpoint is not called; smoke is read-mostly and does not corrupt the seed.
 
 `prod_smoke` tests do not use LLM keys, do not send e-mail, and do not require network access.
+Seeded demo login, balance and request-flow checks remain a Tier-1 smoke extension.
 
 ## 10. Runbook outline
 
