@@ -11,8 +11,13 @@ from fastapi.testclient import TestClient
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
-from staffloop.application.agent_tools.canonical import sha256_hex
+from staffloop.application.agent_tools.canonical import preview_digest, sha256_hex
 from staffloop.application.agent_tools.confirm_tokens import ConfirmTokenService
+from staffloop.application.agent_tools.contracts import (
+    ToolContext,
+    ToolOutcome,
+    ToolPreview,
+)
 from staffloop.application.ports.identity import ApplicationError
 from staffloop.bootstrap.app import create_app
 from staffloop.bootstrap.seed import seed_all
@@ -358,6 +363,26 @@ def test_confirm_token_is_single_use_bound_and_expiring(seeded: MigratedDb) -> N
         )
     assert mismatch.value.code == "preview_mismatch"
 
+    wrong_binding = service.issue(
+        organization_id=ORG_ID,
+        tool="propose_leave",
+        arguments_hash=arguments_hash,
+        preview_hash=preview_hash,
+        offer_token_hash=offer_token_hash,
+        subject_user_id=subject,
+    )
+    with pytest.raises(ApplicationError) as binding:
+        service.claim(
+            raw_token=wrong_binding.raw,
+            organization_id=ORG_ID,
+            tool="other_tool",
+            arguments_hash=arguments_hash,
+            preview_hash=preview_hash,
+            offer_token_hash=offer_token_hash,
+            subject_user_id=subject,
+        )
+    assert binding.value.code == "confirm_token_invalid"
+
 
 def test_get_balance_is_scoped(seeded: MigratedDb) -> None:
     from staffloop.bootstrap.seed.employment import employee_id
@@ -465,3 +490,75 @@ def test_check_availability_and_alternatives(seeded: MigratedDb) -> None:
             assert 1 <= item["rank"] <= 3
             assert item["coverage_status"] in {"covered", "at_risk", "uncovered"}
             assert item["days"] >= 0
+
+
+class _EchoTool:
+    """Test-only mutating tool that exercises the generic two-phase gateway."""
+
+    name = "test_echo"
+    version = "1.0"
+    two_phase = True
+    scope_groups = (frozenset({"employee"}),)
+    rate_limit = (30, 60)
+
+    def validate(self, arguments: object) -> dict[str, object]:
+        if not isinstance(arguments, dict):
+            raise ApplicationError("validation_failed", status=422)
+        return dict(arguments)
+
+    def preview(self, context: ToolContext, arguments: dict[str, object]) -> ToolPreview:
+        preview = {
+            "value": arguments.get("value"),
+            "employee": str(context.principal.profile.user_id),
+        }
+        return ToolPreview(preview=preview, preview_hash=preview_digest(preview=preview))
+
+    def execute(self, context: ToolContext, arguments: dict[str, object]) -> ToolOutcome:
+        return ToolOutcome(result={"value": arguments.get("value")})
+
+    def read(self, context: ToolContext, arguments: object) -> ToolOutcome:
+        raise ApplicationError("state_conflict", status=409)
+
+
+def test_generic_two_phase_protocol_replay_and_consumption(seeded: MigratedDb) -> None:
+    grant_agent_administrator(seeded.engine)
+    with agent_client(seeded) as client:
+        owner_csrf = login(client, OWNER)
+        token = issue_token(
+            client, owner_csrf, user=EMPLOYEE, scopes=["employee"], key="agent-echo-token"
+        )
+        client.app.state.agent_tools.register(_EchoTool())
+        headers = {"Authorization": f"Bearer {token['token']}"}
+        arguments = {"value": "hello"}
+        dry = client.post(
+            "/api/v1/agent/tools/test_echo",
+            json={"arguments": arguments, "dry_run": True},
+            headers=headers,
+        )
+        assert dry.status_code == 200, dry.text
+        preview = dry.json()
+        assert preview["status"] == "preview"
+        confirm = client.post(
+            "/api/v1/agent/tools/test_echo",
+            json={
+                "arguments": arguments,
+                "dry_run": False,
+                "confirm_token": preview["confirm_token"],
+                "preview_hash": preview["preview_hash"],
+            },
+            headers={**headers, "Idempotency-Key": "agent-echo-confirm-0001"},
+        )
+        assert confirm.status_code == 200, confirm.text
+        assert confirm.json()["idempotency"]["replayed"] is False
+        consumed = client.post(
+            "/api/v1/agent/tools/test_echo",
+            json={
+                "arguments": arguments,
+                "dry_run": False,
+                "confirm_token": preview["confirm_token"],
+                "preview_hash": preview["preview_hash"],
+            },
+            headers={**headers, "Idempotency-Key": "agent-echo-confirm-0002"},
+        )
+        assert consumed.status_code == 409
+        assert consumed.json()["code"] == "confirm_token_consumed"
