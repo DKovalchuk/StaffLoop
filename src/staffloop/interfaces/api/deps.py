@@ -65,6 +65,15 @@ def get_uow_factory(request: Request) -> UnitOfWorkFactory:
     return factory
 
 
+def session_now(request: Request, clock: object) -> Any:
+    """In demo mode the session lifetime follows real time, not the virtual clock."""
+    if get_settings(request).demo_mode:
+        real_clock = getattr(request.app.state, "real_clock", None)
+        if real_clock is not None:
+            return real_clock.now()
+    return clock.now()  # type: ignore[attr-defined]
+
+
 def get_session_context(
     request: Request,
     clock: Annotated[Any, Depends(get_clock)],
@@ -78,8 +87,9 @@ def get_session_context(
     )
     return use_case.execute(
         cookie_value=request.cookies.get(SESSION_COOKIE),
-        now=clock.now(),
+        now=session_now(request, clock),
         request_id=getattr(request.state, "request_id", None),
+        profile_now=clock.now() if get_settings(request).demo_mode else None,
     )
 
 

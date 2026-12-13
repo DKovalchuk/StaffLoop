@@ -42,7 +42,8 @@ def web_client(seeded: MigratedDb, *, demo_mode: bool = True) -> TestClient:
         strict_i18n=True,
     )
     app = create_app(settings)
-    app.state.clock = FixedClock(DEMO_INSTANT)
+    if demo_mode:
+        app.state.clock = FixedClock(DEMO_INSTANT)
     return TestClient(app)
 
 
@@ -754,3 +755,21 @@ def test_owner_cannot_open_self_service_pages(seeded: MigratedDb) -> None:
     assert requests_page.status_code == 403
     assert calendar_page.status_code == 403
     assert inbox_page.status_code == 403
+
+
+def test_demo_clock_change_keeps_the_operator_signed_in(seeded: MigratedDb) -> None:
+    with web_client(seeded) as client:
+        login(client, DIRECTOR)
+        csrf = csrf_token(client)
+        response = client.post(
+            "/demo/clock",
+            data={
+                "_csrf": csrf,
+                "_idempotency_key": "web-demo-clock-session-0001",
+                "offset_seconds": "86400",
+            },
+            follow_redirects=False,
+        )
+        assert response.status_code == 303
+        assert client.get("/me").status_code == 200
+        assert client.get("/demo/ledger").status_code == 200

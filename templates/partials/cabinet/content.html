@@ -40,9 +40,4 @@
       {{ empty_state(t("cabinet.docs.empty"), icon_name="document") }}
     </section>
   </div>
-{% else %}
-  <div class="grid grid--aside">
-    {% include "partials/cabinet/requests.html" %}
-    {% include "partials/cabinet/quick_actions.html" %}
-  </div>
 {% endif %}

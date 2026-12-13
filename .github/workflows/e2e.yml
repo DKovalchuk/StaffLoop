@@ -37,7 +37,11 @@ jobs:
           docker compose logs
           exit 1
       - run: uv run playwright install --with-deps chromium
-      - run: BASE_URL=http://127.0.0.1:8000 uv run pytest -m e2e
+      - name: Migrate and seed demo data
+        run: |
+          uv run alembic upgrade head
+          uv run python -m staffloop.bootstrap.seed --reset
+      - run: BASE_URL=http://127.0.0.1:8000 uv run pytest -m e2e --screenshot=only-on-failure --tracing=retain-on-failure
       - name: Compose logs on failure
         if: failure()
         run: docker compose logs
