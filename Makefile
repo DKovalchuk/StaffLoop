@@ -126,10 +126,12 @@ migrate:
 seed:
 	$(UV_ENV) $(UV) run python -m staffloop.bootstrap.seed
 	$(UV_ENV) $(UV) run python -m staffloop.bootstrap.documents_registry
+	$(UV_ENV) $(UV) run python -m staffloop.bootstrap.demo_document
 
 demo-reset:
 	$(UV_ENV) $(UV) run python -m staffloop.bootstrap.seed --reset
 	$(UV_ENV) $(UV) run python -m staffloop.bootstrap.documents_registry
+	$(UV_ENV) $(UV) run python -m staffloop.bootstrap.demo_document
 
 images:
 	docker build -t staffloop:dev .
