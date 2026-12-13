@@ -8,6 +8,14 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Hiring agent tools (T11d, first slice): `schedule_interview` previews the server-ranked
+  slots through the deterministic slot engine and confirms through the existing
+  `CreateInterview` use case; `submit_scorecard` previews the scoped interview context and
+  confirms the blind scorecard for the assigned interviewer. The gateway now accepts
+  assignment scopes (`interviewer`, `task_owner`, `candidate_token`) and the tool re-checks
+  the concrete assignment. `make_offer`/`accept_offer` remain in T21 until T10 provides the
+  offer/CIM documents. The app clock is exposed to tool use cases through a facade so a test
+  or demo clock override is honoured after the factory has built the registry.
 - AI layer (T11e): a provider-agnostic OpenAI-compatible adapter with JSON-schema
   structured outputs, an offline guard that blocks before any HTTP call, retry with full
   jitter, a five-failure/30-second circuit breaker with one half-open probe, the four-call
