@@ -1,0 +1,16 @@
+{% extends "layout/app.html" %}
+{% block title %}{{ t("hiring.candidates.title") }}{% endblock %}
+{% block content %}
+<div id="candidates-page">
+  <div class="page-head">
+    <div>
+      <p class="eyebrow">{{ t("hiring.candidates.eyebrow") }}</p>
+      <h1 class="page-title">{{ t("hiring.candidates.title") }}</h1>
+      <p class="page-lead">{{ t("hiring.candidates.subtitle") }}</p>
+    </div>
+    <a class="btn btn--ghost" href="/hr/requisitions">{{ t("hiring.candidates.to_requisitions") }}</a>
+  </div>
+
+  {% include "partials/hiring/candidate_board.html" %}
+</div>
+{% endblock %}

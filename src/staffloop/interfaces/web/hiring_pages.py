@@ -18,9 +18,14 @@ from uuid import UUID, uuid4
 from fastapi import APIRouter, Form, Request
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
 
-from staffloop.application.hiring.pipeline import CreateRequisition, ListRequisitions
+from staffloop.application.hiring.pipeline import (
+    CreateRequisition,
+    ListCandidates,
+    ListRequisitions,
+)
 from staffloop.application.identity.authenticate import SessionContext
 from staffloop.application.ports.identity import ApplicationError, AuthenticationFailed
+from staffloop.domain.hiring.candidate import CandidateStatus
 from staffloop.domain.identity_access.access import AuthorizationDenied
 from staffloop.domain.people.contract import ContractTerm
 from staffloop.domain.shared.errors import (
@@ -38,6 +43,14 @@ router = APIRouter(tags=["web"], include_in_schema=False)
 
 TERM_TYPES = ("indefinite", "fixed_term")
 ACTIVE = "/hr/requisitions"
+CANDIDATES_ACTIVE = "/hr/candidates"
+CANDIDATE_ALL_STATUSES = tuple(status.value for status in CandidateStatus)
+CANDIDATE_BOARD_STATUSES = tuple(
+    status.value for status in CandidateStatus if status is not CandidateStatus.REJECTED
+)
+CANDIDATE_FRAGMENTS = {
+    "candidates.board": "partials/hiring/candidate_board.html",
+}
 FRAGMENTS = {
     "requisitions.list": "partials/hiring/requisition_list.html",
     "requisitions.form": "partials/hiring/requisition_step1.html",
@@ -394,6 +407,98 @@ def requisitions_create(
     if request.headers.get("HX-Request") == "true":
         return Response(status_code=204, headers={"HX-Redirect": location})
     return RedirectResponse(location, status_code=303)
+
+
+def _candidate_board(
+    request: Request, current: SessionContext, *, status: str | None
+) -> dict[str, Any]:
+    """Load the P08b board rows and per-status counters; the use case authorizes the actor."""
+    board = ListCandidates(
+        request.app.state.uow_factory,
+        clock=request.app.state.clock,
+    ).execute(
+        actor_user_id=current.profile.user_id,
+        requisition_id=None,
+        candidate_id=None,
+        interview_id=None,
+        assigned_to_me=False,
+        status=status,
+        query=None,
+        page=1,
+        page_size=100,
+        request_id=request.state.request_id,
+        include_board=True,
+    )
+    items = board["items"] if isinstance(board["items"], list) else []
+    counts = board["counts"] if isinstance(board["counts"], dict) else {}
+    return {"items": items, "counts": counts}
+
+
+def _candidate_context(board: dict[str, Any], *, status_filter: str | None) -> dict[str, Any]:
+    items = board["items"]
+    counts = board["counts"]
+    rejected_status = CandidateStatus.REJECTED.value
+    columns = [
+        {
+            "status": status,
+            "count": counts.get(status, 0),
+            "items": [item for item in items if item.get("status") == status],
+        }
+        for status in CANDIDATE_BOARD_STATUSES
+    ]
+    if status_filter == rejected_status:
+        columns = []
+    elif status_filter:
+        columns = [column for column in columns if column["status"] == status_filter]
+    return {
+        "columns": columns,
+        "rejected": {
+            "status": rejected_status,
+            "count": counts.get(rejected_status, 0),
+            "items": [item for item in items if item.get("status") == rejected_status],
+        },
+        "show_rejected": status_filter in (None, rejected_status),
+        "counts": counts,
+        "status_filter": status_filter or "",
+        "board_statuses": CANDIDATE_BOARD_STATUSES,
+        "all_statuses": CANDIDATE_ALL_STATUSES,
+    }
+
+
+def _candidate_shell(
+    request: Request, ui: UiContext, current: SessionContext, context: dict[str, Any]
+) -> dict[str, object]:
+    from staffloop.interfaces.web.layout import shell_context
+
+    return shell_context(request, ui, current=current, active=CANDIDATES_ACTIVE, **context)
+
+
+@router.get(CANDIDATES_ACTIVE, name="candidates", response_class=HTMLResponse)
+def candidates_page(request: Request, current: RequiredDep) -> Response:
+    ui = _ui(request, current)
+    status = request.query_params.get("status") or None
+    if status is not None and status not in CANDIDATE_ALL_STATUSES:
+        raise ApplicationError("validation_failed", status=422)
+    fragment = request.query_params.get("fragment")
+    if fragment is not None and fragment not in CANDIDATE_FRAGMENTS:
+        raise ApplicationError("unknown_fragment", status=422)
+    context = _candidate_context(
+        _candidate_board(request, current, status=status), status_filter=status
+    )
+    if fragment is not None:
+        return render(
+            request,
+            CANDIDATE_FRAGMENTS[fragment],
+            _candidate_shell(request, ui, current, context),
+        )
+    return render_page(
+        request,
+        ui,
+        "pages/hiring/candidates.html",
+        current=current,
+        active=CANDIDATES_ACTIVE,
+        context=context,
+    )
 
 
 __all__ = ["router"]

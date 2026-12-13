@@ -1,0 +1,19 @@
+{% from "components/ui.html" import chip %}
+<section class="card" data-testid="candidate-column-{{ column.status }}"
+         aria-labelledby="candidate-column-title-{{ column.status }}">
+  <div class="card__head">
+    <h2 id="candidate-column-title-{{ column.status }}" class="card__title">
+      <a class="link" href="/hr/candidates?status={{ column.status }}"
+         hx-get="/hr/candidates?fragment=candidates.board&status={{ column.status }}"
+         hx-target="#candidates-board" hx-swap="outerHTML">{{ t("status.candidate." ~ column.status) }}</a>
+    </h2>
+    {{ chip(column.count, "neutral") }}
+  </div>
+  {% if column["items"] %}
+    <div class="case-columns">
+      {% for item in column["items"] %}{% include "partials/hiring/candidate_card.html" %}{% endfor %}
+    </div>
+  {% else %}
+    <p class="empty__hint">{{ t("hiring.candidates.column_empty") }}</p>
+  {% endif %}
+</section>

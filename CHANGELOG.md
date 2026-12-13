@@ -338,6 +338,12 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   with server-side validation on both steps, idempotency replay, inline 403/409/422 errors and
   CSRF on every mutation. The read model extends `ListRequisitions` without changing the
   `/api/v1/hr/requisitions` JSON response. P08b candidates and P13 remain in T17.
+- Hiring candidates UI (T17 slice B1): the `/hr/candidates` P08b board with the canonical
+  pipeline columns and a separate rejected tray, per-status counters, the `candidates.board`
+  fragment and the blind scorecard state (`0/2`, `1/2 sealed`) without exposing scorecard
+  content; a candidate whose requisition is closed renders read-only with the reason. The read
+  model extends `ListCandidates` without changing the `/api/v1/hr/candidates` JSON response.
+  F-09 candidate creation and the CV profile land in the follow-up T17 slices.
 
 ### Changed
 

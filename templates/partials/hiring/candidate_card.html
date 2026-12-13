@@ -1,0 +1,38 @@
+{% from "components/ui.html" import chip %}
+<article class="inbox-item" data-testid="candidate-card-{{ item.id }}">
+  <div class="inbox-item__head">
+    <h3 class="task-row__title">{{ item.first_name }} {{ item.last_name }}</h3>
+    {% if not item.requisition_open %}{{ chip(t("hiring.candidates.requisition_closed"), "warning") }}{% endif %}
+  </div>
+  <dl class="case-facts case-facts--compact">
+    <div>
+      <dt>{{ t("hiring.candidates.source") }}</dt>
+      <dd>{% if has_key("hiring.candidates.source." ~ item.source) %}{{ t("hiring.candidates.source." ~ item.source) }}{% else %}{{ item.source }}{% endif %}</dd>
+    </div>
+    <div>
+      <dt>{{ t("hiring.candidates.requisition") }}</dt>
+      <dd>{{ item.requisition_title or "—" }}</dd>
+    </div>
+    <div>
+      <dt>{{ t("hiring.candidates.next") }}</dt>
+      <dd>{{ t("hiring.candidates.next." ~ item.status) }}</dd>
+    </div>
+    <div>
+      <dt>{{ t("hiring.candidates.scorecards") }}</dt>
+      <dd data-testid="candidate-scorecards-{{ item.id }}">
+        {%- if item.scorecards_total -%}
+          {%- if 0 < item.scorecards_done < item.scorecards_total -%}
+            {{ t("hiring.candidates.scorecards_sealed", done=item.scorecards_done, total=item.scorecards_total) }}
+          {%- else -%}
+            {{ t("hiring.candidates.scorecards_value", done=item.scorecards_done, total=item.scorecards_total) }}
+          {%- endif -%}
+        {%- else -%}
+          {{ t("hiring.candidates.no_interview") }}
+        {%- endif -%}
+      </dd>
+    </div>
+  </dl>
+  {% if not item.requisition_open %}
+    <p class="field__hint">{{ t("hiring.candidates.read_only_reason") }}</p>
+  {% endif %}
+</article>

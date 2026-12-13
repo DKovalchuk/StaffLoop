@@ -1,0 +1,41 @@
+<div id="candidates-board">
+  <div class="chip-row" role="group" aria-label="{{ t('hiring.candidates.filter.label') }}">
+    <a class="chip {% if status_filter %}chip--neutral{% else %}chip--info{% endif %}"
+       href="/hr/candidates"
+       hx-get="/hr/candidates?fragment=candidates.board"
+       hx-target="#candidates-board" hx-swap="outerHTML"
+       {% if not status_filter %}aria-current="true"{% endif %}>{{ t("hiring.candidates.filter.all") }}</a>
+    {% for status in all_statuses %}
+      <a class="chip {% if status_filter == status %}chip--info{% else %}chip--neutral{% endif %}"
+         href="/hr/candidates?status={{ status }}"
+         hx-get="/hr/candidates?fragment=candidates.board&status={{ status }}"
+         hx-target="#candidates-board" hx-swap="outerHTML"
+         {% if status_filter == status %}aria-current="true"{% endif %}>{{ t("status.candidate." ~ status) }}
+        <span data-testid="candidate-count-{{ status }}">{{ counts.get(status, 0) }}</span></a>
+    {% endfor %}
+  </div>
+
+  <div class="case-columns">
+    {% for column in columns %}{% include "partials/hiring/candidate_column.html" %}{% endfor %}
+  </div>
+
+  {% if show_rejected %}
+    <section class="card" data-testid="candidate-column-rejected" aria-labelledby="candidate-rejected-title">
+      <div class="card__head">
+        <h2 id="candidate-rejected-title" class="card__title">
+          <a class="link" href="/hr/candidates?status=rejected"
+             hx-get="/hr/candidates?fragment=candidates.board&status=rejected"
+             hx-target="#candidates-board" hx-swap="outerHTML">{{ t("status.candidate.rejected") }}</a>
+        </h2>
+        <span class="chip chip--neutral" data-testid="candidate-count-rejected">{{ rejected.count }}</span>
+      </div>
+      {% if rejected["items"] %}
+        <div class="case-columns">
+          {% for item in rejected["items"] %}{% include "partials/hiring/candidate_card.html" %}{% endfor %}
+        </div>
+      {% else %}
+        <p class="empty__hint">{{ t("hiring.candidates.column_empty") }}</p>
+      {% endif %}
+    </section>
+  {% endif %}
+</div>
