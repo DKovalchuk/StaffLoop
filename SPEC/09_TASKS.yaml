@@ -397,6 +397,9 @@ tasks:
     estimate_h: 1.5
     critical_path: false
     spec_refs: [12_AGENT_TOOLS.yaml, 16_DOCUMENTS.md, 10_ACCEPTANCE.md]
+    notes: >
+      Progress: T21a delivers export_payroll and export_tokens; make_offer/accept_offer remain
+      in T21b.
     dod:
       - "export_payroll read tool: accountant scope only, period/kind validation, deterministic CSV, SHA-256 and row count"
       - "one-time download token bound to the principal, period and export kind, 300-second TTL; download routes honour it"

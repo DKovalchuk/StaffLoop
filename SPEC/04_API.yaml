@@ -180,9 +180,13 @@ x-auth:
   export_tokens:
     issued_by: agent tool export_payroll
     transport: download_token query parameter of GET /exports/pontaj or /exports/borderou
-    properties: opaque, single-use, 300-second TTL, bound to principal + period + export kind
+    storage: export_tokens; only sha256(raw) is stored; version increments on consumption
+    properties: opaque, single-use, 300-second TTL from Clock.now, bound to the principal
+      user, the issuing agent token, the period first day and the export kind
+    consumption: atomic with an optimistic version check; replay, expiry, wrong principal
+      or a kind/period mismatch returns 401 `export_token_invalid`
     failures: 401 `export_token_invalid`; no data leak otherwise
-    audit: exchange is audited as read_access_export with the agent token id
+    audit: exchange is audited as read_access_export with the agent token id when present
   public:
     routes:
       - /healthz

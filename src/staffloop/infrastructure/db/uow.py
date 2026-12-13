@@ -31,6 +31,7 @@ from staffloop.infrastructure.db.repositories.documents import (
 )
 from staffloop.infrastructure.db.repositories.dossier_read import SqlDossierReadModel
 from staffloop.infrastructure.db.repositories.employee import SqlEmployeeRepository
+from staffloop.infrastructure.db.repositories.export_token import SqlExportTokenRepository
 from staffloop.infrastructure.db.repositories.hiring import (
     SqlCandidateRepository,
     SqlHireProvisioning,
@@ -76,6 +77,7 @@ class SqlUnitOfWork:
         self.references = SqlReferenceRepository(self._session)
         self.agent_tokens = SqlAgentTokenRepository(self._session)
         self.confirm_tokens = SqlConfirmTokenRepository(self._session)
+        self.export_tokens = SqlExportTokenRepository(self._session)
         self.agent_read = SqlAgentRequestReadModel(self._session)
         self.directory = SqlAccessDirectory(self._session)
         self.audit = SqlAuditLog(self._session)

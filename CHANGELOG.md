@@ -23,6 +23,9 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Production harness (T13): the operator runbook `docs/runbook.md`, the read-only
   `prod_smoke` test pack used by `make prod-smoke`, and an explicit `make demo-seed` target
   that seeds the composed production database instead of relying on the developer database.
+- Payroll export download tokens (T21a): a new `export_tokens` store (schema v8) keeps only
+  the SHA-256 of a 300-second single-use token bound to the principal, issuing agent token,
+  month and export kind; consumption is an atomic version-checked transition.
 - Structured logging (T13): structlog is configured with the JSON renderer by default
   (`LOG_FORMAT=pretty` is an explicit local opt-in), a clock-derived UTC timestamp, build
   identity (`version`, `git_sha`) and service/environment fields. One request log per call

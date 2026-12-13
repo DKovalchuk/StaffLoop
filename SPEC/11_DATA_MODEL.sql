@@ -1,5 +1,5 @@
 -- StaffLoop canonical data model
--- Revision: 2.1 (2026-12-12) — coverage requirement scope and audit actor context.
+-- Revision: 2.2 (2026-12-13) — one-time payroll export download tokens (T21a).
 -- Target: PostgreSQL 16
 -- Owner: W2 (Phase 0), W3 (Phase 1). This file is normative: SPEC/02_DOMAIN.yaml maps every entity to a table here.
 -- Conventions: UUID primary keys, timestamptz instants, date for date-only values, numeric for
@@ -1427,6 +1427,29 @@ CREATE TABLE agent_confirm_tokens (
 CREATE INDEX ix_agent_confirm_tokens_expiry ON agent_confirm_tokens (expires_at);
 CREATE INDEX ix_agent_confirm_tokens_token ON agent_confirm_tokens (agent_token_id, consumed_at);
 COMMENT ON TABLE agent_confirm_tokens IS 'Single-use two-phase confirmation tokens. Only sha256(token) is stored; TTL 600 seconds.';
+
+CREATE TABLE export_tokens (
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    organization_id uuid NOT NULL REFERENCES organizations (id) ON DELETE RESTRICT,
+    agent_token_id uuid REFERENCES agent_tokens (id) ON DELETE CASCADE,
+    user_id uuid NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    period_month date NOT NULL,
+    export_kind text NOT NULL REFERENCES export_kinds (code),
+    token_hash text NOT NULL,
+    expires_at timestamptz NOT NULL,
+    consumed_at timestamptz,
+    created_at timestamptz NOT NULL DEFAULT now(),
+    version integer NOT NULL DEFAULT 0,
+    CONSTRAINT uq_export_tokens_hash UNIQUE (token_hash),
+    CONSTRAINT ck_export_tokens_hash CHECK (token_hash ~ '^[0-9a-f]{64}$'),
+    CONSTRAINT ck_export_tokens_period CHECK (
+        period_month = date_trunc('month', period_month::timestamp)::date
+    ),
+    CONSTRAINT ck_export_tokens_expiry CHECK (expires_at > created_at)
+);
+CREATE INDEX ix_export_tokens_expiry ON export_tokens (expires_at);
+CREATE INDEX ix_export_tokens_token ON export_tokens (user_id, consumed_at);
+COMMENT ON TABLE export_tokens IS 'One-time payroll download tokens. Only sha256(token) is stored; TTL 300 seconds.';
 
 CREATE TABLE demo_state (
     id uuid PRIMARY KEY DEFAULT '26000000-0000-4000-8000-000000000001'::uuid,

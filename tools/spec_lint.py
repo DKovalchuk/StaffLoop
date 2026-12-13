@@ -337,6 +337,7 @@ TABLES = {
     "export_kinds",
     "pay_codes",
     "agent_confirm_tokens",
+    "export_tokens",
 }
 
 

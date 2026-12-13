@@ -7,6 +7,7 @@ from typing import Any, Protocol
 from uuid import UUID
 
 from staffloop.domain.identity_access.confirm_token import ConfirmToken
+from staffloop.domain.identity_access.export_token import ExportToken
 
 
 class ConfirmTokenRepository(Protocol):
@@ -23,6 +24,17 @@ class ConfirmTokenRepository(Protocol):
 
     def release(self, token_id: UUID, *, now: datetime) -> None:
         """Undo a claim after a failed execution so the client can retry the token."""
+
+
+class ExportTokenRepository(Protocol):
+    """Persistence for bound, single-use payroll download tokens."""
+
+    def add(self, token: ExportToken) -> None: ...
+
+    def find_by_hash(self, token_hash: str) -> ExportToken | None: ...
+
+    def claim(self, token_id: UUID, *, expected_version: int, now: datetime) -> bool:
+        """Atomically mark the token consumed; False on a stale version or prior consumption."""
 
 
 class AgentRequestReadModel(Protocol):

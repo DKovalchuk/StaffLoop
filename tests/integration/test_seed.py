@@ -291,7 +291,7 @@ def test_demo_reset_restores_the_seed(migrated_db: MigratedDb) -> None:
         ).scalar_one()
         version = connection.execute(text("SELECT version_num FROM alembic_version")).scalar_one()
     assert status == "active"
-    assert version == "0007"
+    assert version == "0008"
     assert count(migrated_db.engine, "permissions") == 41
     assert count(migrated_db.engine, "locales") == 3
     assert count(migrated_db.engine, "auth_providers") == 4
