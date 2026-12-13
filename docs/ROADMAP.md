@@ -1,12 +1,12 @@
 # Roadmap StaffLoop
 
-> **Актуализировано:** 2026-12-13 по `origin/main` `b2357ba` (78 коммитов, `SPEC_VERSION 1.8.3`;
-> T10 документы, T18 и T23 correlation foundation влиты).
+> **Актуализировано:** 2026-12-13 по `origin/main` `0482ea3` (82 коммита, `SPEC_VERSION 1.8.3`;
+> T10 документы, T18 и T23–T25 correlation влиты).
 >
-> Проверено на этой базе в CI `main` (run 49127926756) и E2E: `lint`, `type`, `spec-lint`,
-> `i18n-lint` и `security` — зелёные; `unit` — **1166 passed**; `integration` — **270 passed**;
-> `acceptance` — **101 passed**; E2E — зелёный. Coverage-гейт пройден на вершине стека T10
-> (PR #82): overall ≥ 80%, domain ≥ 90%, changed lines ≥ 85%.
+> Проверено на этой базе в CI `main` (run 49132701059) и E2E: `lint`, `type`, `spec-lint`,
+> `i18n-lint` и `security` — зелёные; `unit` — **1169 passed**; `integration` — **275 passed**;
+> `acceptance` — **104 passed**; E2E — зелёный. Coverage-гейт зелёный на PR #86–#88:
+> overall ≥ 80%, domain ≥ 90%, changed lines ≥ 85%.
 >
 > `make verify-full` в этой сессии не запускался; его результат не заявляется как зелёный.
 
@@ -48,11 +48,11 @@ resignation и P09 offboarding board.
 
 | Состояние | Задачи |
 |---|---|
-| **Готово** | T01, T02, T03, T07 (+T07b, e2e-пак), T09 (backend + UI), T10, T18, T23 |
+| **Готово** | T01, T02, T03, T07 (+T07b, e2e-пак), T09 (backend + UI), T10, T18, T23, T24, T25 |
 | **Готово на API/домене, follow-up вынесен** | T08 (UI — T17, evidence — T19) |
 | **Условно готово** | T04, T05, T06 (финальная проверка AC — T16) |
 | **Условно готово** | T11 (9 из 15 tools; T11d remainder — T20/T21, T22) |
-| **Частично** | T12, T13, T14, T24, T25 |
+| **Частично** | T12, T13, T14 |
 | **Не начато** | T15, T16, T17, T19, T20, T21, T22 |
 
 ### Статус задач
@@ -82,8 +82,8 @@ resignation и P09 offboarding board.
 | T21 | Payroll export, download token, make_offer/accept_offer + offer/CIM | **Не начато** | `export_payroll` и hiring offer tools отсутствуют |
 | T22 | Agent tools acceptance evidence (AC-07/AC-12) | **Не начато** | — |
 | T23 | Correlation foundation (`X-Request-ID`/`X-Correlation-ID`, middleware, problem details, structlog) | **Готово** | PR #80: два middleware, валидация/эхо заголовков, `Problem.correlation_id`, structlog-контекст, spec patch (1.8.3) |
-| T24 | Correlation persistence (audit/events/trace/outbox) | **В работе** | PR #85 (open): correlation/causation в `DomainEvent`, запись event/outbox и join-тест audit+event+trace+outbox |
-| T25 | Correlation в agent tools/LLM | **Частично** | Gateway audit и confirm-token хранят correlation; OpenAI adapter шлёт `X-Correlation-ID`; structlog-контекст и метрики не связаны |
+| T24 | Correlation persistence (audit/events/trace/outbox) | **Готово** | PR #85: correlation/causation в `DomainEvent`, запись event/outbox и join-тест audit+event+trace+outbox |
+| T25 | Correlation в agent tools/LLM | **Готово** | PR #88: correlation в agent calls, gateway audit/confirm-token, `X-Correlation-ID` в OpenAI adapter, structlog-контекст и метрики |
 
 ### Что уже можно показать в демо
 
@@ -113,8 +113,8 @@ resignation и P09 offboarding board.
    10/мин на accept offer, README/README.ru/PROJECT и `AGENT_RUN.md` не финальные.
 3. **T15 видео.** Нет записи, субтитров и озвучки.
 4. **T16.** AC-02/03/13/16 всё ещё проверяются на доменном уровне, а не на API.
-5. **T12/T13/T20–T22/T24–T25.** Открытые хвосты i18n, JSON-логов, agent-tools и
-   сквозной корреляции (T23-фундамент уже в `main`).
+5. **T12/T13/T20–T22.** Открытые хвосты i18n, JSON-логов и agent-tools (T23–T25
+   correlation уже в `main`).
 
 ## План до сдачи
 
@@ -122,8 +122,8 @@ resignation и P09 offboarding board.
 
 | Волна | Задачи | Условие старта | Выход |
 |---|---|---|---|
-| **0 — сейчас** | T17, T21, T20, T19, T24; параллельно T13 | T10 влит; ничего не блокирует | hiring UI и offer/CIM, payroll/offboarding tools, AC-01 evidence, сквозная корреляция |
-| **1 — после T17** | T12, T22, T25; T14 параллельно | T10/T17 и T11-срезы влиты | i18n complete, tools-фундамент, e2e hire/offboarding |
+| **0 — сейчас** | T17, T21, T20, T19; параллельно T13 | T10 влит; ничего не блокирует | hiring UI и offer/CIM, payroll/offboarding tools, AC-01 evidence |
+| **1 — после T17** | T12, T22; T14 параллельно | T10/T17 и T11-срезы влиты | i18n complete, tools-фундамент, e2e hire/offboarding |
 | **2 — перед записью** | T14 | T10/T12/T13 влиты; T17 и T22 готовы | e2e hire/offboarding, rate limit, security/SBOM, README/AGENT_RUN, `make verify-full` |
 | **3 — сдача** | T16, затем T15 | T14 зелёный | AC-02/03/13/16 на API; видео, субтитры, озвучка |
 | **Release** | `make verify-full`, release checkpoint, tag | T15 и T16 готовы | релизный checkpoint и демо |
@@ -134,7 +134,7 @@ resignation и P09 offboarding board.
 Product:  T17 ──► T14 ──► T16 ──► T15
 AI/tools: T20 ──► T21 ──► T22 ────────────┘
 Platform: T13, T12 (T10 влит)
-Tracing:  T23 ✅ ──► T24 ──► T25
+Tracing:  T23 ✅ ──► T24 ✅ ──► T25 ✅
 Small:    T19 (можно в любой момент)
 ```
 
@@ -154,19 +154,18 @@ T15 ≈ 30,5 ч`; после влитых T01–T10, T11a–e и T23 крити�
 | T16 | 0,5 |
 | T19 | 1 |
 | T20 + T21 + T22 | 4,5 |
-| T24 + T25 | 3,0 |
-| **Итого (номинал)** | **~24,5** |
+| **Итого (номинал)** | **~21,5** |
 
-Из 72,5 agent-hours исходного плана фактически закрыто ~47,5 ч. С учётом уже сделанной части
-T12/T13/T14/T24–T25 реальный остаток ближе к **21–23 agent-hours**.
+Из 72,5 agent-hours исходного плана фактически закрыто ~50,5 ч. С учётом уже сделанной части
+T12/T13/T14 реальный остаток ближе к **18–20 agent-hours**.
 
 ### Рекомендуемый следующий шаг
 
 1. Взять **T17** (`feat/T17-hiring-ui`) — T10 уже разблокировал offer/CIM-документы.
 2. Одновременно, отдельными ветками: **T21** (payroll export + make_offer/accept_offer),
-   **T20** (`feat/T20-agent-tools-offboarding`), **T19** (`docs/T19-hire-evidence`),
-   **T24** (PR #85) и остаток **T13**.
-3. После T17: **T12**, **T22**, **T25**, затем **T14**.
+   **T20** (`feat/T20-agent-tools-offboarding`), **T19** (`docs/T19-hire-evidence`) и
+   остаток **T13**.
+3. После T17: **T12**, **T22**, затем **T14**.
 4. Перед релизом: **T16**, **T15**.
 
 ### Definition of Ready перед стартом волны 0
@@ -175,8 +174,8 @@ T12/T13/T14/T24–T25 реальный остаток ближе к **21–23 ag
       доступны, UI-контракты T07b переиспользуются.
 - [ ] T20: Q-13…Q-21 закрыты (D-41–D-51); T09 use cases и `task_owner` scope доступны.
 - [ ] T19: решение по AC-01 evidence зафиксировано в SPEC/10 или ADR до кода.
-- [ ] T24: единая точка записи correlation/causation в event/outbox и join-контракт
-      audit+event+trace+outbox согласованы (PR #85).
+- [ ] T21: offer/CIM-документы из T10 доступны; контракт `export_payroll` и download
+      token согласованы с SPEC/12 и SPEC/04.
 
 ## Найденные расхождения при актуализации
 
@@ -188,9 +187,8 @@ T12/T13/T14/T24–T25 реальный остаток ближе к **21–23 ag
 | 4 | Нет rate limit 10/мин на `POST /offers/{token}/accept` (DoD T14) | публичный endpoint без ограничения | T14 |
 | 5 | Нет e2e на hire/offboarding (DoD T14) | «видео без поддельных экранов» не подтверждено | T14 |
 | 6 | Нет JSON-конфигурации structlog (DoD T13) | логи не соответствуют OBSERVABILITY | T13 |
-| 7 | `DomainEvent` не несёт `correlation_id`/`causation_id`, event adapter их не пишет | нет join audit↔event | T24 (PR #85) |
-| 8 | AC-01 evidence (T19) не зафиксирован | AC-01 и e2e найма не воспроизводимы | T19 |
-| 9 | `docs/checkpoints/F-t10-documents-2026-12-13.md` утверждает, что стек не влит | устаревший статус после мержа #60–#84 | post-merge note в checkpoint |
+| 7 | AC-01 evidence (T19) не зафиксирован | AC-01 и e2e найма не воспроизводимы | T19 |
+| 8 | `docs/checkpoints/F-t10-documents-2026-12-13.md` утверждает, что стек не влит | устаревший статус после мержа #60–#84 | post-merge note в checkpoint |
 
 ## Контрольные точки
 
@@ -234,7 +232,7 @@ exit-интервью. Публичный репозиторий и лиценз
 | T17 зависит от T07 и готовых offer/CIM-документов | T10 влит; начать UI-каркас P08 сразу, P13 — после оффер-документа |
 | T14 не успевает из-за e2e hire/offboarding | писать e2e параллельно T17, не после |
 | README/AGENT_RUN расходятся с кодом | включить в DoD T14 и release checkpoint |
-| Correlation/JSON-логи делаются в конце | T13/T24 вести параллельно T17, не после T14; T23-фундамент уже в `main` |
+| JSON-логи делаются в конце | T13 вести параллельно T17, не после T14; correlation T23–T25 уже в `main` |
 | Coverage gate не подтверждён на `main` | гейт зелёный на PR #82; прогнать `make coverage` перед волной 2 и зафиксировать числа |
 | Публичный accept offer без rate limit | закрыть в T14 до релиза, контракт 429/Retry-After уже есть |
 | RO-качество | глоссарий, native review, EN fallback |
