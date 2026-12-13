@@ -35,4 +35,5 @@
   {% if not item.requisition_open %}
     <p class="field__hint">{{ t("hiring.candidates.read_only_reason") }}</p>
   {% endif %}
+  <a class="link link--quiet" href="/hr/candidates?candidate_id={{ item.id }}">{{ t("hiring.candidates.profile.open") }}</a>
 </article>
