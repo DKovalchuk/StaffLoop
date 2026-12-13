@@ -18,6 +18,7 @@ from staffloop.application.agent_tools.availability import (
 )
 from staffloop.application.agent_tools.confirm_tokens import ConfirmTokenService
 from staffloop.application.agent_tools.contracts import ToolRegistry
+from staffloop.application.agent_tools.export_payroll import ExportPayrollTool
 from staffloop.application.agent_tools.export_tokens import ExportTokenService
 from staffloop.application.agent_tools.get_balance import GetBalanceTool
 from staffloop.application.agent_tools.hiring_tools import (
@@ -147,6 +148,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.tool_limiter = ToolRateLimiter()
     app.state.offer_accept_limiter = ToolRateLimiter()
     if app.state.uow_factory is not None:
+        app.state.export_tokens = ExportTokenService(app.state.uow_factory, clock=tool_clock)
         app.state.agent_tools.register(ListRequestsTool(app.state.uow_factory, clock=tool_clock))
         app.state.agent_tools.register(GetBalanceTool(app.state.uow_factory, clock=tool_clock))
         app.state.agent_tools.register(
@@ -190,8 +192,15 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         app.state.agent_tools.register(
             GetOffboardingStatusTool(app.state.uow_factory, clock=tool_clock)
         )
+        app.state.agent_tools.register(
+            ExportPayrollTool(
+                app.state.uow_factory,
+                clock=tool_clock,
+                tokens=app.state.export_tokens,
+                calendars=load_holiday_calendar,
+            )
+        )
         app.state.confirm_tokens = ConfirmTokenService(app.state.uow_factory, clock=tool_clock)
-        app.state.export_tokens = ExportTokenService(app.state.uow_factory, clock=tool_clock)
     else:
         app.state.confirm_tokens = None
         app.state.export_tokens = None

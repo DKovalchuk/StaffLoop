@@ -45,6 +45,7 @@ class ToolOutcome:
     trace_id: str | None = None
     warnings: tuple[str, ...] = ()
     replayed: bool = False
+    audit_fields: Mapping[str, Any] | None = None
 
 
 class AgentTool(Protocol):

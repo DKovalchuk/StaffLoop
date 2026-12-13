@@ -24,7 +24,13 @@ class SqlPayrollExportReadModel:
     def __init__(self, session: Session) -> None:
         self._session = session
 
-    def rows(self, *, organization_id: UUID, period_month: date) -> Sequence[Mapping[str, Any]]:
+    def rows(
+        self,
+        *,
+        organization_id: UUID,
+        period_month: date,
+        org_unit_id: UUID | None = None,
+    ) -> Sequence[Mapping[str, Any]]:
         query = (
             sa.select(
                 payroll_export_rows.c.employee_id,
@@ -35,6 +41,7 @@ class SqlPayrollExportReadModel:
                 payroll_export_rows.c.days,
                 payroll_export_rows.c.description,
                 employees.c.employee_no,
+                employees.c.org_unit_id,
                 people.c.first_name,
                 people.c.last_name,
                 org_units.c.name.label("org_unit"),
@@ -65,6 +72,7 @@ class SqlPayrollExportReadModel:
                 payroll_export_rows.c.organization_id == organization_id,
                 payroll_export_rows.c.period_month == period_month,
             )
+            .where(employees.c.org_unit_id == org_unit_id if org_unit_id is not None else sa.true())
             .order_by(
                 employees.c.employee_no,
                 payroll_export_rows.c.pay_code,

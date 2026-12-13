@@ -25,6 +25,10 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Production harness (T13): the operator runbook `docs/runbook.md`, the read-only
   `prod_smoke` test pack used by `make prod-smoke`, and an explicit `make demo-seed` target
   that seeds the composed production database instead of relying on the developer database.
+- Payroll export agent tool (T21a): `export_payroll` is accountant-only, regenerates the
+  deterministic pontaj/borderou CSV, returns the row count/SHA-256 and issues the 300-second
+  one-time download token. The gateway audit records export id, period, kind, row count and
+  SHA-256; no medical metadata, notes or dossier data is exposed.
 - Payroll export download route (T21a): `GET /exports/{kind}` accepts the one-time
   `download_token`, generates the deterministic CSV, consumes the token atomically and writes
   `read_access_export` with export id, period, kind, row count, SHA-256 and agent token id.

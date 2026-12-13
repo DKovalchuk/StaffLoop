@@ -139,6 +139,7 @@ class InvokeAgentTool:
             tool=tool,
             outcome=outcome,
             success=True,
+            extra=dict(outcome.audit_fields) if outcome.audit_fields else None,
         )
         return GatewayResponse(
             body={
