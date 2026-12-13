@@ -96,6 +96,15 @@ class SqlRequestRepository:
         rows = self._session.execute(statement.order_by(requests.c.created_at.desc())).all()
         return tuple(request_to_domain(row, self._approvals(row.id)) for row in rows)
 
+    def list_for_subject(
+        self, employee_id: UUID, *, statuses: Sequence[str] | None = None
+    ) -> tuple[Request, ...]:
+        statement = select(requests).where(requests.c.subject_employee_id == employee_id)
+        if statuses:
+            statement = statement.where(requests.c.status.in_(tuple(statuses)))
+        rows = self._session.execute(statement.order_by(requests.c.created_at.desc())).all()
+        return tuple(request_to_domain(row, self._approvals(row.id)) for row in rows)
+
     def _approvals(self, request_id: UUID) -> list[Any]:
         return list(
             self._session.execute(
