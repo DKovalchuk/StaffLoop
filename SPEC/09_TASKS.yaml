@@ -1,4 +1,4 @@
-spec_version: "1.6.1"
+spec_version: "1.7.1"
 status: phase_1_backlog
 notes: >
   Ordered backlog for Phase 1. One task = one branch/PR. Every task must satisfy the
@@ -181,7 +181,7 @@ tasks:
     title: ai_layer_tools_offline_resilience
     owner: coder
     depends_on: [T06]
-    estimate_h: 4
+    estimate_h: 12
     critical_path: false
     spec_refs: [12_AGENT_TOOLS.yaml, 15_POLICY_ENGINE.md, 08_NFR.yaml]
     dod:
@@ -191,6 +191,25 @@ tasks:
       - "circuit breaker + retries + timeouts + bulkhead for LLM"
       - "golden set evals; no live LLM calls in CI"
     ac: [AC-07, AC-12]
+    notes: >
+      The original 4 h estimate was optimistic: the tools, the two-phase protocol, the
+      confirm-token store and the AI layer need separate PRs under the 400-line rule.
+      T11 is delivered as vertical slices, one branch/PR each:
+      T11a agent-token lifecycle and bearer authentication;
+      T11b tool gateway envelope, confirm tokens, audit, idempotency and the four read-only
+      tools (check_availability, get_balance, list_requests, suggest_alternatives);
+      T11c leave/sick mutation tools (propose_leave, decide_request, report_sick);
+      T11d hiring mutation tools (schedule_interview, submit_scorecard, make_offer,
+      accept_offer; the offer/CIM document fields wait for T10);
+      T11e LLM provider adapter, offline guard, resilience, NL intake, explanations and
+      golden evals.
+      T11 is conditionally complete until T20/T21 land: initiate_resignation, complete_task
+      and get_offboarding_status need T09, export_payroll and the offer/CIM document fields
+      need T10. T22 re-verifies AC-07/AC-12 at the agent-tool API boundary and removes the
+      conditional note.
+      Open questions before T11a: agent-token issuance transport (CLI vs admin API), the
+      confirm-token table (not named in SPEC/11), preview extraction from T06/T08 use
+      cases, gateway-level vs use-case-level agent audit, and the NL-intake transport.
 
   - id: T12
     title: i18n_complete_glossary_lint
@@ -309,8 +328,52 @@ tasks:
       - "tests pin the chosen evidence (audit action, payload fields, candidate/employee events)"
     ac: [AC-01]
 
+  - id: T20
+    title: agent_tools_offboarding
+    owner: coder
+    depends_on: [T09, T11]
+    estimate_h: 2
+    critical_path: false
+    spec_refs: [12_AGENT_TOOLS.yaml, 13_RBAC_MATRIX.md, 10_ACCEPTANCE.md]
+    dod:
+      - "initiate_resignation, complete_task and get_offboarding_status wired to the T09 use cases"
+      - "self, assigned-task-owner, HR and director scopes; task version and evidence re-validated at confirm"
+      - "two-phase confirm for the two mutating tools; audit actor=agent on_behalf_of and idempotent replay"
+      - "no early revocation bypass: a task owner cannot revoke access before the T09 date X"
+      - "integration tests for AC-05/AC-06/AC-09/AC-12 tool paths"
+    ac: [AC-05, AC-06, AC-09, AC-12]
+
+  - id: T21
+    title: agent_tool_payroll_export
+    owner: coder
+    depends_on: [T10, T11]
+    estimate_h: 1.5
+    critical_path: false
+    spec_refs: [12_AGENT_TOOLS.yaml, 16_DOCUMENTS.md, 10_ACCEPTANCE.md]
+    dod:
+      - "export_payroll read tool: accountant scope only, period/kind validation, deterministic CSV, SHA-256 and row count"
+      - "one-time download token bound to the principal, period and export kind, 300-second TTL; download routes honour it"
+      - "no medical certificate metadata, notes or dossier data in the tool or the CSV; read_access_export audit fields only"
+      - "wire the generated offer and CIM document fields into make_offer and accept_offer outputs now that T10 exists"
+      - "integration tests for the accountant allow path and the HR/director deny path"
+    ac: [AC-04, AC-11, AC-12]
+
+  - id: T22
+    title: agent_tools_acceptance_evidence
+    owner: coder
+    depends_on: [T11, T20, T21]
+    estimate_h: 1
+    critical_path: false
+    spec_refs: [10_ACCEPTANCE.md, 12_AGENT_TOOLS.yaml, 18_TEST_PLAN.md]
+    dod:
+      - "all AC-12 scenarios pass at the agent-tool API boundary for the 15 tools"
+      - "AC-07 assertions hold: OFFLINE=1, no outbound HTTP, no tool calls an LLM, deterministic fallbacks"
+      - "T11 checkpoint recorded; the conditional-completion note is removed from SPEC/00 and docs/ROADMAP.md"
+      - "golden-set evals green with FakeLLMAdapter; no live LLM call in CI"
+    ac: [AC-07, AC-12]
+
 critical_path: [T01, T02, T04, T05, T06, T09, T14, T15]
-total_estimate_h: 55.5
+total_estimate_h: 68.0
 critical_path_estimate_h: 28.5
 
 cut_list:
