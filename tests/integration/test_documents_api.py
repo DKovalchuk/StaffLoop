@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import io
+import json
+import zipfile
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -112,3 +115,50 @@ def test_an_unrelated_employee_gets_404(seeded: MigratedDb, tmp_path: Path) -> N
         response = client.get(f"/api/v1/documents/{document.id}")
 
     assert response.status_code == 404
+
+
+def test_hr_can_download_the_employee_dossier(seeded: MigratedDb, tmp_path: Path) -> None:
+    with api_client(seeded, tmp_path) as client:
+        client.post("/api/v1/auth/login", json={"mode": "demo", "user_id": str(user_id(1))})
+        document = client.app.state.document_generation.execute(
+            actor_user_id=user_id(1),
+            organization_id=ORG_ID,
+            family=DocumentFamily.CIM,
+            locale="ro",
+            issued_on=NOW.date(),
+            context=context(DocumentFamily.CIM),
+            employee_id=employee_id(1),
+        )
+
+        response = client.get(f"/api/v1/employees/{employee_id(1)}/dossier?format=zip")
+
+    assert response.status_code == 200, response.text
+    assert response.headers["content-type"] == "application/zip"
+    assert response.headers["x-dossier-sha256"]
+    with zipfile.ZipFile(io.BytesIO(response.content)) as archive:
+        metadata = json.loads(archive.read("metadata.json"))
+        assert document.doc_number in {item["doc_number"] for item in metadata["documents"]}
+        assert "audit.csv" in archive.namelist()
+
+
+def test_an_employee_can_read_only_their_own_dossier(seeded: MigratedDb, tmp_path: Path) -> None:
+    with api_client(seeded, tmp_path) as client:
+        client.post("/api/v1/auth/login", json={"mode": "demo", "user_id": str(user_id(1))})
+        client.app.state.document_generation.execute(
+            actor_user_id=user_id(1),
+            organization_id=ORG_ID,
+            family=DocumentFamily.CIM,
+            locale="ro",
+            issued_on=NOW.date(),
+            context=context(DocumentFamily.CIM),
+            employee_id=employee_id(3),
+        )
+        client.cookies.clear()
+        login = client.post("/api/v1/auth/login", json={"mode": "demo", "user_id": str(user_id(3))})
+        assert login.status_code == 200, login.text
+
+        own = client.get(f"/api/v1/employees/{employee_id(3)}/dossier?format=zip")
+        other = client.get(f"/api/v1/employees/{employee_id(1)}/dossier?format=zip")
+
+    assert own.status_code == 200
+    assert other.status_code == 404
