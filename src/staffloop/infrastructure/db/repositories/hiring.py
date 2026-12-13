@@ -17,7 +17,11 @@ import sqlalchemy as sa
 from sqlalchemy.engine import CursorResult
 from sqlalchemy.orm import Session
 
-from staffloop.application.ports.hiring import HiringOption, RequisitionFormOptions
+from staffloop.application.ports.hiring import (
+    HiringOption,
+    RequisitionFormOptions,
+    RequisitionSummary,
+)
 from staffloop.domain.hiring.candidate import Candidate
 from staffloop.domain.hiring.offer import Offer
 from staffloop.domain.hiring.onboarding import OnboardingTask
@@ -182,6 +186,26 @@ class SqlRequisitionRepository:
             ),
         )
 
+    def requisition_summaries(self, *, organization_id: UUID) -> tuple[RequisitionSummary, ...]:
+        rows = self._session.execute(
+            sa.select(
+                requisitions.c.id,
+                requisitions.c.title,
+                requisitions.c.opened_at,
+                requisitions.c.closed_at,
+            )
+            .where(requisitions.c.organization_id == organization_id)
+            .order_by(requisitions.c.created_at.desc(), requisitions.c.id)
+        ).all()
+        return tuple(
+            RequisitionSummary(
+                requisition_id=row.id,
+                title=row.title,
+                is_open=row.opened_at is not None and row.closed_at is None,
+            )
+            for row in rows
+        )
+
     def next_code(self, *, organization_id: UUID, year: int) -> str:
         count = self._session.execute(
             sa.select(sa.func.count())
@@ -314,6 +338,14 @@ class SqlCandidateRepository:
                 )
             ).scalar_one()
         )
+
+    def status_counts(self, *, organization_id: UUID) -> dict[str, int]:
+        rows = self._session.execute(
+            sa.select(candidates.c.status, sa.func.count())
+            .where(candidates.c.organization_id == organization_id)
+            .group_by(candidates.c.status)
+        ).all()
+        return {row[0]: int(row[1]) for row in rows}
 
     def add(self, candidate: Candidate) -> None:
         self._session.execute(sa.insert(candidates).values(**candidate_to_row(candidate)))

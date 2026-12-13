@@ -199,6 +199,50 @@ def candidate_view(
     return view
 
 
+def candidate_board_view(
+    candidate: Candidate,
+    *,
+    requisition_title: str,
+    requisition_open: bool,
+) -> dict[str, Any]:
+    """The P08b card facts; the JSON API keeps its own ``candidate_view`` contract.
+
+    ``scorecards_done`` counts submitted cards for the latest interview round only; the raw
+    scorecard content is never part of this view (the blind rule stays server-side).
+    """
+    latest = max(candidate.interviews, key=lambda item: item.round, default=None)
+    if latest is None:
+        submitted = 0
+        total = 0
+        state = "open"
+    else:
+        submitted = len(
+            [
+                card
+                for card in candidate.scorecards
+                if card.interview_id == latest.id and card.submitted
+            ]
+        )
+        total = len(latest.interviewer_employee_ids)
+        state = candidate.scorecard_state(latest.id).value
+    return {
+        "id": str(candidate.id),
+        "first_name": candidate.first_name,
+        "last_name": candidate.last_name,
+        "email": candidate.email,
+        "phone": candidate.phone,
+        "source": candidate.source,
+        "status": candidate.status.value,
+        "requisition_id": str(candidate.requisition_id),
+        "requisition_title": requisition_title,
+        "requisition_open": requisition_open,
+        "applied_at": candidate.applied_at.isoformat(),
+        "scorecard_state": state,
+        "scorecards_done": submitted,
+        "scorecards_total": total,
+    }
+
+
 def scorecard_view(candidate: Candidate, scorecard: Scorecard) -> dict[str, Any]:
     summary = interview_summary(candidate, scorecard.interview_id)
     return {

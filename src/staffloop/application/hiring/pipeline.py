@@ -20,6 +20,7 @@ from staffloop.application.hiring.common import (
     require_actor_employee,
 )
 from staffloop.application.hiring.views import (
+    candidate_board_view,
     candidate_view,
     cv_parse_view,
     interview_view,
@@ -355,6 +356,7 @@ class ListCandidates(HiringUseCase):
         page: int,
         page_size: int,
         request_id: str | None = None,
+        include_board: bool = False,
     ) -> dict[str, Any]:
         now = self._now()
         with self._uow_factory() as uow:
@@ -370,6 +372,36 @@ class ListCandidates(HiringUseCase):
                     page=page,
                     page_size=page_size,
                 )
+                board: dict[str, Any] | None = None
+                if include_board:
+                    summaries = {
+                        summary.requisition_id: summary
+                        for summary in uow.requisitions.requisition_summaries(
+                            organization_id=actor.organization_id
+                        )
+                    }
+                    board = {
+                        "items": [
+                            candidate_board_view(
+                                item,
+                                requisition_title=(
+                                    summaries[item.requisition_id].title
+                                    if item.requisition_id in summaries
+                                    else ""
+                                ),
+                                requisition_open=(
+                                    summaries[item.requisition_id].is_open
+                                    if item.requisition_id in summaries
+                                    else False
+                                ),
+                            )
+                            for item in items
+                        ],
+                        "meta": page_meta(page=page, page_size=page_size, total=total),
+                        "counts": uow.candidates.status_counts(
+                            organization_id=actor.organization_id
+                        ),
+                    }
                 self._audit(
                     uow,
                     profile=actor,
@@ -380,6 +412,8 @@ class ListCandidates(HiringUseCase):
                     request_id=request_id,
                 )
                 uow.commit()
+                if board is not None:
+                    return board
                 return {
                     "items": [
                         candidate_view(

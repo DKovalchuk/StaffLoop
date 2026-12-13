@@ -38,6 +38,15 @@ class RequisitionFormOptions:
     managers: tuple[HiringOption, ...] = ()
 
 
+@dataclass(frozen=True, slots=True)
+class RequisitionSummary:
+    """One requisition label plus its derived open state for the P08b board."""
+
+    requisition_id: UUID
+    title: str
+    is_open: bool
+
+
 class RequisitionRepository(Protocol):
     def get(self, requisition_id: UUID) -> Requisition | None: ...
 
@@ -60,6 +69,8 @@ class RequisitionRepository(Protocol):
     def candidate_counts(self, requisition_ids: list[UUID]) -> dict[UUID, int]: ...
 
     def form_options(self, *, organization_id: UUID) -> RequisitionFormOptions: ...
+
+    def requisition_summaries(self, *, organization_id: UUID) -> tuple[RequisitionSummary, ...]: ...
 
     def next_code(self, *, organization_id: UUID, year: int) -> str: ...
 
@@ -86,6 +97,8 @@ class CandidateRepository(Protocol):
     def save(self, candidate: Candidate, *, expected_version: int) -> None: ...
 
     def hired_count(self, requisition_id: UUID) -> int: ...
+
+    def status_counts(self, *, organization_id: UUID) -> dict[str, int]: ...
 
 
 class EmployeeRepository(Protocol):
