@@ -30,6 +30,7 @@ DYNAMIC_TEMPLATE_PREFIXES = {
     "growth.status.",  # goal status constant built by the growth page
     "hiring.candidates.next.",  # candidate status -> next action map in the template
     "hiring.candidates.source.",  # candidate source enum
+    "hiring.interview.mode.",  # interview mode enum
     "hiring.status.",  # requisition status enum
     "hiring.term_type.",  # contract term enum
     "offboarding.evidence.",  # evidence document family enum
@@ -52,6 +53,7 @@ DYNAMIC_PYTHON_CALLS = {
     ("errors.py", "detail_key"),  # detail key from the same map
     ("hiring_pages.py", "key"),  # validated flash key, guarded by translator.has()
     ("hiring_pages.py", 'f"hiring.candidates.error.{code}"'),  # error code from ApplicationError
+    ("hiring_pages.py", 'f"hiring.interview.error.{code}"'),  # error code from ApplicationError
     ("layout.py", "key"),  # navigation key from the layout data
     ("layout.py", 'f"role.{persona.role_code}"'),  # seeded role code, guarded by has()
     ("layout.py", "error_key"),  # flash error key, guarded by has()
