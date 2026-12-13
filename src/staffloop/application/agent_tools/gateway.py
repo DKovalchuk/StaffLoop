@@ -1,0 +1,314 @@
+"""Agent tool gateway: envelope, two-phase, audit, scopes and rate limits.
+
+The gateway is the only place that trusts a bearer token and the only place that writes the
+tool-level audit row. Mutating tools own their transactional domain work and idempotency;
+the gateway owns the single-use confirmation token and the preview re-validation.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import Any
+from uuid import UUID
+
+from staffloop.application.agent_tools.canonical import prefixed, sha256_hex
+from staffloop.application.agent_tools.confirm_tokens import ConfirmTokenService
+from staffloop.application.agent_tools.contracts import (
+    AgentTool,
+    ToolContext,
+    ToolOutcome,
+    ToolRegistry,
+)
+from staffloop.application.identity.agent_tokens import AgentPrincipal
+from staffloop.application.ports.identity import (
+    ApplicationError,
+    RateLimited,
+    UnitOfWorkFactory,
+)
+from staffloop.core.clock import Clock
+from staffloop.domain.platform.audit import AuditRecord
+from staffloop.infrastructure.security.rate_limit import ToolRateLimiter
+
+IDEMPOTENCY_HEADER_PATTERN = r"^[A-Za-z0-9._:-]{8,128}$"
+
+
+@dataclass(frozen=True, slots=True)
+class ToolEnvelope:
+    """The generic SPEC/12 request envelope."""
+
+    arguments: dict[str, Any]
+    dry_run: bool = False
+    confirm_token: str | None = None
+    preview_hash: str | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class GatewayResponse:
+    """Wire payload plus the status code the router returns."""
+
+    body: dict[str, Any]
+    status_code: int = 200
+
+
+class InvokeAgentTool:
+    """Validate, authorize, preview, confirm and audit one tool call."""
+
+    def __init__(
+        self,
+        uow_factory: UnitOfWorkFactory,
+        *,
+        clock: Clock,
+        registry: ToolRegistry,
+        confirm_tokens: ConfirmTokenService,
+        limiter: ToolRateLimiter,
+    ) -> None:
+        self._uow_factory = uow_factory
+        self._clock = clock
+        self._registry = registry
+        self._confirm_tokens = confirm_tokens
+        self._limiter = limiter
+
+    def execute(
+        self,
+        *,
+        principal: AgentPrincipal,
+        tool_name: str,
+        envelope: ToolEnvelope,
+        request_id: str,
+        correlation_id: UUID | None,
+        idempotency_key: str | None,
+    ) -> GatewayResponse:
+        tool = self._registry.get(tool_name)
+        if tool is None:
+            raise ApplicationError("not_found", status=404)
+        self._authorize(tool, principal)
+        self._limit(tool, principal)
+        context = ToolContext(
+            principal=principal,
+            request_id=request_id,
+            correlation_id=correlation_id,
+            idempotency_key=idempotency_key,
+        )
+        if not tool.two_phase:
+            return self._read(tool, context, envelope)
+        if envelope.dry_run:
+            return self._preview(tool, context, envelope)
+        return self._confirm(tool, context, envelope)
+
+    # -- authorization and limits -------------------------------------------------
+
+    def _authorize(self, tool: AgentTool, principal: AgentPrincipal) -> None:
+        effective = principal.profile.grant().scopes
+        if not any(group <= effective for group in tool.scope_groups):
+            raise ApplicationError("scope_insufficient", status=403)
+
+    def _limit(self, tool: AgentTool, principal: AgentPrincipal) -> None:
+        limit, window = tool.rate_limit
+        now = self._clock.now()
+        key = f"{principal.token.id}:{tool.name}"
+        retry_after = self._limiter.retry_after(
+            key=key, limit=limit, window_seconds=window, now=now
+        )
+        if retry_after is not None:
+            raise RateLimited(retry_after)
+        self._limiter.record(key=key, now=now)
+
+    # -- read ---------------------------------------------------------------------
+
+    def _read(
+        self, tool: AgentTool, context: ToolContext, envelope: ToolEnvelope
+    ) -> GatewayResponse:
+        if (
+            envelope.dry_run
+            or envelope.confirm_token is not None
+            or envelope.preview_hash is not None
+        ):
+            raise ApplicationError("validation_failed", status=422)
+        arguments = tool.validate(envelope.arguments)
+        outcome = tool.read(context, arguments)
+        audit = self._audit(
+            context,
+            action=f"agent.{tool.name}",
+            tool=tool,
+            outcome=outcome,
+            success=True,
+        )
+        return GatewayResponse(
+            body={
+                "status": "ok",
+                "tool": tool.name,
+                "result": dict(outcome.result),
+                "audit": audit,
+            }
+        )
+
+    # -- preview ------------------------------------------------------------------
+
+    def _preview(
+        self, tool: AgentTool, context: ToolContext, envelope: ToolEnvelope
+    ) -> GatewayResponse:
+        if envelope.confirm_token is not None or envelope.preview_hash is not None:
+            raise ApplicationError("validation_failed", status=422)
+        arguments = tool.validate(envelope.arguments)
+        preview = tool.preview(context, arguments)
+        arguments_hash = sha256_hex(envelope.arguments)
+        issued = self._confirm_tokens.issue(
+            organization_id=context.principal.profile.organization_id,
+            tool=tool.name,
+            arguments_hash=arguments_hash,
+            preview_hash=preview.preview_hash,
+            agent_token_id=context.principal.token.id,
+            subject_user_id=context.principal.profile.user_id,
+            facts_hash=preview.facts_hash,
+            correlation_id=context.correlation_id,
+        )
+        audit = self._audit(
+            context,
+            action=f"agent.{tool.name}.preview",
+            tool=tool,
+            outcome=ToolOutcome(
+                result={},
+                entity_type="agent_tool",
+                trace_id=preview.trace.get("trace_id") if preview.trace else None,
+            ),
+            success=True,
+            extra={
+                "arguments_hash": sha256_hex(envelope.arguments),
+                "preview_hash": prefixed(preview.preview_hash),
+                "facts_hash": preview.facts_hash,
+                "confirm_token_id": str(issued.id),
+            },
+        )
+        return GatewayResponse(
+            body={
+                "status": "preview",
+                "tool": tool.name,
+                "preview": dict(preview.preview),
+                "preview_hash": prefixed(preview.preview_hash),
+                "confirm_token": issued.raw,
+                "expires_at": issued.expires_at.isoformat(),
+                "trace": dict(preview.trace) if preview.trace else None,
+                "warnings": list(preview.warnings),
+                "audit": audit,
+            }
+        )
+
+    # -- confirm ------------------------------------------------------------------
+
+    def _confirm(
+        self, tool: AgentTool, context: ToolContext, envelope: ToolEnvelope
+    ) -> GatewayResponse:
+        if envelope.confirm_token is None or envelope.preview_hash is None:
+            raise ApplicationError("two_phase_required", status=428)
+        if context.idempotency_key is None:
+            raise ApplicationError("invalid_idempotency_key", status=400)
+        arguments = tool.validate(envelope.arguments)
+        arguments_hash = sha256_hex(envelope.arguments)
+        claimed = self._confirm_tokens.claim(
+            raw_token=envelope.confirm_token,
+            organization_id=context.principal.profile.organization_id,
+            tool=tool.name,
+            arguments_hash=arguments_hash,
+            preview_hash=_strip_prefix(envelope.preview_hash),
+            agent_token_id=context.principal.token.id,
+            subject_user_id=context.principal.profile.user_id,
+        )
+        try:
+            revalidated = tool.preview(context, arguments)
+        except Exception:
+            self._confirm_tokens.release(token_id=claimed.id)
+            raise
+        if revalidated.preview_hash != claimed.preview_hash:
+            self._confirm_tokens.release(token_id=claimed.id)
+            self._audit(
+                context,
+                action=f"agent.{tool.name}.confirm",
+                tool=tool,
+                outcome=ToolOutcome(result={}),
+                success=False,
+                error_code="preview_stale",
+                extra={
+                    "arguments_hash": sha256_hex(envelope.arguments),
+                    "preview_hash": prefixed(revalidated.preview_hash),
+                },
+            )
+            raise ApplicationError("preview_stale", status=409)
+        try:
+            outcome = tool.execute(context, arguments)
+        except Exception:
+            self._confirm_tokens.release(token_id=claimed.id)
+            raise
+        audit = self._audit(
+            context,
+            action=f"agent.{tool.name}.confirm",
+            tool=tool,
+            outcome=outcome,
+            success=True,
+            extra={
+                "arguments_hash": sha256_hex(envelope.arguments),
+                "preview_hash": prefixed(claimed.preview_hash),
+                "idempotency_key_hash": sha256_hex(context.idempotency_key),
+            },
+        )
+        return GatewayResponse(
+            body={
+                "status": "applied",
+                "tool": tool.name,
+                "result": dict(outcome.result),
+                "audit": audit,
+                "idempotency": {"replayed": False},
+            }
+        )
+
+    # -- audit --------------------------------------------------------------------
+
+    def _audit(
+        self,
+        context: ToolContext,
+        *,
+        action: str,
+        tool: AgentTool,
+        outcome: ToolOutcome,
+        success: bool,
+        extra: dict[str, Any] | None = None,
+        error_code: str | None = None,
+    ) -> dict[str, Any]:
+        now = self._clock.now()
+        with self._uow_factory() as uow:
+            record = AuditRecord(
+                organization_id=context.principal.profile.organization_id,
+                action=action,
+                entity_type=outcome.entity_type or "agent_tool",
+                actor_type="agent",
+                agent_token_id=context.principal.token.id,
+                on_behalf_of_user_id=context.principal.profile.user_id,
+                actor_role=context.principal.profile.primary_role_code,
+                occurred_at=now,
+                entity_id=outcome.entity_id,
+                request_id=context.request_id,
+                correlation_id=context.correlation_id,
+                trace_id=outcome.trace_id,
+                outcome="success" if success else "error",
+                error_code=error_code,
+                after_state={
+                    "tool": tool.name,
+                    "tool_version": tool.version,
+                    **(extra or {}),
+                },
+            )
+            entry = uow.audit.append(record)
+            uow.commit()
+        return {
+            "audit_id": str(record.id),
+            "hash": entry.entry_hash,
+            "recorded_at": now.isoformat(),
+            "actor_user_id": str(context.principal.profile.user_id),
+            "actor_role": context.principal.profile.primary_role_code,
+            "action": action,
+            "entity_type": record.entity_type,
+            "outcome": record.outcome,
+        }
+
+
+def _strip_prefix(value: str) -> str:
+    return value[7:] if value.startswith("sha256:") else value
