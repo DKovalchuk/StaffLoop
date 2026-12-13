@@ -43,6 +43,7 @@ class ToolOutcome:
     entity_id: UUID | None = None
     trace_id: str | None = None
     warnings: tuple[str, ...] = ()
+    replayed: bool = False
 
 
 class AgentTool(Protocol):
@@ -88,3 +89,10 @@ class ToolRegistry:
 
     def names(self) -> tuple[str, ...]:
         return tuple(sorted(self._tools))
+
+
+def derived_idempotency_key(context: ToolContext, tool_name: str) -> str | None:
+    """The internal key passed to the transactional use case (D-46)."""
+    if context.idempotency_key is None:
+        return None
+    return f"{context.principal.token.id}:{tool_name}:{context.idempotency_key}"

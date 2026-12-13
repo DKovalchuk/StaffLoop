@@ -207,9 +207,11 @@ tasks:
       and get_offboarding_status need T09, export_payroll and the offer/CIM document fields
       need T10. T22 re-verifies AC-07/AC-12 at the agent-tool API boundary and removes the
       conditional note.
-      Open questions before T11a: agent-token issuance transport (CLI vs admin API), the
-      confirm-token table (not named in SPEC/11), preview extraction from T06/T08 use
-      cases, gateway-level vs use-case-level agent audit, and the NL-intake transport.
+      Progress: T11a (agent tokens + admin API), T11b (gateway, confirm tokens, audit,
+      correlation and the four read-only tools) and T11c (propose_leave, report_sick,
+      decide_request with preview/replay) are implemented on feat/T11-ai-layer. T11d
+      (schedule_interview, submit_scorecard; offer/CIM fields wait for T10) and T11e
+      (LLM/offline/evals) remain. The lead resolved Q-13–Q-21 as D-41–D-51.
 
   - id: T12
     title: i18n_complete_glossary_lint
@@ -370,6 +372,7 @@ tasks:
       - "AC-07 assertions hold: OFFLINE=1, no outbound HTTP, no tool calls an LLM, deterministic fallbacks"
       - "T11 checkpoint recorded; the conditional-completion note is removed from SPEC/00 and docs/ROADMAP.md"
       - "golden-set evals green with FakeLLMAdapter; no live LLM call in CI"
+      - "read-tool parity before closing T11b: check_availability multi-employee/org_unit and suggest_alternatives prefer_direction"
     ac: [AC-07, AC-12]
 
   - id: T23

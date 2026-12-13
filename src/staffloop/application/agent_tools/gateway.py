@@ -7,7 +7,7 @@ the gateway owns the single-use confirmation token and the preview re-validation
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any
 from uuid import UUID
 
@@ -18,6 +18,7 @@ from staffloop.application.agent_tools.contracts import (
     ToolContext,
     ToolOutcome,
     ToolRegistry,
+    derived_idempotency_key,
 )
 from staffloop.application.identity.agent_tokens import AgentPrincipal
 from staffloop.application.ports.identity import (
@@ -204,6 +205,37 @@ class InvokeAgentTool:
             raise ApplicationError("invalid_idempotency_key", status=400)
         arguments = tool.validate(envelope.arguments)
         arguments_hash = sha256_hex(envelope.arguments)
+        inner_key = derived_idempotency_key(context, tool.name)
+        if inner_key is None:
+            raise ApplicationError("invalid_idempotency_key", status=400)
+        with self._uow_factory() as uow:
+            replay = uow.idempotency.find_completed(
+                principal_id=context.principal.profile.user_id, key=inner_key
+            )
+        if replay is not None:
+            outcome = tool.execute(context, arguments)
+            outcome = replace(outcome, replayed=True)
+            audit = self._audit(
+                context,
+                action=f"agent.{tool.name}.confirm",
+                tool=tool,
+                outcome=outcome,
+                success=True,
+                extra={
+                    "arguments_hash": arguments_hash,
+                    "replayed": True,
+                    "idempotency_key_hash": sha256_hex(context.idempotency_key),
+                },
+            )
+            return GatewayResponse(
+                body={
+                    "status": "applied",
+                    "tool": tool.name,
+                    "result": dict(outcome.result),
+                    "audit": audit,
+                    "idempotency": {"replayed": True},
+                }
+            )
         claimed = self._confirm_tokens.claim(
             raw_token=envelope.confirm_token,
             organization_id=context.principal.profile.organization_id,
@@ -256,7 +288,7 @@ class InvokeAgentTool:
                 "tool": tool.name,
                 "result": dict(outcome.result),
                 "audit": audit,
-                "idempotency": {"replayed": False},
+                "idempotency": {"replayed": outcome.replayed},
             }
         )
 
