@@ -1,0 +1,61 @@
+{% extends "layout/app.html" %}
+{% from "components/icon.html" import icon %}
+{% from "components/ws.html" import mock_badge, mock_button, page_head, stat with context %}
+{% block title %}{{ t("growth.title") }}{% endblock %}
+{% block content %}
+{% include "partials/workspace/mock_banner.html" %}
+{{ page_head(t("growth.eyebrow"), t("growth.title"), t("growth.subtitle")) }}
+
+<div class="ws-stats">
+  {{ stat(t("growth.active_goals"), goals | selectattr("status", "equalto", "active") | list | length, t("growth.active_goals_hint"), "primary") }}
+  {{ stat(t("growth.review"), fmt.decimal(person.review_rating) ~ " / 5", t("growth.review_hint"), "success") }}
+  {{ stat(t("growth.learning"), courses | selectattr("progress", "equalto", 100) | list | length, t("growth.learning_hint"), "info") }}
+  {{ stat(t("growth.next_role"), t("growth.next_role_value"), t("growth.next_role_hint")) }}
+</div>
+
+<section class="card" aria-labelledby="goals-title">
+  <div class="card__head"><h2 id="goals-title" class="card__title">{{ t("growth.goals") }}</h2>{{ mock_badge() }}</div>
+  <ul class="goal-list">
+    {% for goal in goals %}
+      <li class="goal">
+        <div class="goal__head"><p>{{ t(goal.title_key) }}</p><span class="muted">{{ fmt.date_short(goal.due) }}</span></div>
+        <progress class="meter" value="{{ goal.progress }}" max="100" aria-label="{{ t(goal.title_key) }}: {{ goal.progress }}%"></progress>
+        <div class="goal__meta"><span>{{ goal.progress }}%</span><span class="chip {% if goal.status == 'done' %}chip--success{% else %}chip--info{% endif %}">{{ t("growth.status." ~ goal.status) }}</span></div>
+      </li>
+    {% endfor %}
+  </ul>
+</section>
+
+<div class="ws-grid ws-grid--two">
+  <section class="card" aria-labelledby="reviews-title">
+    <div class="card__head"><h2 id="reviews-title" class="card__title">{{ t("growth.reviews") }}</h2>{{ mock_badge() }}</div>
+    <ul class="timeline">
+      {% for review in reviews %}
+        <li><span class="timeline__dot"></span><div><p class="timeline__title">{{ review.period }} · {{ review.rating }}</p><p class="muted">{{ t(review.summary_key) }}</p></div><span class="chip chip--{% if review.status == 'done' %}success{% else %}warning{% endif %}">{{ t("growth.review_status." ~ review.status) }}</span></li>
+      {% endfor %}
+    </ul>
+  </section>
+  <section class="card" aria-labelledby="career-title">
+    <div class="card__head"><h2 id="career-title" class="card__title">{{ t("growth.career") }}</h2>{{ icon("growth", 18) }}</div>
+    <ol class="career-path">
+      <li class="is-done">{{ t("growth.career.current") }}<small>{{ t(person.title_key) }}</small></li>
+      <li class="is-current">{{ t("growth.career.next") }}<small>{{ t("growth.next_role_value") }}</small></li>
+      <li>{{ t("growth.career.later") }}<small>{{ t("growth.career.later_value") }}</small></li>
+    </ol>
+    {{ mock_button(t("growth.open_plan"), "growth") }}
+  </section>
+</div>
+
+<section class="card" aria-labelledby="learning-title">
+  <div class="card__head"><h2 id="learning-title" class="card__title">{{ t("growth.learning") }}</h2>{{ mock_badge() }}</div>
+  <ul class="course-list">
+    {% for course in courses %}
+      <li class="course">
+        <div><p class="course__title">{{ t(course.title_key) }}</p><p class="muted">{{ course.provider }} · {{ course.hours }} {{ t("mock.hours") }}</p></div>
+        <progress class="meter" value="{{ course.progress }}" max="100" aria-label="{{ t(course.title_key) }}: {{ course.progress }}%"></progress>
+        <span class="muted">{{ course.progress }}%</span>
+      </li>
+    {% endfor %}
+  </ul>
+</section>
+{% endblock %}

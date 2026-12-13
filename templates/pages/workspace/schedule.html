@@ -1,0 +1,35 @@
+{% extends "layout/app.html" %}
+{% from "components/icon.html" import icon %}
+{% from "components/ws.html" import event_card, mock_badge, mock_button, page_head with context %}
+{% block title %}{{ t("schedule.title") }}{% endblock %}
+{% block content %}
+{% include "partials/workspace/mock_banner.html" %}
+{{ page_head(t("schedule.eyebrow"), t("schedule.title"), t("schedule.subtitle")) }}
+
+<div class="ws-grid ws-grid--two">
+  <section class="card" aria-labelledby="week-title">
+    <div class="card__head"><h2 id="week-title" class="card__title">{{ t("schedule.week") }}</h2><span class="chip chip--neutral">{{ t("schedule.week_of", date=fmt.date_short(week_start)) }}</span></div>
+    <ul class="week-list">
+      {% for day in schedule %}
+        <li><span class="week-list__day">{{ t(day.day_key) }}</span><span class="week-list__hours">{{ day.hours }}</span><span class="status-dot status-dot--{{ 'info' if day.mode == 'mock.status.remote' else 'success' }}">{{ t(day.mode) }}</span></li>
+      {% endfor %}
+    </ul>
+    <p class="field__hint">{{ t("schedule.week_hint") }}</p>
+    <a class="btn btn--secondary btn--small" href="/me/calendar">{{ icon("calendar", 15) }} {{ t("schedule.open_calendar") }}</a>
+  </section>
+
+  <section class="card" aria-labelledby="one-on-one-title">
+    <div class="card__head"><h2 id="one-on-one-title" class="card__title">{{ t("schedule.one_on_one") }}</h2>{{ mock_badge() }}</div>
+    <div class="meeting">
+      <span class="avatar avatar--md avatar--ws" aria-hidden="true">DC</span>
+      <div><p class="ws-subtitle">{{ t("schedule.one_on_one_with") }} {{ manager.name if manager else "—" }}</p><p class="muted">{{ t("schedule.one_on_one_when") }}</p></div>
+    </div>
+    {{ mock_button(t("schedule.reschedule"), "calendar") }}
+  </section>
+</div>
+
+<section class="card" aria-labelledby="events-title">
+  <div class="card__head"><h2 id="events-title" class="card__title">{{ t("overview.events") }}</h2><a class="link" href="/company/events">{{ t("common.action.view_all") }} {{ icon("arrow-right", 14) }}</a></div>
+  <div class="event-list">{% for event in events %}{{ event_card(event) }}{% endfor %}</div>
+</section>
+{% endblock %}

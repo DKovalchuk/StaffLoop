@@ -42,7 +42,6 @@ def test_invalid_month_422_page_does_not_leak_a_traceback(page: Page) -> None:
 def test_404_is_localized_after_switching_locale(page: Page) -> None:
     login_as(page, "Cristina Borta")
     page.locator("#locale-select").select_option("ro")
-    page.locator("form.locale button[type=submit]").first.click()
     expect(page.locator("html")).to_have_attribute("lang", "ro")
     response = page.goto(f"{_base_url()}/missing-after-locale-switch")
     assert response is not None and response.status == 404

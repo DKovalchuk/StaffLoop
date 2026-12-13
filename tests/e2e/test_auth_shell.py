@@ -42,7 +42,7 @@ def test_demo_login_opens_the_cabinet(page: Page) -> None:
     expect(page.locator(".user-menu__name")).to_have_text("Cristina Borta")
     expect(page.locator(".user-menu__role")).to_have_text("Сотрудник")
     expect(page.locator(".identity__title")).to_have_text("Cristina Borta")
-    expect(page.get_by_role("link", name="Кабинет")).to_have_attribute("aria-current", "page")
+    expect(page.get_by_role("link", name="Обзор")).to_have_attribute("aria-current", "page")
 
 
 def test_wrong_password_is_generic_and_stays_on_sign_in(page: Page) -> None:
@@ -72,7 +72,7 @@ def test_anonymous_cabinet_redirects_to_sign_in_with_next(page: Page) -> None:
 def test_employee_navigation_excludes_manager_pages(page: Page) -> None:
     login_as(page, "Cristina Borta")
     nav = page.get_by_role("navigation", name="Основная навигация")
-    expect(nav.get_by_role("link", name="Кабинет")).to_be_visible()
+    expect(nav.get_by_role("link", name="Обзор")).to_be_visible()
     expect(nav.get_by_role("link", name="Мои заявки")).to_be_visible()
     expect(nav.get_by_role("link", name="Мой календарь")).to_be_visible()
     expect(nav.get_by_role("link", name="Входящие")).to_have_count(0)
@@ -111,21 +111,20 @@ def test_shell_role_switcher_switches_persona(page: Page) -> None:
 def test_locale_switcher_changes_language_and_preserves_page(page: Page) -> None:
     login_as(page, "Cristina Borta")
     page.locator("#locale-select").select_option("ro")
-    page.locator("form.locale button[type=submit]").first.click()
-    expect(page).to_have_url(re.compile(r"/me\?lang=ro"))
+    expect(page).to_have_url(re.compile(r"/me$"))
     expect(page.locator("html")).to_have_attribute("lang", "ro")
-    expect(page.locator("h1")).to_have_text("Cabinet")
+    expect(page.locator("h1")).to_have_text(re.compile("Cristina, bună ziua"))
     expect(page.locator(".user-menu__role")).to_have_text("Salariat")
 
 
 def test_locale_switch_is_persisted_in_cookie(page: Page) -> None:
     login_as(page, "Cristina Borta")
     page.locator("#locale-select").select_option("en")
-    page.locator("form.locale button[type=submit]").first.click()
     expect(page.locator("html")).to_have_attribute("lang", "en")
+    page.wait_for_load_state("networkidle")
     page.goto(f"{_base_url()}/me")
     expect(page.locator("html")).to_have_attribute("lang", "en")
-    expect(page.locator("h1")).to_have_text("Cabinet")
+    expect(page.locator("h1")).to_have_text(re.compile("Cristina, .+"))
 
 
 def test_unknown_locale_shows_localized_422_page(page: Page) -> None:

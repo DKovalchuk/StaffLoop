@@ -89,12 +89,14 @@ def no_js_page(browser, base_url: str) -> Iterator[Page]:
 def login_as(page: Page, display_name: str) -> None:
     """Start fresh and use the demo persona switcher on P01."""
     page.context.clear_cookies()
+    # Most tests assert Russian copy; the locale persistence tests opt out explicitly.
+    page.context.add_cookies([{"name": "sl_locale", "value": "ru", "url": _base_url()}])
     page.goto(f"{_base_url()}/auth/login")
     persona = page.get_by_role("button", name=re.compile(rf"^{re.escape(display_name)}(?:\s|$)"))
     expect(persona).to_be_visible()
     persona.click()
     expect(page).to_have_url(re.compile(r"/me$"))
-    expect(page.locator("h1")).to_have_text("Кабинет")
+    expect(page.locator("#me-header")).to_be_visible()
 
 
 def sign_out(page: Page) -> None:

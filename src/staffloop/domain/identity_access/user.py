@@ -206,6 +206,16 @@ class User(AggregateRoot[UUID]):
         self.credential = credential
         self._touch()
 
+    def change_preferred_locale(self, locale: str, now: datetime) -> None:
+        """Persist the user's UI language choice; only supported locales are accepted."""
+        self._require_aware(now)
+        if locale not in {"ru", "ro", "en"}:
+            raise InvariantViolation("user.locale.invalid", details={"locale": locale})
+        if self.preferred_locale == locale:
+            return
+        self.preferred_locale = locale
+        self._record_event("user.locale_changed", now, locale=locale)
+
     def record_login(self, now: datetime) -> None:
         """Record a successful authentication; only active accounts can log in."""
         self._require(UserStatus.ACTIVE, "user.login")

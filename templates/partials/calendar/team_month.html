@@ -19,9 +19,12 @@
     <div class="calendar-week">
       <span class="calendar-weeknumber">{{ week.number }}</span>
       {% for day in week.days %}
+        {% set day_label = fmt.date_long(day.day) %}{% if day.is_holiday %} {% set day_label = day_label ~ " · " ~ (holiday_labels.get(day.day) or t("calendar.legend.holiday")) %}{% endif %}
         <div class="calendar-day{% if not day.in_month %} is-out{% endif %}{% if day.is_weekend %} is-weekend{% endif %}{% if day.is_holiday %} is-holiday{% endif %}{% if day.is_today %} is-today{% endif %}"
-             {% if day.is_today %}aria-current="date"{% endif %}>
+             {% if day.is_today %}aria-current="date"{% endif %} title="{{ day_label }}">
           <span class="calendar-day__num">{{ day.day.day }}{% if day.heat %}<span class="calendar-heat calendar-heat--{{ day.heat if day.heat < 5 else 5 }}">{{ day.heat }}</span>{% endif %}</span>
+          {% if day.is_holiday %}<span class="calendar-event calendar-event--holiday">{{ holiday_labels.get(day.day) or t("calendar.legend.holiday") }}</span>{% elif day.is_weekend %}<span class="calendar-event calendar-event--weekend">{{ t("calendar.legend.weekend") }}</span>{% endif %}
+          {% for absence in day.absences %}<span class="calendar-event calendar-event--{{ absence.absence_type }}">{{ t("absence_type." ~ absence.absence_type) }}</span>{% endfor %}
           {% if day.below_coverage %}<span class="calendar-below">{{ t("calendar.below_coverage") }}</span>{% endif %}
         </div>
       {% endfor %}
@@ -30,7 +33,10 @@
 </div>
 <div class="calendar-legend">
   <span><i class="legend-swatch legend-swatch--holiday"></i>{{ t("calendar.legend.holiday") }}</span>
-  <span><i class="legend-swatch legend-swatch--absence"></i>{{ t("calendar.legend.absence") }}</span>
+  <span><i class="legend-swatch legend-swatch--annual"></i>{{ t("calendar.legend.annual") }}</span>
+  <span><i class="legend-swatch legend-swatch--sick"></i>{{ t("calendar.legend.sick") }}</span>
+  <span><i class="legend-swatch legend-swatch--unpaid"></i>{{ t("calendar.legend.unpaid") }}</span>
+  <span><i class="legend-swatch legend-swatch--time_off"></i>{{ t("calendar.legend.time_off") }}</span>
   <span>{{ t("calendar.heat_hint") }}</span>
   <span>{{ t("calendar.coverage_target", n=calendar.threshold) }}</span>
 </div>

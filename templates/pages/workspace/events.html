@@ -1,0 +1,39 @@
+{% extends "layout/app.html" %}
+{% from "components/icon.html" import icon %}
+{% from "components/ws.html" import avatar, event_card, mock_badge, mock_button, page_head with context %}
+{% block title %}{{ t("events.title") }}{% endblock %}
+{% block content %}
+{% include "partials/workspace/mock_banner.html" %}
+{{ page_head(t("events.eyebrow"), t("events.title"), t("events.subtitle")) }}
+
+<div class="chip-row" role="group" aria-label="{{ t("events.filter") }}">
+  <a class="chip {% if not selected_kind %}chip--active{% endif %}" href="/company/events">{{ t("common.filter.all") }}</a>
+  {% for kind in ("company", "product", "people", "finance") %}<a class="chip {% if selected_kind == kind %}chip--active{% endif %}" href="/company/events?kind={{ kind }}">{{ t("events.kind." ~ kind) }}</a>{% endfor %}
+</div>
+
+<div class="ws-grid ws-grid--main">
+  <section aria-labelledby="upcoming-title">
+    <h2 id="upcoming-title" class="section-title">{{ t("events.upcoming") }}</h2>
+    <div class="event-list">{% for event in events %}{{ event_card(event) }}{% endfor %}</div>
+    <p class="field__hint">{{ t("events.rsvp_hint") }}</p>
+    {{ mock_button(t("events.rsvp"), "check") }}
+  </section>
+
+  <aside class="ws-side">
+    <section class="card" aria-labelledby="announcements-title">
+      <div class="card__head"><h2 id="announcements-title" class="card__title">{{ t("events.announcements") }}</h2>{{ mock_badge() }}</div>
+      <ul class="announcement-list">
+        {% for item in announcements %}
+          <li><p class="announcement__title">{{ t(item.title_key) }}</p><p class="muted">{{ t(item.body_key) }}</p><p class="field__hint">{{ fmt.date_short(item.date) }}</p></li>
+        {% endfor %}
+      </ul>
+    </section>
+    <section class="card" aria-labelledby="birthdays-title">
+      <div class="card__head"><h2 id="birthdays-title" class="card__title">{{ t("events.birthdays") }}</h2>{{ icon("star", 18) }}</div>
+      <ul class="mini-people">
+        {% for colleague in birthdays %}<li><a class="mini-person" href="/directory/{{ colleague.slug }}">{{ avatar(colleague, "sm") }}<span>{{ colleague.name }}<small>{{ fmt.day_month(colleague.birthday) }}</small></span></a></li>{% endfor %}
+      </ul>
+    </section>
+  </aside>
+</div>
+{% endblock %}

@@ -106,7 +106,7 @@ def test_demo_toggle_user_disables_and_reenables(page: Page) -> None:
     row.get_by_role("button", name="Переключить").click()
     expect(page.locator("#demo-bar")).to_be_visible()
     login_as(page, "Tatiana Lupu")
-    expect(page.locator("h1")).to_have_text("Кабинет")
+    expect(page.locator("h1")).to_have_text(re.compile("Tatiana, .+"))
 
 
 def test_demo_persona_roster_shows_all_roles(page: Page) -> None:

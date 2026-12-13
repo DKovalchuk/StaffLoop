@@ -14,14 +14,14 @@ pytestmark = pytest.mark.e2e
 
 def switch_locale(page: Page, locale: str) -> None:
     page.locator("#locale-select").select_option(locale)
-    page.locator("form.locale button[type=submit]").first.click()
     expect(page.locator("html")).to_have_attribute("lang", locale)
+    page.wait_for_load_state("networkidle")
 
 
 def test_romanian_cabinet_and_navigation(page: Page) -> None:
     login_as(page, "Cristina Borta")
     switch_locale(page, "ro")
-    expect(page.locator("h1")).to_have_text("Cabinet")
+    expect(page.locator("h1")).to_have_text(re.compile("Cristina, bună ziua"))
     nav = page.get_by_role("navigation", name="Navigare principală")
     expect(nav.get_by_role("link", name="Cererile mele")).to_be_visible()
     expect(nav.get_by_role("link", name="Calendarul meu")).to_be_visible()
@@ -77,7 +77,18 @@ def test_no_raw_catalogue_keys_are_visible(page: Page) -> None:
     login_as(page, "Andrei Rusu")
     for locale in ("ru", "ro", "en"):
         switch_locale(page, locale)
-        for path in ("/me", "/me/requests", "/me/calendar", "/manager/inbox", "/demo/ledger"):
+        for path in (
+            "/me",
+            "/me/profile",
+            "/directory",
+            "/me/requests",
+            "/me/calendar",
+            "/me/payroll",
+            "/me/growth",
+            "/company/events",
+            "/manager/inbox",
+            "/demo/ledger",
+        ):
             page.goto(f"{_base_url()}{path}")
             text = page.locator("body").inner_text()
             assert not re.search(

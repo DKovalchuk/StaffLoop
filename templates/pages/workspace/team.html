@@ -1,0 +1,36 @@
+{% extends "layout/app.html" %}
+{% from "components/icon.html" import icon %}
+{% from "components/ws.html" import event_card, mock_badge, mock_button, page_head, person_card, stat with context %}
+{% block title %}{{ t("team.title") }}{% endblock %}
+{% block content %}
+{% include "partials/workspace/mock_banner.html" %}
+{{ page_head(t("team.eyebrow"), t("team.title"), t("team.subtitle")) }}
+
+<div class="ws-stats">
+  {{ stat(t("team.members"), team | length, t("team.members_hint"), "primary") }}
+  {{ stat(t("inbox.title"), pending, t("team.pending_hint"), "warning") }}
+  {{ stat(t("team.on_leave"), team | selectattr("status_key", "equalto", "mock.status.leave") | list | length, t("team.on_leave_hint"), "info") }}
+  {{ stat(t("team.remote"), team | selectattr("status_key", "equalto", "mock.status.remote") | list | length, t("team.remote_hint"), "success") }}
+</div>
+
+<section class="card" aria-labelledby="team-roster-title">
+  <div class="card__head"><h2 id="team-roster-title" class="card__title">{{ t("team.roster") }}</h2><a class="link" href="/manager/inbox">{{ t("team.open_inbox") }} {{ icon("arrow-right", 14) }}</a></div>
+  <div class="people-grid people-grid--compact">{% for member in team %}{{ person_card(member) }}{% endfor %}</div>
+</section>
+
+<div class="ws-grid ws-grid--two">
+  <section class="card" aria-labelledby="team-events-title">
+    <div class="card__head"><h2 id="team-events-title" class="card__title">{{ t("team.events") }}</h2>{{ icon("calendar", 18) }}</div>
+    <div class="event-list">{% for event in events %}{{ event_card(event) }}{% endfor %}</div>
+  </section>
+  <section class="card" aria-labelledby="team-actions-title">
+    <div class="card__head"><h2 id="team-actions-title" class="card__title">{{ t("team.actions") }}</h2>{{ mock_badge() }}</div>
+    <div class="stack">
+      {{ mock_button(t("team.schedule_one_on_one"), "calendar", "btn btn--secondary btn--block") }}
+      {{ mock_button(t("team.request_feedback"), "message", "btn btn--secondary btn--block") }}
+      {{ mock_button(t("team.add_member"), "plus", "btn btn--secondary btn--block") }}
+    </div>
+    <p class="field__hint">{{ t("team.action_hint") }}</p>
+  </section>
+</div>
+{% endblock %}

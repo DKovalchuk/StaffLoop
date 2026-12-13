@@ -182,3 +182,35 @@ def test_key_contrast_ratios_are_at_least_4_5(page: Page) -> None:
         }"""
     )
     assert failures == [], failures
+
+
+def test_workspace_pages_have_one_h1_and_accessible_controls(page: Page) -> None:
+    login_as(page, "Cristina Borta")
+    for path in (
+        "/me/profile",
+        "/directory",
+        "/directory/cristina-borta",
+        "/me/payroll",
+        "/me/growth",
+        "/me/schedule",
+        "/company/events",
+    ):
+        page.goto(f"{_base_url()}{path}")
+        assert_page_a11y(page)
+        assert page.locator("h1").count() == 1, path
+
+
+def test_workspace_pages_have_no_mobile_horizontal_overflow(mobile_page: Page) -> None:
+    login_as(mobile_page, "Cristina Borta")
+    for path in ("/me/profile", "/directory", "/me/payroll", "/me/growth", "/company/events"):
+        mobile_page.goto(f"{_base_url()}{path}")
+        assert_no_horizontal_overflow(mobile_page)
+        assert mobile_page.locator("main").count() == 1
+
+
+def test_dark_theme_workspace_is_accessible(page: Page) -> None:
+    login_as(page, "Cristina Borta")
+    page.locator("[data-theme-toggle]").first.click()
+    page.goto(f"{_base_url()}/directory")
+    assert_page_a11y(page)
+    expect(page.locator("html")).to_have_attribute("data-theme", "dark")

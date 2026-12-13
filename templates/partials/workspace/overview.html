@@ -1,0 +1,114 @@
+{% from "components/icon.html" import icon %}
+{% from "components/ui.html" import empty_state %}
+{% from "components/ws.html" import avatar, event_card, mock_badge, mock_button, person_card, stat with context %}
+
+{% include "partials/workspace/mock_banner.html" %}
+<div class="page-head ws-head">
+  <div>
+    <p class="eyebrow">{{ t("overview.eyebrow") }}</p>
+    <h1 class="page-title">{{ t("overview.greeting", name=mock_person.name.split(" ")[0]) }}</h1>
+    <p class="page-lead">{{ t("overview.subtitle", date=fmt.date_long(today)) }}</p>
+  </div>
+  <div class="page-actions">
+    <a class="btn btn--primary" href="/me/requests#new">{{ icon("plus", 17) }}<span>{{ t("cabinet.quick.request_leave") }}</span></a>
+    {{ mock_button(t("overview.book_room"), "calendar", "btn btn--secondary") }}
+  </div>
+</div>
+
+{% include "partials/cabinet/identity.html" %}
+
+{% if cabinet.identity.has_employee_record %}
+<div class="ws-stats">
+  {{ stat(t("cabinet.balance.annual"), cabinet.balances[0].available if cabinet.balances else "—", t("overview.days_left"), "primary") }}
+  {{ stat(t("cabinet.requests.title"), cabinet.request_total, t("overview.requests_hint"), "info") }}
+  {{ stat(t("overview.sick_used"), fmt.decimal(cabinet.sick_used_days), t("overview.sick_hint"), "warning") }}
+  {{ stat(t("overview.next_event"), events[0].date.day ~ " " ~ fmt.month_year(events[0].date).split(" ")[0] if events else "—", t("overview.next_event_hint"), "success") }}
+</div>
+
+<section id="balance" class="section" aria-labelledby="balance-title">
+  <div class="section__head">
+    <h2 id="balance-title" class="section__title">{{ t("cabinet.balance.title") }}</h2>
+    <a class="link" href="/me/requests">{{ t("cabinet.requests.title") }}{{ icon("chevron-right", 15) }}</a>
+  </div>
+  {% include "partials/cabinet/balance.html" %}
+</section>
+
+<div class="ws-grid ws-grid--main">
+  <section class="card" aria-labelledby="my-day-title">
+    <div class="card__head"><h2 id="my-day-title" class="card__title">{{ t("overview.my_day") }}</h2><span class="chip chip--neutral">{{ fmt.date_short(today) }}</span></div>
+    <ol class="day-list">
+      {% for day in schedule[:5] %}
+        <li class="day-list__item">
+          <span class="day-list__time">{{ day.hours.split("–")[0] }}</span>
+          <span class="day-list__dot"></span>
+          <span class="day-list__body"><strong>{{ t(day.day_key) }}</strong><small>{{ t(day.mode) }}</small></span>
+        </li>
+      {% endfor %}
+      <li class="day-list__item">
+        <span class="day-list__time">11:30</span><span class="day-list__dot day-list__dot--accent"></span>
+        <span class="day-list__body"><strong>{{ t("overview.one_on_one") }}</strong><small>{{ manager.name if manager else "—" }}</small></span>
+      </li>
+    </ol>
+    <a class="link" href="/me/schedule">{{ t("overview.open_schedule") }} {{ icon("arrow-right", 14) }}</a>
+  </section>
+
+  {% include "partials/cabinet/upcoming.html" %}
+</div>
+
+<div class="ws-grid ws-grid--main">
+  {% include "partials/cabinet/requests.html" %}
+
+  <section class="card" aria-labelledby="people-title">
+    <div class="card__head"><h2 id="people-title" class="card__title">{{ t("overview.people") }}</h2><a class="link" href="/directory">{{ t("common.action.view_all") }}</a></div>
+    <div class="mini-people-grid">
+      {% for colleague in team[:3] %}{% if colleague.slug != mock_person.slug %}{{ person_card(colleague) }}{% endif %}{% endfor %}
+    </div>
+  </section>
+</div>
+
+<div class="ws-grid ws-grid--main">
+  <section class="card" aria-labelledby="overview-events-title">
+    <div class="card__head"><h2 id="overview-events-title" class="card__title">{{ t("overview.events") }}</h2><a class="link" href="/company/events">{{ t("common.action.view_all") }}</a></div>
+    <div class="event-list">{% for event in events[:2] %}{{ event_card(event) }}{% endfor %}</div>
+  </section>
+
+  <section class="card" aria-labelledby="growth-snapshot-title">
+    <div class="card__head"><h2 id="growth-snapshot-title" class="card__title">{{ t("overview.growth") }}</h2>{{ mock_badge() }}</div>
+    {% for goal in goals[:2] %}
+      <div class="goal goal--compact">
+        <div class="goal__head"><p>{{ t(goal.title_key) }}</p><span class="muted">{{ goal.progress }}%</span></div>
+        <progress class="meter" value="{{ goal.progress }}" max="100" aria-label="{{ t(goal.title_key) }}: {{ goal.progress }}%"></progress>
+      </div>
+    {% endfor %}
+    <a class="link" href="/me/growth">{{ t("overview.open_growth") }} {{ icon("arrow-right", 14) }}</a>
+  </section>
+</div>
+
+<div class="ws-grid ws-grid--two">
+  <section id="quick-actions" class="card" aria-labelledby="quick-title">
+    <div class="card__head"><h2 id="quick-title" class="card__title">{{ t("cabinet.quick.title") }}</h2>{{ icon("spark", 18) }}</div>
+    <div class="quick-grid">
+      <a class="quick" href="/me/requests#new"><span class="quick__icon">{{ icon("calendar", 20) }}</span><span class="quick__label">{{ t("cabinet.quick.request_leave") }}</span>{{ icon("arrow-right", 16) }}</a>
+      <a class="quick" href="/me/requests#sick"><span class="quick__icon">{{ icon("file", 20) }}</span><span class="quick__label">{{ t("cabinet.quick.report_sick") }}</span>{{ icon("arrow-right", 16) }}</a>
+      <a class="quick" href="/directory"><span class="quick__icon">{{ icon("users", 20) }}</span><span class="quick__label">{{ t("nav.directory") }}</span>{{ icon("arrow-right", 16) }}</a>
+      {{ mock_button(t("overview.book_room"), "calendar", "quick quick--mock") }}
+    </div>
+    <div class="nl-box">
+      <div class="nl-box__head">{{ icon("spark", 16) }}<span>{{ t("offline.nl_title") }}</span></div>
+      <p class="nl-box__hint">{{ t("offline.nl_hint") }}</p>
+      <a class="btn btn--secondary btn--small" href="/me/requests#new">{{ t("offline.open_form") }}</a>
+    </div>
+  </section>
+
+  <section id="pending-docs" class="card" aria-labelledby="docs-title">
+    <div class="card__head"><h2 id="docs-title" class="card__title">{{ t("cabinet.docs.title") }}</h2>{{ mock_badge() }}</div>
+    {{ empty_state(t("cabinet.docs.empty"), icon_name="document") }}
+    {{ mock_button(t("overview.upload_doc"), "download") }}
+  </section>
+</div>
+{% else %}
+  <div class="card empty-state">
+    <p class="identity__notice-title">{{ t("cabinet.no_employee") }}</p>
+    <p class="muted">{{ t("cabinet.no_employee_hint") }}</p>
+  </div>
+{% endif %}

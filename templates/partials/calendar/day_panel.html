@@ -1,0 +1,22 @@
+{% from "components/icon.html" import icon %}
+{% if selected_day %}
+  <div class="calendar-panel__head">
+    <div><p class="eyebrow">{{ t("calendar.selected_day") }}</p><h3 class="calendar-panel__title">{{ fmt.date_long(selected_day.day) }}</h3></div>
+    {% if selected_day.is_holiday %}<span class="chip chip--danger">{{ selected_day.holiday_name or t("calendar.legend.holiday") }}</span>{% elif selected_day.is_hram %}<span class="chip chip--warning">{{ t("calendar.legend.hram") }}</span>{% elif selected_day.is_weekend %}<span class="chip chip--neutral">{{ t("calendar.legend.weekend") }}</span>{% endif %}
+  </div>
+  {% if selected_day.absences %}
+    <ul class="day-absence-list">
+      {% for absence in selected_day.absences %}
+        <li><span class="calendar-event calendar-event--{{ absence.absence_type }}">{{ t("absence_type." ~ absence.absence_type) }}</span><span class="muted">{{ t("status.absence." ~ absence.status) }}</span></li>
+      {% endfor %}
+    </ul>
+  {% else %}
+    <p class="muted">{{ t("calendar.day_empty") }}</p>
+  {% endif %}
+  <div class="calendar-panel__actions">
+    <a class="btn btn--secondary btn--small" href="/me/requests#new">{{ icon("plus", 14) }} {{ t("calendar.create_request") }}</a>
+    <a class="link link--quiet" href="/me/calendar?month={{ month_param }}">{{ t("calendar.close_day") }}</a>
+  </div>
+{% else %}
+  <p class="muted">{{ t("calendar.pick_day") }}</p>
+{% endif %}
