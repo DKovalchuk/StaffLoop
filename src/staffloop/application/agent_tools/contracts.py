@@ -17,6 +17,7 @@ class ToolContext:
 
     principal: AgentPrincipal
     request_id: str
+    agent_call_id: UUID
     correlation_id: UUID | None = None
     idempotency_key: str | None = None
     arguments_hash: str | None = None

@@ -9,7 +9,9 @@ from __future__ import annotations
 
 from dataclasses import dataclass, replace
 from typing import Any
-from uuid import UUID
+from uuid import UUID, uuid4
+
+import structlog
 
 from staffloop.application.agent_tools.canonical import prefixed, sha256_hex
 from staffloop.application.agent_tools.confirm_tokens import ConfirmTokenService
@@ -88,6 +90,7 @@ class InvokeAgentTool:
         context = ToolContext(
             principal=principal,
             request_id=request_id,
+            agent_call_id=uuid4(),
             correlation_id=correlation_id,
             idempotency_key=idempotency_key,
         )
@@ -211,15 +214,27 @@ class InvokeAgentTool:
         inner_key = derived_idempotency_key(context, tool.name)
         if inner_key is None:
             raise ApplicationError("invalid_idempotency_key", status=400)
+        token = self._confirm_tokens.lookup(
+            raw_token=envelope.confirm_token,
+            organization_id=context.principal.profile.organization_id,
+        )
+        effective = replace(
+            context,
+            correlation_id=(
+                token.correlation_id
+                if token is not None and token.correlation_id is not None
+                else context.correlation_id
+            ),
+        )
         with self._uow_factory() as uow:
             replay = uow.idempotency.find_completed(
                 principal_id=context.principal.profile.user_id, key=inner_key
             )
         if replay is not None:
-            outcome = tool.execute(context, arguments)
+            outcome = tool.execute(effective, arguments)
             outcome = replace(outcome, replayed=True)
             audit = self._audit(
-                context,
+                effective,
                 action=f"agent.{tool.name}.confirm",
                 tool=tool,
                 outcome=outcome,
@@ -239,24 +254,40 @@ class InvokeAgentTool:
                     "idempotency": {"replayed": True},
                 }
             )
-        claimed = self._confirm_tokens.claim(
-            raw_token=envelope.confirm_token,
-            organization_id=context.principal.profile.organization_id,
-            tool=tool.name,
-            arguments_hash=arguments_hash,
-            preview_hash=_strip_prefix(envelope.preview_hash),
-            agent_token_id=context.principal.token.id,
-            subject_user_id=context.principal.profile.user_id,
+        try:
+            claimed = self._confirm_tokens.claim(
+                raw_token=envelope.confirm_token,
+                organization_id=context.principal.profile.organization_id,
+                tool=tool.name,
+                arguments_hash=arguments_hash,
+                preview_hash=_strip_prefix(envelope.preview_hash),
+                agent_token_id=context.principal.token.id,
+                subject_user_id=context.principal.profile.user_id,
+            )
+        except ApplicationError as error:
+            self._audit(
+                effective,
+                action=f"agent.{tool.name}.confirm",
+                tool=tool,
+                outcome=ToolOutcome(result={}),
+                success=False,
+                error_code=error.code,
+                extra={"arguments_hash": arguments_hash},
+            )
+            raise
+        effective = replace(
+            effective,
+            correlation_id=claimed.correlation_id or effective.correlation_id,
         )
         try:
-            revalidated = tool.preview(context, arguments)
+            revalidated = tool.preview(effective, arguments)
         except Exception:
             self._confirm_tokens.release(token_id=claimed.id)
             raise
         if revalidated.preview_hash != claimed.preview_hash:
             self._confirm_tokens.release(token_id=claimed.id)
             self._audit(
-                context,
+                effective,
                 action=f"agent.{tool.name}.confirm",
                 tool=tool,
                 outcome=ToolOutcome(result={}),
@@ -269,12 +300,12 @@ class InvokeAgentTool:
             )
             raise ApplicationError("preview_stale", status=409)
         try:
-            outcome = tool.execute(context, arguments)
+            outcome = tool.execute(effective, arguments)
         except Exception:
             self._confirm_tokens.release(token_id=claimed.id)
             raise
         audit = self._audit(
-            context,
+            effective,
             action=f"agent.{tool.name}.confirm",
             tool=tool,
             outcome=outcome,
@@ -328,11 +359,22 @@ class InvokeAgentTool:
                 after_state={
                     "tool": tool.name,
                     "tool_version": tool.version,
+                    "agent_call_id": str(context.agent_call_id),
                     **(extra or {}),
                 },
             )
             entry = uow.audit.append(record)
             uow.commit()
+        structlog.get_logger(__name__).info(
+            "agent.tool",
+            action=action,
+            tool=tool.name,
+            tool_version=tool.version,
+            agent_call_id=str(context.agent_call_id),
+            correlation_id=str(context.correlation_id) if context.correlation_id else None,
+            agent_token_id=str(context.principal.token.id),
+            outcome=record.outcome,
+        )
         return {
             "audit_id": str(record.id),
             "hash": entry.entry_hash,

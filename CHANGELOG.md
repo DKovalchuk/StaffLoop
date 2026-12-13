@@ -301,6 +301,12 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- Correlation agent/LLM rollout (T25): agent preview, confirm and read audit rows now carry
+  `correlation_id` and a per-call `agent_call_id`; a confirm uses the correlation stored in
+  its single-use token, so preview/replay/consumed/expired calls keep the preview correlation.
+  LLM logs carry `correlation_id`/`request_id` and `LOG_LLM` 0/1/2 controls metadata and
+  local prompt logging; the assist audit row carries the request correlation. SPEC/12 and
+  SPEC/08 document the new audit/log fields; SPEC_VERSION `1.8.4`.
 - Correlation persistence (T24): one correlation id now joins the request/approval audit
   rows, `DomainEvent` (`correlation_id`/`causation_id`), `DecisionTrace` and outbox headers,
   including notification outbox rows; the dispatcher binds the event correlation and a

@@ -156,6 +156,7 @@ class ResilientLlm(LlmPort):
 
     def complete(self, request: LlmRequest) -> LlmResult:
         provider = getattr(self._inner, "provider", "unknown")
+        started = time.monotonic()
         if not self._breaker.allow():
             LLM_CALLS.labels(
                 provider=provider, operation=request.operation, outcome="circuit_open"
@@ -194,6 +195,10 @@ class ResilientLlm(LlmPort):
                         "llm.retry",
                         operation=request.operation,
                         provider=provider,
+                        request_id=request.request_id,
+                        correlation_id=(
+                            str(request.correlation_id) if request.correlation_id else None
+                        ),
                         attempt=attempt,
                         delay_seconds=round(delay, 3),
                     )
@@ -215,7 +220,30 @@ class ResilientLlm(LlmPort):
                         operation=request.operation,
                         provider=provider,
                         model=result.model,
+                        request_id=request.request_id,
+                        correlation_id=(
+                            str(request.correlation_id) if request.correlation_id else None
+                        ),
                         outcome="success",
+                        duration_ms=round((time.monotonic() - started) * 1000, 3),
+                    )
+                if self._log_llm >= 2:
+                    self._logger.info(
+                        "llm.prompt",
+                        operation=request.operation,
+                        correlation_id=(
+                            str(request.correlation_id) if request.correlation_id else None
+                        ),
+                        system_prompt=request.system_prompt,
+                        user_prompt=request.user_prompt,
+                    )
+                    self._logger.info(
+                        "llm.completion",
+                        operation=request.operation,
+                        correlation_id=(
+                            str(request.correlation_id) if request.correlation_id else None
+                        ),
+                        payload=dict(result.payload),
                     )
                 return result
         finally:

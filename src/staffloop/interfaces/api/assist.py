@@ -47,6 +47,7 @@ def me_requests_assist(
         text=payload.text,
         locale=payload.locale,
         request_id=request.state.request_id,
+        correlation_id=request.state.correlation_id,
     )
     with uow_factory() as uow:
         uow.audit.append(
@@ -60,6 +61,7 @@ def me_requests_assist(
                 occurred_at=now,
                 outcome="success",
                 request_id=request.state.request_id,
+                correlation_id=request.state.correlation_id,
                 after_state={
                     "degraded": outcome.degraded,
                     "source": outcome.source,
