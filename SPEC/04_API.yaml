@@ -204,6 +204,8 @@ x-idempotency:
     - /healthz
     - /readyz
     - /version
+    - /me/requests/assist
+    - /admin/agent-tokens
     - agent tool dry_run calls
   ttl_hours: 24
   scope: authenticated principal + HTTP method + canonical path
@@ -226,6 +228,25 @@ x-idempotency:
   agent_tool_rule: >
     The key is required on the confirm call, not on dry_run. Preview is bound to the
     confirm token; replay of a confirmed call returns the original result.
+
+x-tracing:
+  request_id_header: X-Request-ID
+  request_id_format: '^[A-Za-z0-9._:-]{8,128}$'
+  request_id_invalid: generated, never rejected
+  correlation_id_header: X-Correlation-ID
+  correlation_id_format: RFC 4122 UUID
+  correlation_id_invalid: 400 `validation_failed` with pointer `X-Correlation-ID`
+  correlation_id_absent: derived from the request id
+  response_headers: [X-Request-ID, X-Correlation-ID]
+  problem_details: [request_id, correlation_id]
+  propagation: >
+    The application command carries the correlation id; audit rows, domain events,
+    DecisionTraces, outbox headers and agent-tool audit rows share it. The normative
+    propagation matrix is SPEC/20_TRACING.md.
+  privacy: >
+    Identifiers carry no name, e-mail, medical value, document content, token or prompt.
+  backend: none_in_tier_0
+
 
 x-two-phase:
   transport: POST /agent/tools/{tool}
@@ -935,6 +956,50 @@ paths:
         '503':
           $ref: '#/components/responses/ServiceUnavailable'
 
+  /me/requests/assist:
+    post:
+      tags: [me]
+      operationId: me_requests_assist
+      summary: Parse a natural-language leave draft
+      description: |
+        Converts free text into a draft leave request for the structured form. It never
+        creates a request, reserves a balance or evaluates an approval; the deterministic
+        form path remains authoritative. When AI is offline, the provider fails or the
+        structured output is invalid, the response is `200` with `degraded: true` and no
+        draft, so the UI shows the form instead of an error.
+      security:
+        - sessionCookie: []
+      x-rbac:
+        roles: [employee, manager, director, hr, accountant]
+        abac: self_only
+      x-csrf: exempt
+      x-idempotency: not_applicable
+      x-audit: read_access
+      x-offline: form_fallback
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NaturalLanguageDraftRequest'
+      responses:
+        '200':
+          description: A draft preview or a degraded form fallback.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NaturalLanguageDraftResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
   /me/sick:
     post:
       tags: [me]
@@ -1594,6 +1659,146 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/AssignmentView'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /admin/agent-tokens:
+    get:
+      tags: [admin]
+      operationId: admin_agent_tokens_list
+      summary: List scoped agent tokens
+      description: |
+        Lists token metadata only; the raw secret is never returned. The caller needs
+        `admin.agent_token.manage` on a company-scoped grant.
+      security:
+        - sessionCookie: []
+      x-rbac:
+        permissions: [admin.agent_token.manage]
+        abac: company
+      x-audit: read_access
+      parameters:
+        - name: user_id
+          in: query
+          required: false
+          schema:
+            type: string
+            format: uuid
+        - name: status
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [active, revoked, expired, all]
+            default: active
+      responses:
+        '200':
+          description: Token metadata ordered by creation time.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentTokenList'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+    post:
+      tags: [admin]
+      operationId: admin_agent_tokens_issue
+      summary: Issue a scoped agent token
+      description: |
+        Issues a token for an active user. The raw token `sl_agent_<id>.<secret>` is
+        returned exactly once in this response; only its SHA-256 is stored. The request is
+        intentionally exempt from idempotency replay: storing the raw secret for replay
+        would violate the token model. A retry issues a second token; the operator revokes
+        the unused one.
+      security:
+        - sessionCookie: []
+      x-rbac:
+        permissions: [admin.agent_token.manage]
+        abac: company
+      x-csrf: required
+      x-idempotency: exempt
+      x-audit: mutation
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AgentTokenIssueRequest'
+      responses:
+        '201':
+          description: Token metadata and the one-time raw secret.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentTokenIssueResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /admin/agent-tokens/{id}/revoke:
+    post:
+      tags: [admin]
+      operationId: admin_agent_tokens_revoke
+      summary: Revoke a scoped agent token
+      description: |
+        Revokes a token immediately; its hash stays for audit. The token is
+        optimistic-locked by `expected_version`; a second revoke of the same version
+        returns 409 `version_mismatch`.
+      security:
+        - sessionCookie: []
+      x-rbac:
+        permissions: [admin.agent_token.manage]
+        abac: company
+      x-csrf: required
+      x-idempotency: required
+      x-audit: mutation
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AgentTokenRevokeRequest'
+      responses:
+        '200':
+          description: Revoked token metadata.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentTokenView'
         '400':
           $ref: '#/components/responses/BadRequest'
         '401':
@@ -3925,6 +4130,166 @@ components:
         document_id:
           type: [string, "null"]
           format: uuid
+    NaturalLanguageDraftRequest:
+      type: object
+      additionalProperties: false
+      required: [text]
+      properties:
+        text:
+          type: string
+          minLength: 1
+          maxLength: 2000
+        locale:
+          type: string
+          enum: [ru, ro, en]
+    NaturalLanguageDraft:
+      type: object
+      additionalProperties: false
+      required: [absence_type, start_date, end_date, unit, confidence]
+      properties:
+        absence_type:
+          type: string
+          enum: [annual, unpaid, maternity, parental_paid, parental_unpaid, time_off]
+        start_date:
+          type: string
+          format: date
+        end_date:
+          type: string
+          format: date
+        unit:
+          type: string
+          enum: [calendar_days, working_days, hours]
+        confidence:
+          type: number
+          minimum: 0
+          maximum: 1
+        reason:
+          type: [string, "null"]
+          maxLength: 1000
+    NaturalLanguageDraftResponse:
+      type: object
+      additionalProperties: false
+      required: [degraded, form_hint, warnings]
+      properties:
+        degraded:
+          type: boolean
+        form_hint:
+          type: string
+          enum: [edit_draft, structured_form]
+        draft:
+          oneOf:
+            - $ref: '#/components/schemas/NaturalLanguageDraft'
+            - type: "null"
+        warnings:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [code]
+            properties:
+              code:
+                type: string
+              field:
+                type: [string, "null"]
+        source:
+          type: string
+          enum: [llm, offline]
+    AgentScope:
+      type: string
+      enum: [employee, manager, director, hr, interviewer, candidate_token, accountant, task_owner]
+    AgentTokenIssueRequest:
+      type: object
+      additionalProperties: false
+      required: [user_id, name, scopes, ttl_hours]
+      properties:
+        user_id:
+          type: string
+          format: uuid
+        name:
+          type: string
+          minLength: 1
+          maxLength: 100
+        scopes:
+          type: array
+          minItems: 1
+          maxItems: 8
+          uniqueItems: true
+          items:
+            $ref: '#/components/schemas/AgentScope'
+        ttl_hours:
+          type: integer
+          minimum: 1
+          maximum: 24
+    AgentTokenView:
+      type: object
+      additionalProperties: false
+      required: [id, user_id, name, token_prefix, scopes, status, expires_at, created_at, last_used_at, revoked_at, version]
+      properties:
+        id:
+          type: string
+          format: uuid
+        user_id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        token_prefix:
+          type: string
+        scopes:
+          type: array
+          items:
+            $ref: '#/components/schemas/AgentScope'
+        status:
+          type: string
+          enum: [active, revoked, expired]
+        expires_at:
+          type: string
+          format: date-time
+        created_at:
+          type: string
+          format: date-time
+        last_used_at:
+          type: [string, "null"]
+          format: date-time
+        revoked_at:
+          type: [string, "null"]
+          format: date-time
+        version:
+          type: integer
+          minimum: 0
+    AgentTokenIssueResponse:
+      type: object
+      additionalProperties: false
+      required: [token, token_type, token_view]
+      properties:
+        token:
+          type: string
+          pattern: '^sl_agent_[0-9a-f-]{36}\.[A-Za-z0-9_-]{43}$'
+        token_type:
+          type: string
+          const: Bearer
+        token_view:
+          $ref: '#/components/schemas/AgentTokenView'
+    AgentTokenList:
+      type: object
+      additionalProperties: false
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/AgentTokenView'
+    AgentTokenRevokeRequest:
+      type: object
+      additionalProperties: false
+      required: [expected_version]
+      properties:
+        expected_version:
+          type: integer
+          minimum: 0
+        reason:
+          type: [string, "null"]
+          maxLength: 500
     SickCreateRequest:
       type: object
       additionalProperties: false

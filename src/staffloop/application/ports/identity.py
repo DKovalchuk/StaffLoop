@@ -30,6 +30,7 @@ from staffloop.domain.identity_access.access import (
     DelegatedGrant,
     RoleGrant,
 )
+from staffloop.domain.identity_access.agent_token import AgentToken
 from staffloop.domain.identity_access.delegation import DelegationRule
 from staffloop.domain.identity_access.session import UserSession
 from staffloop.domain.identity_access.user import User
@@ -135,6 +136,7 @@ class AccessProfile:
     delegated_grants: tuple[DelegatedGrant, ...]
     preferred_locale: str
     is_active: bool
+    agent_token_scopes: frozenset[str] | None = None
 
     @property
     def permissions(self) -> frozenset[str]:
@@ -153,6 +155,7 @@ class AccessProfile:
             role_codes=self.role_codes,
             role_grants=self.role_grants,
             delegated_grants=self.delegated_grants,
+            agent_token_scopes=self.agent_token_scopes,
         )
 
 
@@ -275,6 +278,29 @@ class AccessDirectory(Protocol):
         """Delegate of an active approval-relevant delegation, if any."""
 
 
+class AgentTokenRepository(Protocol):
+    """Scoped agent credentials; only SHA-256 hashes are stored."""
+
+    def get(self, token_id: UUID) -> AgentToken | None: ...
+
+    def list_for_organization(
+        self,
+        organization_id: UUID,
+        *,
+        user_id: UUID | None,
+        status: str | None,
+        now: datetime,
+    ) -> list[AgentToken]: ...
+
+    def list_active_for_user(self, user_id: UUID) -> list[AgentToken]: ...
+
+    def add(self, token: AgentToken, *, now: datetime) -> None: ...
+
+    def save(self, token: AgentToken, *, expected_version: int, now: datetime) -> None: ...
+
+    def touch_last_used(self, token_id: UUID, now: datetime) -> None: ...
+
+
 class UnitOfWork(Protocol):
     """One use-case transaction with the repositories the T03 use cases need."""
 
@@ -284,6 +310,7 @@ class UnitOfWork(Protocol):
     assignments: AssignmentRepository
     delegations: DelegationRepository
     references: ReferenceLabelRepository
+    agent_tokens: AgentTokenRepository
     directory: AccessDirectory
     audit: AuditLog
     events: EventLog

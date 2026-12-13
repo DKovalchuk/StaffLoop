@@ -72,7 +72,7 @@ def test_seed_loads_identity_rbac_and_reference_data(migrated_db: MigratedDb) ->
     assert report.auth_identities == 14
     assert report.assignments == 14
     assert report.roles == 6
-    assert report.permissions == 40
+    assert report.permissions == 41
     assert report.role_permissions == 79
     assert report.reference_labels == 129
     assert report.absence_types == 7
@@ -86,7 +86,7 @@ def test_seed_loads_identity_rbac_and_reference_data(migrated_db: MigratedDb) ->
     assert count(migrated_db.engine, "auth_identities") == 14
     assert count(migrated_db.engine, "user_role_assignments") == 14
     assert count(migrated_db.engine, "roles") == 6
-    assert count(migrated_db.engine, "permissions") == 40
+    assert count(migrated_db.engine, "permissions") == 41
     assert count(migrated_db.engine, "role_permissions") == 79
     assert count(migrated_db.engine, "reference_labels") == 129
     assert count(migrated_db.engine, "locales") == 3
@@ -278,8 +278,8 @@ def test_demo_reset_restores_the_seed(migrated_db: MigratedDb) -> None:
         ).scalar_one()
         version = connection.execute(text("SELECT version_num FROM alembic_version")).scalar_one()
     assert status == "active"
-    assert version == "0006"
-    assert count(migrated_db.engine, "permissions") == 40
+    assert version == "0007"
+    assert count(migrated_db.engine, "permissions") == 41
     assert count(migrated_db.engine, "locales") == 3
     assert count(migrated_db.engine, "auth_providers") == 4
     assert count(migrated_db.engine, "delegation_scopes") == 7

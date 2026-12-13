@@ -118,6 +118,7 @@ def require_files() -> None:
         "SPEC/17_DEMO_SCRIPT.md",
         "SPEC/18_TEST_PLAN.md",
         "SPEC/19_DELIVERY_SECURITY.md",
+        "SPEC/20_TRACING.md",
         "config/calendars/md-2026.yaml",
         "config/policies/leave_approval_v1.yaml",
         "config/i18n/glossary.yaml",
@@ -217,9 +218,10 @@ def check_tasks() -> dict[str, Any]:
         if task_id in by_id:
             err(f"SPEC/09_TASKS.yaml: duplicate task id {task_id}")
         by_id[task_id] = task
-    # Phase 1 backlog T01-T22 (T17-T19 are the T08 follow-ups; T20-T22 are the T11
-    # follow-ups that need T09/T10 and the final agent-tool evidence).
-    expected = {f"T{i:02d}" for i in range(1, 23)}
+    # Phase 1 backlog T01-T25 (T17-T19 are the T08 follow-ups; T20-T22 are the T11
+    # follow-ups that need T09/T10 and the final agent-tool evidence; T23-T25 are the
+    # cross-project correlation/tracing rollout).
+    expected = {f"T{i:02d}" for i in range(1, 26)}
     for missing in sorted(expected - set(by_id)):
         err(f"SPEC/09_TASKS.yaml: missing {missing}")
     for extra in sorted(set(by_id) - expected):
@@ -334,7 +336,7 @@ TABLES = {
     "document_order_types",
     "export_kinds",
     "pay_codes",
-    "agent_token_scopes",
+    "agent_confirm_tokens",
 }
 
 
@@ -428,6 +430,10 @@ def check_routes() -> None:
         ("GET", "/requests/{id}/trace"),
         ("GET", "/admin/audit/verify"),
         ("POST", "/agent/tools/{tool}"),
+        ("GET", "/admin/agent-tokens"),
+        ("POST", "/admin/agent-tokens"),
+        ("POST", "/admin/agent-tokens/{id}/revoke"),
+        ("POST", "/me/requests/assist"),
         ("POST", "/demo/reset"),
         ("POST", "/demo/clock"),
         ("POST", "/demo/toggle-user/{id}"),

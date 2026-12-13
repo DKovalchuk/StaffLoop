@@ -47,6 +47,7 @@ PERMISSION_DEFINITIONS: tuple[tuple[str, str, str], ...] = (
     ("admin.assignment.manage", "admin", "assignment.manage"),
     ("admin.reference.manage", "admin", "reference.manage"),
     ("admin.calendar.manage", "admin", "calendar.manage"),
+    ("admin.agent_token.manage", "admin", "agent_token.manage"),
     ("demo.control", "demo", "control"),
 )
 

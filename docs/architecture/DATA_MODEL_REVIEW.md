@@ -150,7 +150,7 @@ admin.role.manage, admin.assignment.manage, admin.reference.manage
 demo.control
 ```
 
-Каталог (~40 permissions) фиксируется в `SPEC/13_RBAC_MATRIX.md`; seed выдаёт их ролям.
+Каталог (~41 permission) фиксируется в `SPEC/13_RBAC_MATRIX.md`; seed выдаёт их ролям.
 Проверка — в коде, на каждом route/tool; БД не знает бизнес-правил.
 
 ### 2.3 SoD и ABAC

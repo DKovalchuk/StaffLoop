@@ -85,7 +85,7 @@ test.
 | Payroll | `payroll.read`, `payroll.export` |
 | Policy | `policy.read`, `policy.manage`, `policy.override` |
 | Audit | `audit.read`, `audit.verify` |
-| Administration | `admin.role.manage`, `admin.assignment.manage`, `admin.reference.manage`, `admin.calendar.manage` |
+| Administration | `admin.role.manage`, `admin.assignment.manage`, `admin.reference.manage`, `admin.calendar.manage`, `admin.agent_token.manage` |
 | Demo | `demo.control` |
 
 Role → permission baseline (seed; the admin matrix is authoritative at runtime):
@@ -114,8 +114,9 @@ separate "super-admin" screen in Tier-0. Every mutation is authorized by `admin.
 with an idempotency key, optimistic locking, an audit entry, and a `role.updated` /
 `reference.updated` event that invalidates the permission cache. The canonical routes are
 `GET /admin/roles`, `PUT /admin/roles/{code}/permissions`, `GET, POST /admin/assignments`,
-`POST /admin/assignments/{id}/revoke`, `GET /admin/reference-labels`, and
-`PUT /admin/reference-labels/{namespace}/{item}/{locale}` (endpoint map rows 39–44).
+`POST /admin/assignments/{id}/revoke`, `GET /admin/reference-labels`,
+`PUT /admin/reference-labels/{namespace}/{item}/{locale}`, `GET, POST /admin/agent-tokens`, and
+`POST /admin/agent-tokens/{id}/revoke` (endpoint map rows 39–47).
 
 No seeded system role carries `admin.*`: administration is a separate, custom role with an
 explicit company-scoped assignment, audited like any other grant. A narrowed (`self` or
@@ -355,6 +356,10 @@ operational role unless the cell says otherwise.
 | 42 | `POST /admin/assignments` | any role holding `admin.assignment.manage` | company | required | mutation + event | scope + validity window |
 | 43 | `POST /admin/assignments/{id}/revoke` | any role holding `admin.assignment.manage` | company | required | mutation + event | closes `valid_to`; history kept |
 | 44 | `GET, PUT /admin/reference-labels` | any role holding `admin.reference.manage` | company | PUT required | read / mutation + event | namespace, item, locale; validated |
+| 45 | `GET /admin/agent-tokens` | any role holding `admin.agent_token.manage` | company | n/a | read | metadata only; no raw secret |
+| 46 | `POST /admin/agent-tokens` | any role holding `admin.agent_token.manage` | company | exempt | mutation + audit | raw token returned once; SHA-256 at rest; retry issues a new token |
+| 47 | `POST /admin/agent-tokens/{id}/revoke` | any role holding `admin.agent_token.manage` | company | required | mutation + audit | optimistic lock; immediate revocation |
+| 48 | `POST /me/requests/assist` | `employee`, `manager`, `director`, `hr`, `accountant` | self only | not applicable | read | NL draft only; never writes; offline form fallback |
 
 ### 9.1 Action summary
 
@@ -399,6 +404,18 @@ run directly and are never two-phase. The scope is enforced together with ABAC a
 | 13 | `suggest_alternatives` | no | `employee`, `manager`, `hr` | self/team/HR | deterministic; no booking | 60/min |
 | 14 | `get_offboarding_status` | no | `employee`, `hr`, `director`, `task_owner` | self/HR/task | task owner sees only own tasks | 60/min |
 | 15 | `export_payroll` | no | `accountant` | accountant | one-time download token; no medical details | 10/h |
+
+### 10.1 Token management (T11a)
+
+Tokens are managed only through the admin API, never minted by a CLI or a demo endpoint.
+`POST /admin/agent-tokens` requires `admin.agent_token.manage` on a company-scoped grant,
+CSRF and an audit row `agent_token.issue`; the raw `sl_agent_<id>.<secret>` is returned once
+and only its SHA-256 is stored. The issue call is exempt from idempotency replay: storing the
+raw secret for replay would violate the token model, so a retry issues a second token and the
+operator revokes the unused one. `GET /admin/agent-tokens` lists metadata only.
+`POST /admin/agent-tokens/{id}/revoke` is idempotency-keyed and optimistic-locked; a revoked
+token is rejected immediately. Disabling a user revokes all their active tokens in the same
+transaction (SoD-09).
 
 Token checks: status active, unexpired, subject active, required scope present in
 `agent_tokens.scopes`, ABAC scope from the actor's role/delegation/assignment, then SoD. A

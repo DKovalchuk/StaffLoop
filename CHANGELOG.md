@@ -196,8 +196,22 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   because the original 4 h estimate cannot fit the 400-line PR rule. The tools that need
   T09/T10 are owned by T20 (offboarding tools) and T21 (payroll export and offer/CIM
   document fields); T22 re-verifies AC-07/AC-12 at the agent-tool API boundary. T11 stays
-  conditionally complete until T20/T21/T22. Open questions Q-13–Q-21 record the design
-  decisions the lead must resolve before T11a/T11b. SPEC_VERSION `1.6.2`.
+  conditionally complete until T20/T21/T22. SPEC_VERSION `1.7.0`.
+- T11 design decisions (D-41–D-51) are recorded: agent tokens are issued, listed and revoked
+  through the admin API with the new `admin.agent_token.manage` permission; `agent_tokens`
+  uses the canonical `scopes text[]`; a new `agent_confirm_tokens` table stores only the
+  SHA-256 of a single-use 600-second confirmation token; dry-run previews are extracted from
+  the T06/T08 use cases and re-validated at confirm; the agent gateway writes the
+  `actor=agent` audit row; agent idempotency keeps the use case as the transactional owner
+  with a derived internal key; `accept_offer` accepts the offer token as its bearer; NL
+  intake gets `POST /api/v1/me/requests/assist` with a deterministic offline fallback.
+- Cross-project correlation/tracing is now normative in SPEC/20 (request, correlation,
+  causation, agent-call and job-run ids; transport, propagation, persistence, privacy) with
+  the rollout tasks T23–T25. SPEC/11 adds the nullable `audit_logs.correlation_id` column
+  and the `agent_confirm_tokens` table; SPEC/04 adds the admin agent-token routes, the
+  assist route, the `X-Correlation-ID` contract and the one-time issue semantics; SPEC/13
+  adds `admin.agent_token.manage` and the token-management rules; the seed permission
+  catalogue grows from 40 to 41 codes.
 
 ### Security
 

@@ -44,7 +44,8 @@ evidence найма.
 T11 (AI layer, tool API, offline, circuit breaker/retry, evals) стартовал и разбит на
 вертикальные срезы T11a–T11e; инструменты, которым нужны offboarding (T09) и экспорт/
 документы (T10), вынесены в T20/T21, финальный AC-07/AC-12 evidence — T22. До T20/T21/T22
-T11 остаётся «условно готов».
+T11 остаётся «условно готов». Сквозная трассировка операций вынесена в SPEC/20 и задачи
+T23–T25: фундамент заголовков, персистентность audit/events/outbox и rollout на agent/LLM.
 
 ## Phase 1 — реализация Tier-0
 
@@ -72,11 +73,14 @@ T11 остаётся «условно готов».
 | T20 | Agent tools offboarding: `initiate_resignation`, `complete_task`, `get_offboarding_status` | T09, T11 | 2 ч |
 | T21 | Agent tool payroll export: `export_payroll`, one-time download token, offer/CIM document fields | T10, T11 | 1,5 ч |
 | T22 | Agent tools acceptance evidence: AC-07/AC-12 на API-boundary, T11 checkpoint | T11, T20, T21 | 1 ч |
+| T23 | Correlation id foundation: `X-Request-ID`/`X-Correlation-ID`, middleware, problem details, structlog | T03 | 1,5 ч |
+| T24 | Correlation id persistence: `audit_logs.correlation_id`, `AuditRecord`/`DomainEvent`, DecisionTrace/outbox, миграция | T23 | 2 ч |
+| T25 | Correlation id в agent tools/LLM: audit, confirm token, логи/метрики | T11, T24 | 1 ч |
 
-Итого ~70 agent-hours. Критический путь:
+Итого ~72.5 agent-hours. Критический путь:
 `T01 → T02 → T04 → T05 → T06 → T09 → T14 → T15` ≈ **30,5 ч**.
 Параллельно: T07, T08, T10, T11, T12, T13; T16 — после T05, T06 и T14;
-T20/T21 — после T09/T10 и T11; T22 — после T11, T20, T21.
+T20/T21 — после T09/T10 и T11; T22 — после T11, T20, T21; T23–T25 — параллельно T11.
 
 ### T11 slices (one branch/PR each)
 

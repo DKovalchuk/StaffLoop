@@ -36,7 +36,7 @@ pytestmark = pytest.mark.unit
 
 def test_catalogue_is_consistent_and_role_baselines_use_known_permissions() -> None:
     assert_catalogue_is_consistent()
-    assert len(PERMISSIONS) == 40
+    assert len(PERMISSIONS) == 41
     assert {row["code"] for row in PERMISSIONS} == set(PERMISSION_CODES)
     assert len(ROLE_SEEDS) == 6
     assert {role.code for role in ROLE_SEEDS} == {

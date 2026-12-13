@@ -110,8 +110,8 @@ def test_permission_resource_must_match_the_code_prefix() -> None:
 
 
 def test_permission_catalogue_is_complete_and_unique() -> None:
-    assert len(PERMISSION_DEFINITIONS) == 40
-    assert len(PERMISSION_CODES) == 40
+    assert len(PERMISSION_DEFINITIONS) == 41
+    assert len(PERMISSION_CODES) == 41
     assert {"employee.self.read", "leave.request.decide", "admin.role.manage"} <= PERMISSION_CODES
 
 
