@@ -298,6 +298,11 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   Problem details include `request_id` and `correlation_id`. SPEC/04 now documents the
   `Problem.correlation_id` field and the transport-level 400 exception; SPEC_VERSION
   `1.8.3`.
+- Hiring UI (T17 P08a): the `/hr/requisitions` board with the requisition table (organizational
+  unit, position, openings, term, status, age, candidate count) and the F-08 two-step wizard
+  with server-side validation on both steps, idempotency replay, inline 403/409/422 errors and
+  CSRF on every mutation. The read model extends `ListRequisitions` without changing the
+  `/api/v1/hr/requisitions` JSON response. P08b candidates and P13 remain in T17.
 
 ### Changed
 
