@@ -362,3 +362,21 @@ def test_missing_balance_and_unpaid_prior_fail_closed() -> None:
     )
     assert not unpaid.valid
     assert "leave.facts.unpaid_prior_missing" in unpaid.reason_codes
+
+
+def test_first_year_months_clamp_to_the_target_month_end() -> None:
+    before = facts(
+        AbsenceCode.ANNUAL,
+        hire_date=date(2026, 1, 31),
+        starts_on=date(2026, 7, 30),
+        requested_days=Decimal("10"),
+    )
+    boundary = facts(
+        AbsenceCode.ANNUAL,
+        hire_date=date(2026, 1, 31),
+        starts_on=date(2026, 7, 31),
+        requested_days=Decimal("10"),
+    )
+
+    assert "leave.annual.first_year_six_months" in POLICY.validate(before).reason_codes
+    assert "leave.annual.first_year_six_months" not in POLICY.validate(boundary).reason_codes

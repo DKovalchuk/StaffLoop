@@ -27,6 +27,7 @@ from staffloop.domain.absences.absence_type import (
     AbsenceCode,
     AbsenceUnit,
 )
+from staffloop.domain.absences.accrual import AnnualAccrualRule
 from staffloop.domain.availability.blackout import BlackoutPeriod
 from staffloop.domain.availability.calendar import HolidayCalendar
 from staffloop.domain.availability.coverage import (
@@ -181,6 +182,35 @@ class SqlRequestReadModel:
             },
         ).one_or_none()
         return balance_to_domain(row) if row is not None else None
+
+    def annual_accrual_rule(self, organization_id, absence_type_id, *, on_date: date):
+        row = self._session.execute(
+            text(
+                """
+                SELECT r.days_per_year, r.waiting_period_months, r.prorate_by_fte,
+                       t.unit AS unit
+                FROM accrual_rules r
+                JOIN absence_types t ON t.id = r.absence_type_id
+                WHERE r.organization_id = :org
+                  AND r.absence_type_id = :type_id
+                  AND r.is_active
+                  AND r.method = 'annual_grant'
+                  AND r.effective_from <= :on_date
+                  AND (r.effective_to IS NULL OR r.effective_to > :on_date)
+                ORDER BY r.effective_from DESC
+                LIMIT 1
+                """
+            ),
+            {"org": organization_id, "type_id": absence_type_id, "on_date": on_date},
+        ).one_or_none()
+        if row is None:
+            return None
+        return AnnualAccrualRule(
+            entitlement_days=_decimal(row.days_per_year),
+            unit=AbsenceUnit(row.unit),
+            prorate_by_fte=bool(row.prorate_by_fte),
+            first_year_months=int(row.waiting_period_months),
+        )
 
     def absences(self, employee_id, *, starts_on: date, ends_on: date):
         rows = self._session.execute(

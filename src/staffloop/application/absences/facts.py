@@ -26,6 +26,11 @@ from staffloop.application.absences.ports import (
 )
 from staffloop.application.ports.identity import ApplicationError
 from staffloop.domain.absences.absence_type import AbsenceCode, AbsenceType, AbsenceUnit
+from staffloop.domain.absences.accrual import (
+    AnnualAccrual,
+    calculate_annual_accrual,
+    completed_months,
+)
 from staffloop.domain.absences.balance import LeaveBalance
 from staffloop.domain.availability.alternatives import (
     AlternativeContext,
@@ -145,6 +150,7 @@ class LeaveFactsAssembler:
         is_retroactive = local_submitted > command.starts_on
 
         balance = self._balance(employee, command, charged)
+        annual_accrual = self._annual_accrual(employee, command, balance)
         coverage = self._read.coverage(
             employee=employee,
             calendar=calendar,
@@ -178,8 +184,10 @@ class LeaveFactsAssembler:
         first_year_months = int(
             command.absence_type.variants.get("first_year_after_months", DEFAULT_FIRST_YEAR_MONTHS)
         )
-        first_year_eligible = self._completed_months(employee.hire_date, command.starts_on) >= (
-            first_year_months
+        first_year_eligible = (
+            annual_accrual.first_year_eligible
+            if annual_accrual is not None
+            else completed_months(employee.hire_date, command.starts_on) >= first_year_months
         )
 
         notice_required, notice_unit = NOTICE_POLICY.get(
@@ -242,6 +250,7 @@ class LeaveFactsAssembler:
             longest_part=longest_part,
             split_valid=split_valid,
             first_year_eligible=first_year_eligible,
+            annual_accrual=annual_accrual,
             notice_required=notice_required,
             notice_actual=notice_actual,
             notice_unit=notice_unit,
@@ -346,6 +355,31 @@ class LeaveFactsAssembler:
             command.starts_on.year,
         )
 
+    def _annual_accrual(
+        self,
+        employee: EmployeeSnapshot,
+        command: LeaveRequestInput,
+        balance: LeaveBalance | None,
+    ) -> AnnualAccrual | None:
+        if command.absence_type.code is not AbsenceCode.ANNUAL:
+            return None
+        rule = self._read.annual_accrual_rule(
+            employee.organization_id,
+            command.absence_type_id,
+            on_date=command.starts_on,
+        )
+        if rule is None:
+            raise ApplicationError("accrual_rule_not_configured", status=422)
+        as_of = max(command.starts_on, employee.hire_date)
+        return calculate_annual_accrual(
+            hire_date=employee.hire_date,
+            as_of=as_of,
+            rule=rule,
+            used_days=balance.used_days if balance is not None else Decimal("0"),
+            pending_days=balance.pending_days if balance is not None else Decimal("0"),
+            fte=employee.fte,
+        )
+
     def _sick_split(self, command: LeaveRequestInput, policy: PolicyDocument) -> SickSplit | None:
         if command.absence_type.code is not AbsenceCode.SICK:
             return None
@@ -378,6 +412,7 @@ class LeaveFactsAssembler:
         longest_part: Decimal,
         split_valid: bool,
         first_year_eligible: bool,
+        annual_accrual: AnnualAccrual | None,
         notice_required: int | None,
         notice_actual: int,
         notice_unit: NoticeUnit,
@@ -395,6 +430,12 @@ class LeaveFactsAssembler:
         remaining = balance.available_days if balance is not None else Decimal("0")
         balance_unit = balance.unit.value if balance is not None else command.unit.value
         covers = remaining >= charged if balance is not None else False
+        if bucket == "annual" and annual_accrual is not None and balance is not None:
+            # SPEC/03 caps accrued months at the leave-year entitlement (12); the per-year
+            # ledger is the cap, while the calculator keeps the cumulative golden vectors.
+            remaining = min(annual_accrual.available, balance.available_days)
+            balance_unit = annual_accrual.unit.value
+            covers = remaining >= charged
         if bucket == "none":
             covers = True
             remaining = Decimal("0")
@@ -417,7 +458,11 @@ class LeaveFactsAssembler:
                 36 if command.absence_type.code is AbsenceCode.PARENTAL_PAID else 48,
             )
         )
-        annual_entitlement = Decimal(str(policy.constants.get("annual_min_days", 28)))
+        annual_entitlement = (
+            annual_accrual.entitlement_days
+            if annual_accrual is not None
+            else Decimal(str(policy.constants.get("annual_min_days", 28)))
+        )
         values: dict[str, object] = {
             "request.absence_type": command.absence_type.code.value,
             "request.charged_amount": charged,
@@ -466,8 +511,8 @@ class LeaveFactsAssembler:
             "requester.is_manager": employee.role in {"manager", "director", "hr", "owner"},
             "requester.fte": employee.fte,
             "requester.hire_date": employee.hire_date,
-            "requester.tenure_months": self._completed_months(
-                employee.hire_date, command.starts_on
+            "requester.tenure_months": max(
+                0, completed_months(employee.hire_date, command.starts_on)
             ),
             "requester.probation_active": (
                 employee.probation_end_date is not None
@@ -536,13 +581,6 @@ class LeaveFactsAssembler:
     def _maternity_days(absence_type: AbsenceType) -> Decimal:
         value = absence_type.variants.get("default_days", DEFAULT_MATERNITY_DAYS)
         return Decimal(str(value))
-
-    @staticmethod
-    def _completed_months(hire_date: date, on_date: date) -> int:
-        months = (on_date.year - hire_date.year) * 12 + (on_date.month - hire_date.month)
-        if on_date.day < hire_date.day:
-            months -= 1
-        return max(0, months)
 
     @staticmethod
     def _decimal_constant(policy: PolicyDocument, key: str, default: Decimal) -> Decimal:

@@ -63,7 +63,7 @@ class AnnualAccrual:
     unit: AbsenceUnit
 
 
-def _completed_months(hire_date: date, as_of: date) -> int:
+def completed_months(hire_date: date, as_of: date) -> int:
     months = (as_of.year - hire_date.year) * 12 + (as_of.month - hire_date.month)
     target_month_end = monthrange(as_of.year, as_of.month)[1]
     if as_of.day < min(hire_date.day, target_month_end):
@@ -99,12 +99,12 @@ def calculate_annual_accrual(
         Fte(_decimal(fte, "accrual.fte.invalid")).value if rule.prorate_by_fte else Decimal("1")
     )
     rate = rule.entitlement_days * factor
-    completed_months = _completed_months(hire_date, as_of)
+    months = completed_months(hire_date, as_of)
 
-    accrued_total = (rate * completed_months / _MONTHS_IN_YEAR).quantize(
+    accrued_total = (rate * months / _MONTHS_IN_YEAR).quantize(
         _DAYS_QUANTUM, rounding=ROUND_HALF_UP
     )
-    eligible = completed_months >= rule.first_year_months
+    eligible = months >= rule.first_year_months
     available = (
         max(Decimal("0"), accrued_total - used - pending).quantize(
             _DAYS_QUANTUM, rounding=ROUND_HALF_UP
@@ -114,7 +114,7 @@ def calculate_annual_accrual(
     )
 
     return AnnualAccrual(
-        completed_months=completed_months,
+        completed_months=months,
         accrued_total=accrued_total,
         available=available,
         first_year_eligible=eligible,
