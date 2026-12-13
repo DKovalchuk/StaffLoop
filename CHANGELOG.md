@@ -8,6 +8,11 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Documents (T10): 12 DOCX templates (offer/cim/ordin/adeverinta × ro/ru/en) with the
+  field-map contract, deterministic ZIP packaging, a manifest with artifact SHA-256 values and
+  `make documents-hash`. The seeded `ordin`/`ro` template hash now matches the real artifact;
+  `SPEC/06_SEED.yaml` and `SPEC_VERSION` are updated. Native Romanian review of the legal text
+  remains open (DOC-P2).
 - Hiring agent tools (T11d, first slice): `schedule_interview` previews the server-ranked
   slots through the deterministic slot engine and confirms through the existing
   `CreateInterview` use case; `submit_scorecard` previews the scoped interview context and
