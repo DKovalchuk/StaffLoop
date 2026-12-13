@@ -1,4 +1,4 @@
-spec_version: "1.8.4"
+spec_version: "1.8.5"
 status: phase_1_backlog
 notes: >
   Ordered backlog for Phase 1. One task = one branch/PR. Every task must satisfy the
@@ -346,6 +346,16 @@ tasks:
       - "if the hash-chained audit evidence is accepted: state it explicitly in SPEC/10 AC-01 and the traceability note"
       - "tests pin the chosen evidence (audit action, payload fields, candidate/employee events)"
     ac: [AC-01]
+    notes: >
+      Closed by D-55 and recorded in SPEC/10 AC-01: the AC-01 hire evidence is the existing
+      append-only, hash-chained audit pair `offer.accept` (`entity_type=offer`,
+      `entity_id=offer.id`) and `hire.accepted` (`entity_type=candidate`,
+      `entity_id=candidate.id`), both carrying `after_state = decision_evidence` with
+      `offer_no`, `candidate_id`, `employee_id`, `contract_id`, `scorecards[]` and
+      `dissent_detected`, plus the offer/candidate/employee domain events. No dedicated
+      decision table, API or migration is added; hiring has no policy `DecisionTrace` because
+      the policy engine is absence-only (T05/T06). The evidence is pinned by
+      `tests/integration/test_hiring_api.py`; AC-10 verifies the chain.
 
   - id: T20
     title: agent_tools_offboarding

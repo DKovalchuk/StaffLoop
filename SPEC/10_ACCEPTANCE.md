@@ -45,6 +45,17 @@ Key assertions: no auto-reject; CV profile statements have citations when LLM is
 scorecards are blind until both are submitted; offer acceptance is one-time and idempotent;
 employee creation is atomic with contract and onboarding tasks.
 
+**Decision evidence (T19 / D-55).** The hire is evidenced by the existing append-only,
+hash-chained audit pair plus the domain events, not by a dedicated decision aggregate. The
+pair is `offer.accept` (`entity_type=offer`, `entity_id=offer.id`) and `hire.accepted`
+(`entity_type=candidate`, `entity_id=candidate.id`); both rows carry the same
+`after_state = decision_evidence` with `offer_no`, `candidate_id`, `employee_id`,
+`contract_id`, `scorecards[]` and `dissent_detected`. The offer, candidate and employee
+domain events are published in the same unit of work. No separate hiring decision table,
+API or migration is added. Hiring has no policy `DecisionTrace`: the policy engine is
+absence-only (T05/T06), so the AC-01 "decision trace" wording is satisfied by this evidence
+pair and the chain, not by a trace that does not exist; AC-10 verifies the audit hash chain.
+
 ## AC-02 — Leave auto-approve
 
 Given an employee with sufficient balance and covered team, when a ≤3-day annual leave request
