@@ -7,7 +7,16 @@ live in the domain so that the application, the renderer and the tests cannot dr
 
 from __future__ import annotations
 
+import re
+from dataclasses import dataclass
+from datetime import date, datetime
 from enum import StrEnum
+from uuid import UUID
+
+from staffloop.domain.shared.entity import AggregateRoot
+from staffloop.domain.shared.errors import InvariantViolation
+from staffloop.domain.shared.events import DomainEvent
+from staffloop.domain.shared.ids import new_id
 
 DOCUMENT_LOCALES = frozenset({"ru", "ro", "en"})
 TRANSLATION_LOCALES = frozenset({"ru", "en"})
@@ -43,3 +52,217 @@ class OrderType(StrEnum):
     TERMINATION = "termination"
     MATERNITY = "maternity"
     OTHER = "other"
+
+
+_DOC_NUMBER = re.compile(r"^(OF|CIM|ORD|ADE)-\d{4}-\d{4}$")
+_PREFIX_BY_FAMILY = {
+    DocumentFamily.OFFER: "OF",
+    DocumentFamily.CIM: "CIM",
+    DocumentFamily.ORDIN: "ORD",
+    DocumentFamily.ADEVERINTA: "ADE",
+}
+_HASH = re.compile(r"^[0-9a-f]{64}$")
+
+
+def _require_aware(value: datetime, code: str) -> None:
+    if value.tzinfo is None or value.utcoffset() is None:
+        raise InvariantViolation(code)
+
+
+def _require_hash(value: str, code: str) -> None:
+    if not isinstance(value, str) or not _HASH.match(value):
+        raise InvariantViolation(code)
+
+
+@dataclass(eq=False, kw_only=True)
+class Document(AggregateRoot[UUID]):
+    """Generated DOCX artifact; immutable after ``generated`` (INV-DOC-01/02)."""
+
+    organization_id: UUID
+    family: DocumentFamily
+    locale: str
+    template_id: UUID
+    template_version: int
+    template_sha256: str
+    doc_number: str
+    issued_on: date
+    generated_at: datetime
+    created_at: datetime
+    updated_at: datetime
+    file_name: str
+    storage_key: str
+    size_bytes: int
+    sha256: str
+    status: DocumentStatus = DocumentStatus.GENERATED
+    order_type: OrderType | None = None
+    employee_id: UUID | None = None
+    candidate_id: UUID | None = None
+    offer_id: UUID | None = None
+    request_id: UUID | None = None
+    offboarding_case_id: UUID | None = None
+    mime_type: str = DOCX_MIME_TYPE
+    voided_at: datetime | None = None
+    voided_reason: str | None = None
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.family, DocumentFamily):
+            raise InvariantViolation("document.family.invalid")
+        if self.locale not in DOCUMENT_LOCALES:
+            raise InvariantViolation("document.locale.invalid")
+        if not isinstance(self.status, DocumentStatus):
+            raise InvariantViolation("document.status.invalid")
+        if self.order_type is not None and not isinstance(self.order_type, OrderType):
+            raise InvariantViolation("document.order_type.invalid")
+        if self.family is DocumentFamily.ORDIN and self.order_type is None:
+            raise InvariantViolation("document.order_type.required")
+        if self.family is not DocumentFamily.ORDIN and self.order_type is not None:
+            raise InvariantViolation("document.order_type.forbidden")
+        if not any(
+            (
+                self.employee_id,
+                self.candidate_id,
+                self.offer_id,
+                self.request_id,
+                self.offboarding_case_id,
+            )
+        ):
+            raise InvariantViolation("document.subject.required")
+        if not isinstance(self.template_version, int) or self.template_version < 1:
+            raise InvariantViolation("document.template_version.invalid")
+        _require_hash(self.template_sha256, "document.template_sha256.invalid")
+        _require_hash(self.sha256, "document.sha256.invalid")
+        if not _DOC_NUMBER.match(self.doc_number):
+            raise InvariantViolation("document.doc_number.invalid")
+        if not self.doc_number.startswith(f"{_PREFIX_BY_FAMILY[self.family]}-"):
+            raise InvariantViolation("document.doc_number.family")
+        if not isinstance(self.issued_on, date) or isinstance(self.issued_on, datetime):
+            raise InvariantViolation("document.issued_on.invalid")
+        for value, code in (
+            (self.generated_at, "document.generated_at.naive"),
+            (self.created_at, "document.created_at.naive"),
+            (self.updated_at, "document.updated_at.naive"),
+        ):
+            _require_aware(value, code)
+        if not isinstance(self.size_bytes, int) or self.size_bytes <= 0:
+            raise InvariantViolation("document.size_bytes.invalid")
+        if not self.file_name.strip() or not self.storage_key.strip():
+            raise InvariantViolation("document.storage.invalid")
+        if self.storage_key.startswith("/") or ".." in self.storage_key.split("/"):
+            raise InvariantViolation("document.storage.invalid")
+        if self.mime_type != DOCX_MIME_TYPE:
+            raise InvariantViolation("document.mime_type.invalid")
+        if self.status is DocumentStatus.VOIDED:
+            if self.voided_at is None or not (self.voided_reason or "").strip():
+                raise InvariantViolation("document.void.fields_required")
+            _require_aware(self.voided_at, "document.voided_at.naive")
+
+    @classmethod
+    def generate(
+        cls,
+        *,
+        id: UUID,
+        organization_id: UUID,
+        family: DocumentFamily,
+        locale: str,
+        template_id: UUID,
+        template_version: int,
+        template_sha256: str,
+        doc_number: str,
+        issued_on: date,
+        generated_at: datetime,
+        created_at: datetime,
+        updated_at: datetime,
+        file_name: str,
+        storage_key: str,
+        size_bytes: int,
+        sha256: str,
+        order_type: OrderType | None = None,
+        employee_id: UUID | None = None,
+        candidate_id: UUID | None = None,
+        offer_id: UUID | None = None,
+        request_id: UUID | None = None,
+        offboarding_case_id: UUID | None = None,
+        mime_type: str = DOCX_MIME_TYPE,
+    ) -> Document:
+        """Create a generated document and record ``document.generated``."""
+        document = cls(
+            id=id,
+            version=0,
+            organization_id=organization_id,
+            family=family,
+            locale=locale,
+            template_id=template_id,
+            template_version=template_version,
+            template_sha256=template_sha256,
+            doc_number=doc_number,
+            issued_on=issued_on,
+            generated_at=generated_at,
+            created_at=created_at,
+            updated_at=updated_at,
+            file_name=file_name,
+            storage_key=storage_key,
+            size_bytes=size_bytes,
+            sha256=sha256,
+            order_type=order_type,
+            employee_id=employee_id,
+            candidate_id=candidate_id,
+            offer_id=offer_id,
+            request_id=request_id,
+            offboarding_case_id=offboarding_case_id,
+            mime_type=mime_type,
+        )
+        document.record(
+            DomainEvent(
+                event_id=new_id(),
+                event_type="document.generated",
+                event_version=1,
+                occurred_at=generated_at,
+                aggregate_type="document",
+                aggregate_id=id,
+                aggregate_version=0,
+                actor_type="system",
+                payload={
+                    "family": family.value,
+                    "locale": locale,
+                    "template_id": str(template_id),
+                    "template_version": template_version,
+                    "template_sha256": template_sha256,
+                    "doc_number": doc_number,
+                    "sha256": sha256,
+                    "size_bytes": size_bytes,
+                    "order_type": order_type.value if order_type else None,
+                },
+            )
+        )
+        return document
+
+    @classmethod
+    def reconstitute(cls, **fields: object) -> Document:
+        """Rebuild a document from storage without recording events."""
+        fields.pop("_events", None)
+        return cls(**fields)  # type: ignore[arg-type]
+
+    def void(self, *, reason: str, now: datetime) -> None:
+        """Void a generated document; corrections create a new document."""
+        if self.status is not DocumentStatus.GENERATED:
+            raise InvariantViolation("document.void.status")
+        if not reason.strip():
+            raise InvariantViolation("document.void.reason")
+        self.status = DocumentStatus.VOIDED
+        self.voided_at = now
+        self.voided_reason = reason
+        self.updated_at = now
+        self.version += 1
+        self.record(
+            DomainEvent(
+                event_id=new_id(),
+                event_type="document.voided",
+                event_version=1,
+                occurred_at=now,
+                aggregate_type="document",
+                aggregate_id=self.id,
+                aggregate_version=self.version,
+                actor_type="system",
+                payload={"doc_number": self.doc_number, "reason": reason},
+            )
+        )
