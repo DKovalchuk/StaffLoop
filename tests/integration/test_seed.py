@@ -2310,7 +2310,7 @@ def test_seed_reuses_existing_document_and_absence_ids(migrated_db: MigratedDb) 
                 template_version=1,
                 storage_key="templates/documents/ordin/ro/v1.docx",
                 file_name="ordin_ro_v1.docx",
-                sha256="3b0e1ab5c510a6b1fdee9913f306a2f9d4b44ae4293b6d1b11433b087ed22e44",
+                sha256="572903e7c8f1616787654a78a06e0ed18d05788e4b556f5d1c1429bb21179e35",
                 fields={"required": []},
                 is_active=True,
             )
@@ -2325,7 +2325,7 @@ def test_seed_reuses_existing_document_and_absence_ids(migrated_db: MigratedDb) 
                 template_id=existing_template,
                 template_version=1,
                 template_sha256=(
-                    "3b0e1ab5c510a6b1fdee9913f306a2f9d4b44ae4293b6d1b11433b087ed22e44"
+                    "572903e7c8f1616787654a78a06e0ed18d05788e4b556f5d1c1429bb21179e35"
                 ),
                 status="draft",
                 doc_number="ORD-2026-041",
