@@ -3,8 +3,8 @@
 from __future__ import annotations
 
 import math
-from datetime import date
 from collections.abc import Mapping
+from datetime import date
 from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
@@ -85,9 +85,7 @@ class ListRequestsTool(AgentTool):
                 user_id=profile.user_id,
                 subtree_unit_ids=subtree,
                 statuses=(
-                    tuple(status.value for status in arguments.status)
-                    if arguments.status
-                    else None
+                    tuple(status.value for status in arguments.status) if arguments.status else None
                 ),
                 absence_type_codes=(
                     tuple(code.value for code in arguments.absence_type)

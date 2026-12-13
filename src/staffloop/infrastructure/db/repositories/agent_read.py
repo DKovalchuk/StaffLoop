@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session
 
 from staffloop.application.agent_tools.ports import AgentRequestReadModel
 from staffloop.application.ports.identity import ApplicationError
-from staffloop.infrastructure.db.tables.absences import absence_types
+from staffloop.infrastructure.db.tables.absences import absence_types, leave_balances
 from staffloop.infrastructure.db.tables.requests import approval_policies, requests
 
 SORTS = {
@@ -80,13 +80,9 @@ class SqlAgentRequestReadModel(AgentRequestReadModel):
         if absence_type_codes:
             base = base.where(absence_types.c.code.in_(absence_type_codes))
         if from_date is not None:
-            base = base.where(
-                or_(requests.c.ends_on.is_(None), requests.c.ends_on >= from_date)
-            )
+            base = base.where(or_(requests.c.ends_on.is_(None), requests.c.ends_on >= from_date))
         if to_date is not None:
-            base = base.where(
-                or_(requests.c.starts_on.is_(None), requests.c.starts_on <= to_date)
-            )
+            base = base.where(or_(requests.c.starts_on.is_(None), requests.c.starts_on <= to_date))
         total = int(
             self._session.execute(select(func.count()).select_from(base.subquery())).scalar_one()
         )
@@ -96,11 +92,53 @@ class SqlAgentRequestReadModel(AgentRequestReadModel):
             if column is None:
                 raise ApplicationError("validation_failed", status=422)
             base = base.order_by(column.desc() if descending else column.asc())
-        rows = self._session.execute(
-            base.limit(page_size).offset((page - 1) * page_size)
-        ).all()
+        rows = self._session.execute(base.limit(page_size).offset((page - 1) * page_size)).all()
         items = [_row_to_item(row) for row in rows]
         return items, total
+
+    def employee_balances(
+        self,
+        *,
+        organization_id: UUID,
+        employee_id: UUID,
+        period_year: int,
+    ) -> list[dict[str, Any]]:
+        rows = self._session.execute(
+            select(
+                absence_types.c.code.label("absence_type"),
+                leave_balances.c.unit,
+                leave_balances.c.entitlement_days,
+                leave_balances.c.carried_over_days,
+                leave_balances.c.used_days,
+                leave_balances.c.pending_days,
+                leave_balances.c.adjustment_days,
+                leave_balances.c.expires_at,
+            )
+            .select_from(
+                leave_balances.join(
+                    absence_types, leave_balances.c.absence_type_id == absence_types.c.id
+                )
+            )
+            .where(
+                leave_balances.c.organization_id == organization_id,
+                leave_balances.c.employee_id == employee_id,
+                leave_balances.c.period_year == period_year,
+            )
+            .order_by(absence_types.c.code)
+        ).all()
+        return [
+            {
+                "absence_type": row._mapping["absence_type"],
+                "unit": row._mapping["unit"],
+                "entitlement_days": row._mapping["entitlement_days"],
+                "carried_over_days": row._mapping["carried_over_days"],
+                "used_days": row._mapping["used_days"],
+                "pending_days": row._mapping["pending_days"],
+                "adjustment_days": row._mapping["adjustment_days"],
+                "expires_at": row._mapping["expires_at"],
+            }
+            for row in rows
+        ]
 
 
 def _row_to_item(row: Any) -> dict[str, Any]:

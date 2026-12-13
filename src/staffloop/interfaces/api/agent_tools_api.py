@@ -30,9 +30,7 @@ class AgentToolRequest(BaseModel):
     arguments: dict[str, Any] = Field(default_factory=dict)
     dry_run: bool = False
     confirm_token: str | None = Field(default=None, max_length=512)
-    preview_hash: str | None = Field(
-        default=None, pattern=r"^sha256:[a-f0-9]{64}$"
-    )
+    preview_hash: str | None = Field(default=None, pattern=r"^sha256:[a-f0-9]{64}$")
 
 
 def get_agent_principal(
@@ -45,9 +43,7 @@ def get_agent_principal(
     if scheme.lower() != "bearer" or not raw:
         raise AuthenticationFailed("authentication_required")
     use_case = AuthenticateAgentToken(uow_factory, clock=clock)
-    return use_case.execute(
-        raw_token=raw.strip(), request_id=request.state.request_id
-    )
+    return use_case.execute(raw_token=raw.strip(), request_id=request.state.request_id)
 
 
 CurrentAgent = Annotated[AgentPrincipal, Depends(get_agent_principal)]

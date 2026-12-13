@@ -43,3 +43,11 @@ class AgentRequestReadModel(Protocol):
         page_size: int,
         sort: str | None,
     ) -> tuple[list[dict[str, Any]], int]: ...
+
+    def employee_balances(
+        self,
+        *,
+        organization_id: UUID,
+        employee_id: UUID,
+        period_year: int,
+    ) -> list[dict[str, Any]]: ...

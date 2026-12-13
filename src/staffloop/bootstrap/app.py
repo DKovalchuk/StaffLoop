@@ -8,8 +8,13 @@ from zoneinfo import ZoneInfo
 
 from fastapi import FastAPI, Request
 
+from staffloop.application.agent_tools.availability import (
+    CheckAvailabilityTool,
+    SuggestAlternativesTool,
+)
 from staffloop.application.agent_tools.confirm_tokens import ConfirmTokenService
 from staffloop.application.agent_tools.contracts import ToolRegistry
+from staffloop.application.agent_tools.get_balance import GetBalanceTool
 from staffloop.application.agent_tools.list_requests import ListRequestsTool
 from staffloop.bootstrap.settings import Settings, get_settings
 from staffloop.core.clock import SystemClock
@@ -55,9 +60,22 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         app.state.agent_tools.register(
             ListRequestsTool(app.state.uow_factory, clock=app.state.clock)
         )
-        app.state.confirm_tokens = ConfirmTokenService(
-            app.state.uow_factory, clock=app.state.clock
+        app.state.agent_tools.register(GetBalanceTool(app.state.uow_factory, clock=app.state.clock))
+        app.state.agent_tools.register(
+            CheckAvailabilityTool(
+                app.state.uow_factory,
+                clock=app.state.clock,
+                policies=app.state.policies,
+            )
         )
+        app.state.agent_tools.register(
+            SuggestAlternativesTool(
+                app.state.uow_factory,
+                clock=app.state.clock,
+                policies=app.state.policies,
+            )
+        )
+        app.state.confirm_tokens = ConfirmTokenService(app.state.uow_factory, clock=app.state.clock)
     else:
         app.state.confirm_tokens = None
     app.include_router(health_router)

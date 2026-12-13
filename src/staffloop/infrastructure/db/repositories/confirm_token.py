@@ -72,9 +72,7 @@ class SqlConfirmTokenRepository(ConfirmTokenRepository):
 
     def find_by_hash(self, token_hash: str) -> ConfirmToken | None:
         row = self._session.execute(
-            select(agent_confirm_tokens).where(
-                agent_confirm_tokens.c.token_hash == token_hash
-            )
+            select(agent_confirm_tokens).where(agent_confirm_tokens.c.token_hash == token_hash)
         ).one_or_none()
         return _to_domain(row) if row is not None else None
 

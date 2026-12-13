@@ -199,9 +199,7 @@ def test_list_requests_is_scoped_and_audited(seeded: MigratedDb) -> None:
             client, str(manager_token["token"]), {"scope": "team", "page": 1, "page_size": 20}
         )
         assert team.status_code == 200, team.text
-        assert any(
-            item["request_id"] == request_id for item in team.json()["result"]["items"]
-        )
+        assert any(item["request_id"] == request_id for item in team.json()["result"]["items"])
 
         company = tool_call(
             client, str(employee_token["token"]), {"scope": "company", "page": 1, "page_size": 20}
@@ -359,3 +357,111 @@ def test_confirm_token_is_single_use_bound_and_expiring(seeded: MigratedDb) -> N
             subject_user_id=subject,
         )
     assert mismatch.value.code == "preview_mismatch"
+
+
+def test_get_balance_is_scoped(seeded: MigratedDb) -> None:
+    from staffloop.bootstrap.seed.employment import employee_id
+
+    grant_agent_administrator(seeded.engine)
+    with agent_client(seeded) as client:
+        owner_csrf = login(client, OWNER)
+        employee_token = issue_token(
+            client, owner_csrf, user=EMPLOYEE, scopes=["employee"], key="agent-balance-emp"
+        )
+        manager_token = issue_token(
+            client,
+            owner_csrf,
+            user=MANAGER,
+            scopes=["employee", "manager"],
+            key="agent-balance-mgr",
+        )
+
+        own = client.post(
+            "/api/v1/agent/tools/get_balance",
+            json={"arguments": {"absence_type": "annual"}, "dry_run": False},
+            headers={"Authorization": f"Bearer {employee_token['token']}"},
+        )
+        assert own.status_code == 200, own.text
+        body = own.json()["result"]
+        assert body["employee_id"] == str(employee_id(EMPLOYEE))
+        assert body["policy_id"] == "accrual"
+        assert body["balances"]
+        assert all(item["absence_type"] == "annual" for item in body["balances"])
+        assert body["balances"][0]["available"] >= 0
+
+        other = client.post(
+            "/api/v1/agent/tools/get_balance",
+            json={
+                "arguments": {"employee_id": str(employee_id(5)), "absence_type": "annual"},
+                "dry_run": False,
+            },
+            headers={"Authorization": f"Bearer {employee_token['token']}"},
+        )
+        assert other.status_code == 403
+
+        team = client.post(
+            "/api/v1/agent/tools/get_balance",
+            json={
+                "arguments": {"employee_id": str(employee_id(5)), "absence_type": "annual"},
+                "dry_run": False,
+            },
+            headers={"Authorization": f"Bearer {manager_token['token']}"},
+        )
+        assert team.status_code == 200, team.text
+        assert team.json()["result"]["employee_id"] == str(employee_id(5))
+
+
+def test_check_availability_and_alternatives(seeded: MigratedDb) -> None:
+    grant_agent_administrator(seeded.engine)
+    with agent_client(seeded) as client:
+        owner_csrf = login(client, OWNER)
+        token = issue_token(
+            client, owner_csrf, user=EMPLOYEE, scopes=["employee"], key="agent-availability"
+        )
+        headers = {"Authorization": f"Bearer {token['token']}"}
+
+        availability = client.post(
+            "/api/v1/agent/tools/check_availability",
+            json={
+                "arguments": {
+                    "date_range": {"start_date": "2026-08-17", "end_date": "2026-08-20"},
+                    "absence_type": "annual",
+                },
+                "dry_run": False,
+            },
+            headers=headers,
+        )
+        assert availability.status_code == 200, availability.text
+        result = availability.json()["result"]
+        assert result["date_range"] == {"start_date": "2026-08-17", "end_date": "2026-08-20"}
+        assert result["timezone"] == "Europe/Chisinau"
+        assert result["calendar_days"] == 4
+        assert result["working_days"] >= 1
+        assert result["coverage"]["status"] in {"covered", "at_risk", "uncovered"}
+        assert result["policy_id"] == "leave_approval"
+        assert result["policy_version"] == 1
+
+        alternatives = client.post(
+            "/api/v1/agent/tools/suggest_alternatives",
+            json={
+                "arguments": {
+                    "absence_type": "annual",
+                    "date_range": {"start_date": "2026-08-17", "end_date": "2026-08-20"},
+                    "limit": 3,
+                },
+                "dry_run": False,
+            },
+            headers=headers,
+        )
+        assert alternatives.status_code == 200, alternatives.text
+        body = alternatives.json()["result"]
+        assert body["requested_range"] == {
+            "start_date": "2026-08-17",
+            "end_date": "2026-08-20",
+        }
+        assert body["deterministic"] is True
+        assert len(body["alternatives"]) <= 3
+        for item in body["alternatives"]:
+            assert 1 <= item["rank"] <= 3
+            assert item["coverage_status"] in {"covered", "at_risk", "uncovered"}
+            assert item["days"] >= 0
