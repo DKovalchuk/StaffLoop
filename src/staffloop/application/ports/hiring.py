@@ -7,6 +7,7 @@ are intentionally small: the engine consumes value objects, not ORM rows.
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from datetime import date, datetime
 from typing import Any, Protocol
 from uuid import UUID
@@ -18,6 +19,23 @@ from staffloop.domain.hiring.onboarding import OnboardingTask
 from staffloop.domain.hiring.requisition import Requisition
 from staffloop.domain.people.employee import Employee
 from staffloop.domain.shared.value_objects import DateRange
+
+
+@dataclass(frozen=True, slots=True)
+class HiringOption:
+    """One ``value``/``label`` pair for a server-rendered select."""
+
+    value: str
+    label: str
+
+
+@dataclass(frozen=True, slots=True)
+class RequisitionFormOptions:
+    """Choices the F-08 wizard renders; they are read data, not a second rule source."""
+
+    org_units: tuple[HiringOption, ...] = ()
+    positions: tuple[HiringOption, ...] = ()
+    managers: tuple[HiringOption, ...] = ()
 
 
 class RequisitionRepository(Protocol):
@@ -38,6 +56,10 @@ class RequisitionRepository(Protocol):
     ) -> tuple[list[Requisition], int]: ...
 
     def filled_counts(self, requisition_ids: list[UUID]) -> dict[UUID, int]: ...
+
+    def candidate_counts(self, requisition_ids: list[UUID]) -> dict[UUID, int]: ...
+
+    def form_options(self, *, organization_id: UUID) -> RequisitionFormOptions: ...
 
     def next_code(self, *, organization_id: UUID, year: int) -> str: ...
 

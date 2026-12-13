@@ -1,0 +1,76 @@
+{% from "components/icon.html" import icon %}
+<div id="requisition-wizard" class="card" data-testid="requisition-step1" aria-labelledby="requisition-wizard-title">
+  <div class="card__head">
+    <h2 id="requisition-wizard-title" class="card__title">{{ t("hiring.wizard.title") }}</h2>
+    <span class="muted">{{ t("hiring.wizard.step1") }}</span>
+  </div>
+
+  {% if form_errors %}
+    <div class="alert alert--danger" role="alert" tabindex="-1" id="requisition-form-errors">
+      <span class="alert__icon">{{ icon("alert", 18) }}</span>
+      <div>
+        <p class="alert__title">{{ t("hiring.form.error_title") }}</p>
+        <ul class="error-list">{% for message in form_errors %}<li>{{ message }}</li>{% endfor %}</ul>
+      </div>
+    </div>
+  {% endif %}
+
+  <form method="post" action="/hr/requisitions" class="stack"
+        hx-post="/hr/requisitions" hx-target="#requisition-wizard" hx-swap="outerHTML"
+        hx-headers='{"X-CSRF-Token": "{{ csrf_token }}"}'
+        hx-disabled-elt="find button[type=submit]">
+    <input type="hidden" name="_csrf" value="{{ csrf_token }}">
+    <input type="hidden" name="_step" value="1">
+
+    <div class="field">
+      <label class="field__label" for="requisition-title">{{ t("hiring.form.title") }}</label>
+      <input class="input" id="requisition-title" name="title" type="text" required
+             minlength="3" maxlength="200" value="{{ form_values.get('title', '') }}"
+             {% if form_errors %}aria-invalid="true" aria-describedby="requisition-form-errors"{% endif %}>
+    </div>
+
+    <div class="field-row">
+      <div class="field">
+        <label class="field__label" for="requisition-unit">{{ t("hiring.form.org_unit") }}</label>
+        <select class="select" id="requisition-unit" name="org_unit_id" required
+                {% if form_errors %}aria-invalid="true" aria-describedby="requisition-form-errors"{% endif %}>
+          <option value="">{{ t("hiring.form.select_placeholder") }}</option>
+          {% for option in options.org_units %}
+            <option value="{{ option.value }}" {% if form_values.get('org_unit_id') == option.value %}selected{% endif %}>{{ option.label }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="field">
+        <label class="field__label" for="requisition-position">{{ t("hiring.form.position") }}</label>
+        <select class="select" id="requisition-position" name="position_id" required
+                {% if form_errors %}aria-invalid="true" aria-describedby="requisition-form-errors"{% endif %}>
+          <option value="">{{ t("hiring.form.select_placeholder") }}</option>
+          {% for option in options.positions %}
+            <option value="{{ option.value }}" {% if form_values.get('position_id') == option.value %}selected{% endif %}>{{ option.label }}</option>
+          {% endfor %}
+        </select>
+      </div>
+    </div>
+
+    <div class="field-row">
+      <div class="field">
+        <label class="field__label" for="requisition-headcount">{{ t("hiring.form.headcount") }}</label>
+        <input class="input" id="requisition-headcount" name="headcount" type="number"
+               min="1" max="10" step="1" required value="{{ form_values.get('headcount', '1') }}"
+               {% if form_errors %}aria-invalid="true" aria-describedby="requisition-form-errors"{% endif %}>
+      </div>
+      <div class="field">
+        <label class="field__label" for="requisition-term">{{ t("hiring.form.term_type") }}</label>
+        <select class="select" id="requisition-term" name="term_type" required
+                {% if form_errors %}aria-invalid="true" aria-describedby="requisition-form-errors"{% endif %}>
+          <option value="">{{ t("hiring.form.select_placeholder") }}</option>
+          {% for code in term_types %}
+            <option value="{{ code }}" {% if form_values.get('term_type') == code %}selected{% endif %}>{{ t("hiring.term_type." ~ code) }}</option>
+          {% endfor %}
+        </select>
+      </div>
+    </div>
+
+    <button class="btn btn--primary" type="submit">{{ t("hiring.wizard.next") }}</button>
+  </form>
+</div>
