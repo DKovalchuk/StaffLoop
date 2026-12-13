@@ -19,6 +19,7 @@ from fastapi import APIRouter, Form, Request
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
 
 from staffloop.application.hiring.pipeline import (
+    CreateCandidate,
     CreateRequisition,
     ListCandidates,
     ListRequisitions,
@@ -51,6 +52,8 @@ CANDIDATE_BOARD_STATUSES = tuple(
 CANDIDATE_FRAGMENTS = {
     "candidates.board": "partials/hiring/candidate_board.html",
 }
+CANDIDATE_SOURCES = ("referral", "careers_page", "agency", "other")
+_EMAIL = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 FRAGMENTS = {
     "requisitions.list": "partials/hiring/requisition_list.html",
     "requisitions.form": "partials/hiring/requisition_step1.html",
@@ -431,12 +434,22 @@ def _candidate_board(
     )
     items = board["items"] if isinstance(board["items"], list) else []
     counts = board["counts"] if isinstance(board["counts"], dict) else {}
-    return {"items": items, "counts": counts}
+    requisitions = board["requisitions"] if isinstance(board["requisitions"], list) else []
+    return {"items": items, "counts": counts, "requisitions": requisitions}
 
 
-def _candidate_context(board: dict[str, Any], *, status_filter: str | None) -> dict[str, Any]:
+def _candidate_context(
+    board: dict[str, Any],
+    ui: UiContext,
+    *,
+    status_filter: str | None,
+    values: dict[str, str] | None = None,
+    errors: list[str] | None = None,
+    idempotency_key: str | None = None,
+) -> dict[str, Any]:
     items = board["items"]
     counts = board["counts"]
+    codes = list(dict.fromkeys(errors or []))
     rejected_status = CandidateStatus.REJECTED.value
     columns = [
         {
@@ -462,6 +475,16 @@ def _candidate_context(board: dict[str, Any], *, status_filter: str | None) -> d
         "status_filter": status_filter or "",
         "board_statuses": CANDIDATE_BOARD_STATUSES,
         "all_statuses": CANDIDATE_ALL_STATUSES,
+        "requisitions": board["requisitions"],
+        "sources": CANDIDATE_SOURCES,
+        "form_values": values or {},
+        "form_errors": [
+            ui.translator.t(f"hiring.candidates.error.{code}")
+            if ui.translator.has(f"hiring.candidates.error.{code}")
+            else ui.translator.t("hiring.candidates.error.generic")
+            for code in codes
+        ],
+        "idempotency_key": idempotency_key or uuid4().hex,
     }
 
 
@@ -483,7 +506,7 @@ def candidates_page(request: Request, current: RequiredDep) -> Response:
     if fragment is not None and fragment not in CANDIDATE_FRAGMENTS:
         raise ApplicationError("unknown_fragment", status=422)
     context = _candidate_context(
-        _candidate_board(request, current, status=status), status_filter=status
+        _candidate_board(request, current, status=status), ui, status_filter=status
     )
     if fragment is not None:
         return render(
@@ -499,6 +522,128 @@ def candidates_page(request: Request, current: RequiredDep) -> Response:
         active=CANDIDATES_ACTIVE,
         context=context,
     )
+
+
+def _candidate_errors(values: dict[str, str], options: Any) -> list[str]:
+    errors: list[str] = []
+    if not 1 <= len(values["first_name"].strip()) <= 100:
+        errors.append("first_name")
+    if not 1 <= len(values["last_name"].strip()) <= 100:
+        errors.append("last_name")
+    if not _EMAIL.match(values["email"].strip()):
+        errors.append("email")
+    if values["source"] not in CANDIDATE_SOURCES:
+        errors.append("source")
+    if _label({"requisitions": options}, "requisitions", values["requisition_id"]) == "":
+        errors.append("requisition")
+    if len(values["phone"]) > 32:
+        errors.append("phone")
+    return errors
+
+
+def _render_candidate_form(
+    request: Request,
+    ui: UiContext,
+    current: SessionContext,
+    context: dict[str, Any],
+    *,
+    status_code: int = 200,
+) -> Response:
+    if request.headers.get("HX-Request") == "true":
+        return render(
+            request,
+            "partials/hiring/candidate_form.html",
+            _candidate_shell(request, ui, current, context),
+            status_code=status_code,
+        )
+    return render_page(
+        request,
+        ui,
+        "pages/hiring/candidates.html",
+        current=current,
+        active=CANDIDATES_ACTIVE,
+        context=context,
+        status_code=status_code,
+    )
+
+
+@router.post(CANDIDATES_ACTIVE)
+def candidates_create(
+    request: Request,
+    current: RequiredDep,
+    clock: ClockDep,
+    uow: UowDep,
+    first_name: Annotated[str, Form()] = "",
+    last_name: Annotated[str, Form()] = "",
+    email: Annotated[str, Form()] = "",
+    source: Annotated[str, Form()] = "",
+    requisition_id: Annotated[str, Form()] = "",
+    phone: Annotated[str, Form()] = "",
+    csrf: Annotated[str, Form(alias="_csrf")] = "",
+    idempotency_key: Annotated[str, Form(alias="_idempotency_key")] = "",
+) -> Response:
+    ui = _ui(request, current)
+    if not _csrf_ok(request, current, csrf):
+        raise AuthenticationFailed("csrf_failed", status=403)
+    values = {
+        "first_name": first_name,
+        "last_name": last_name,
+        "email": email,
+        "source": source,
+        "requisition_id": requisition_id,
+        "phone": phone,
+    }
+    board = _candidate_board(request, current, status=None)
+    errors = _candidate_errors(values, board["requisitions"])
+    if errors:
+        context = _candidate_context(board, ui, status_filter=None, values=values, errors=errors)
+        return _render_candidate_form(request, ui, current, context, status_code=422)
+    key = idempotency_key or request.headers.get("Idempotency-Key", "")
+    if not _IDEMPOTENCY.match(key):
+        raise ApplicationError("invalid_idempotency_key", status=400)
+    body: dict[str, object] = {
+        "requisition_id": requisition_id,
+        "first_name": first_name.strip(),
+        "last_name": last_name.strip(),
+        "email": email.strip(),
+        "phone": phone or None,
+        "source": source,
+        "cv_document_id": None,
+        "locale": ui.locale,
+        "profile": None,
+    }
+    try:
+        CreateCandidate(uow, clock=clock).execute(
+            actor_user_id=current.profile.user_id,
+            requisition_id=UUID(requisition_id),
+            first_name=first_name.strip(),
+            last_name=last_name.strip(),
+            email=email.strip(),
+            phone=phone or None,
+            source=source,
+            locale=ui.locale,
+            profile=None,
+            idempotency_key=key,
+            request_hash=canonical_request_hash("POST", request.url.path, body),
+            method="POST",
+            path=request.url.path,
+            request_id=request.state.request_id,
+        )
+    except DomainError as exc:
+        code = exc.code if ui.translator.has(f"hiring.candidates.error.{exc.code}") else "generic"
+        context = _candidate_context(
+            board,
+            ui,
+            status_filter=None,
+            values=values,
+            errors=[code],
+            idempotency_key=key,
+        )
+        return _render_candidate_form(request, ui, current, context, status_code=_status_for(exc))
+    location = f"{CANDIDATES_ACTIVE}?flash=candidate_created"
+    if request.headers.get("HX-Request") == "true":
+        return Response(status_code=204, headers={"HX-Redirect": location})
+    return RedirectResponse(location, status_code=303)
 
 
 __all__ = ["router"]

@@ -1,0 +1,83 @@
+{% from "components/icon.html" import icon %}
+<section class="card" id="candidate-form" data-testid="candidate-form" aria-labelledby="candidate-form-title">
+  <div class="card__head">
+    <h2 id="candidate-form-title" class="card__title">{{ t("hiring.candidates.form.title") }}</h2>
+  </div>
+
+  {% if form_errors %}
+    <div class="alert alert--danger" role="alert" tabindex="-1" id="candidate-form-errors">
+      <span class="alert__icon">{{ icon("alert", 18) }}</span>
+      <div>
+        <p class="alert__title">{{ t("hiring.form.error_title") }}</p>
+        <ul class="error-list">{% for message in form_errors %}<li>{{ message }}</li>{% endfor %}</ul>
+      </div>
+    </div>
+  {% endif %}
+
+  {% if not requisitions %}
+    <p class="empty__hint">{{ t("hiring.candidates.form.no_requisitions") }}</p>
+  {% endif %}
+
+  <form method="post" action="/hr/candidates" class="stack"
+        hx-post="/hr/candidates" hx-target="#candidate-form" hx-swap="outerHTML"
+        hx-headers='{"X-CSRF-Token": "{{ csrf_token }}", "Idempotency-Key": "{{ idempotency_key }}"}'
+        hx-disabled-elt="find button[type=submit]">
+    <input type="hidden" name="_csrf" value="{{ csrf_token }}">
+    <input type="hidden" name="_idempotency_key" value="{{ idempotency_key }}">
+
+    <div class="field-row">
+      <div class="field">
+        <label class="field__label" for="candidate-first-name">{{ t("hiring.candidates.form.first_name") }}</label>
+        <input class="input" id="candidate-first-name" name="first_name" type="text" required
+               maxlength="100" value="{{ form_values.get('first_name', '') }}"
+               {% if form_errors %}aria-invalid="true" aria-describedby="candidate-form-errors"{% endif %}>
+      </div>
+      <div class="field">
+        <label class="field__label" for="candidate-last-name">{{ t("hiring.candidates.form.last_name") }}</label>
+        <input class="input" id="candidate-last-name" name="last_name" type="text" required
+               maxlength="100" value="{{ form_values.get('last_name', '') }}"
+               {% if form_errors %}aria-invalid="true" aria-describedby="candidate-form-errors"{% endif %}>
+      </div>
+    </div>
+
+    <div class="field-row">
+      <div class="field">
+        <label class="field__label" for="candidate-email">{{ t("hiring.candidates.form.email") }}</label>
+        <input class="input" id="candidate-email" name="email" type="email" required
+               maxlength="254" value="{{ form_values.get('email', '') }}"
+               {% if form_errors %}aria-invalid="true" aria-describedby="candidate-form-errors"{% endif %}>
+      </div>
+      <div class="field">
+        <label class="field__label" for="candidate-phone">{{ t("hiring.candidates.form.phone") }} <span class="muted">({{ t("hiring.form.optional") }})</span></label>
+        <input class="input" id="candidate-phone" name="phone" type="tel" maxlength="32"
+               value="{{ form_values.get('phone', '') }}"
+               {% if form_errors %}aria-invalid="true" aria-describedby="candidate-form-errors"{% endif %}>
+      </div>
+    </div>
+
+    <div class="field-row">
+      <div class="field">
+        <label class="field__label" for="candidate-source">{{ t("hiring.candidates.form.source") }}</label>
+        <select class="select" id="candidate-source" name="source" required
+                {% if form_errors %}aria-invalid="true" aria-describedby="candidate-form-errors"{% endif %}>
+          <option value="">{{ t("hiring.form.select_placeholder") }}</option>
+          {% for code in sources %}
+            <option value="{{ code }}" {% if form_values.get('source') == code %}selected{% endif %}>{{ t("hiring.candidates.source." ~ code) }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="field">
+        <label class="field__label" for="candidate-requisition">{{ t("hiring.candidates.form.requisition") }}</label>
+        <select class="select" id="candidate-requisition" name="requisition_id" required
+                {% if form_errors %}aria-invalid="true" aria-describedby="candidate-form-errors"{% endif %}>
+          <option value="">{{ t("hiring.form.select_placeholder") }}</option>
+          {% for option in requisitions %}
+            <option value="{{ option.value }}" {% if form_values.get('requisition_id') == option.value %}selected{% endif %}>{{ option.label }}</option>
+          {% endfor %}
+        </select>
+      </div>
+    </div>
+
+    <button class="btn btn--primary" type="submit" {% if not requisitions %}disabled{% endif %}>{{ t("hiring.candidates.form.submit") }}</button>
+  </form>
+</section>

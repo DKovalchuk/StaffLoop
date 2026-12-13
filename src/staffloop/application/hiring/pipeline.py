@@ -401,6 +401,11 @@ class ListCandidates(HiringUseCase):
                         "counts": uow.candidates.status_counts(
                             organization_id=actor.organization_id
                         ),
+                        "requisitions": [
+                            {"value": str(summary.requisition_id), "label": summary.title}
+                            for summary in summaries.values()
+                            if summary.is_open
+                        ],
                     }
                 self._audit(
                     uow,
