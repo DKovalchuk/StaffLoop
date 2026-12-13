@@ -38,6 +38,11 @@ from staffloop.application.documents.dossier import BuildDossier
 from staffloop.application.documents.exports import BuildPayrollExport
 from staffloop.application.documents.generation import GenerateDocument
 from staffloop.application.documents.hiring import GenerateHiringDocument
+from staffloop.bootstrap.logging import (
+    configure_logging,
+    install_request_logging,
+    log_startup,
+)
 from staffloop.bootstrap.seed import demo_reset
 from staffloop.bootstrap.settings import Settings, get_settings
 from staffloop.core.clock import SystemClock
@@ -127,6 +132,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         if engine is not None and resolved.demo_mode
         else system_clock
     )
+    configure_logging(resolved, lambda: app.state.clock)
     tool_clock = _AppClock(app)
     app.state.tokens = SignedSessionTokenCodec(resolved.secret_key)
     hasher = Argon2idPasswordHasher()
@@ -245,6 +251,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(demo_pages_router)
     app.include_router(trace_pages_router)
     install_error_handlers(app)
+    install_request_logging(app)
     install_tracing(app)
 
     @app.middleware("http")
@@ -260,6 +267,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         response.headers.setdefault("X-Frame-Options", "DENY")
         return response
 
+    log_startup(app)
     return app
 
 

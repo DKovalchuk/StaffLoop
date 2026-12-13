@@ -31,6 +31,8 @@ class Settings(BaseSettings):
     default_locale: Literal["ru", "ro", "en"] = "ru"
     strict_i18n: bool = False
     log_level: str = "INFO"
+    log_format: Literal["json", "pretty"] = "json"
+    git_sha: str = "unknown"
     business_timezone: str = "Europe/Chisinau"
     documents_root: str = "var"
     templates_root: str = "."

@@ -43,7 +43,9 @@ def get_agent_principal(
     if scheme.lower() != "bearer" or not raw:
         raise AuthenticationFailed("authentication_required")
     use_case = AuthenticateAgentToken(uow_factory, clock=clock)
-    return use_case.execute(raw_token=raw.strip(), request_id=request.state.request_id)
+    principal = use_case.execute(raw_token=raw.strip(), request_id=request.state.request_id)
+    request.state.actor_id = str(principal.token.id)
+    return principal
 
 
 CurrentAgent = Annotated[AgentPrincipal, Depends(get_agent_principal)]

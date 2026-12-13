@@ -111,6 +111,7 @@ def auth_login(
             previous_cookie=previous,
             request_id=request.state.request_id,
         )
+    request.state.actor_id = str(result.profile.user_id)
     max_age = max(1, int((result.session.absolute_expires_at - now).total_seconds()))
     _set_session_cookie(
         response, result.cookie_value, secure=request.url.scheme == "https", max_age=max_age
@@ -137,6 +138,7 @@ def auth_logout(
     except AuthenticationFailed:
         current = None
     if current is not None:
+        request.state.actor_id = str(current.profile.user_id)
         require_csrf(request, current)
     Logout(uow_factory, tokens=tokens).execute(
         cookie_value=cookie,
