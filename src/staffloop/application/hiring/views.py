@@ -240,6 +240,7 @@ def candidate_board_view(
         "scorecard_state": state,
         "scorecards_done": submitted,
         "scorecards_total": total,
+        "profile": cv_profile_view(candidate.cv_profile),
     }
 
 

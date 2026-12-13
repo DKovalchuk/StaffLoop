@@ -43,6 +43,8 @@ FLASH_KEYS = {
     "user_toggled": "demo.flash.user_toggled",
     "resignation_created": "resignation.flash.created",
     "candidate_created": "hiring.flash.candidate_created",
+    "candidate_profile_saved": "hiring.candidates.flash.profile_saved",
+    "cv_parsed": "hiring.candidates.flash.cv_parsed",
     "offboarding_task_completed": "offboarding.flash.task_completed",
     "requisition_created": "hiring.flash.created",
 }

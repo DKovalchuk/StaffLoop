@@ -19,10 +19,12 @@ from fastapi import APIRouter, Form, Request
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
 
 from staffloop.application.hiring.pipeline import (
+    AttachManualProfile,
     CreateCandidate,
     CreateRequisition,
     ListCandidates,
     ListRequisitions,
+    ParseCv,
 )
 from staffloop.application.identity.authenticate import SessionContext
 from staffloop.application.ports.identity import ApplicationError, AuthenticationFailed
@@ -446,11 +448,22 @@ def _candidate_context(
     values: dict[str, str] | None = None,
     errors: list[str] | None = None,
     idempotency_key: str | None = None,
+    candidate_id: str | None = None,
+    offline: bool = False,
+    profile_values: dict[str, str] | None = None,
+    profile_errors: list[str] | None = None,
+    profile_key: str | None = None,
 ) -> dict[str, Any]:
     items = board["items"]
     counts = board["counts"]
     codes = list(dict.fromkeys(errors or []))
+    profile_codes = list(dict.fromkeys(profile_errors or []))
     rejected_status = CandidateStatus.REJECTED.value
+    selected = (
+        next((item for item in items if item.get("id") == candidate_id), None)
+        if candidate_id
+        else None
+    )
     columns = [
         {
             "status": status,
@@ -485,6 +498,16 @@ def _candidate_context(
             for code in codes
         ],
         "idempotency_key": idempotency_key or uuid4().hex,
+        "selected": selected,
+        "profile_offline": offline,
+        "profile_values": profile_values or {},
+        "profile_key": profile_key or uuid4().hex,
+        "profile_errors": [
+            ui.translator.t(f"hiring.candidates.error.{code}")
+            if ui.translator.has(f"hiring.candidates.error.{code}")
+            else ui.translator.t("hiring.candidates.error.profile_generic")
+            for code in profile_codes
+        ],
     }
 
 
@@ -500,13 +523,25 @@ def _candidate_shell(
 def candidates_page(request: Request, current: RequiredDep) -> Response:
     ui = _ui(request, current)
     status = request.query_params.get("status") or None
+    candidate_id = request.query_params.get("candidate_id") or None
     if status is not None and status not in CANDIDATE_ALL_STATUSES:
         raise ApplicationError("validation_failed", status=422)
+    if candidate_id is not None:
+        status = None
     fragment = request.query_params.get("fragment")
     if fragment is not None and fragment not in CANDIDATE_FRAGMENTS:
         raise ApplicationError("unknown_fragment", status=422)
+    board = _candidate_board(request, current, status=status)
+    if candidate_id is not None and not any(
+        item.get("id") == candidate_id for item in board["items"]
+    ):
+        raise ApplicationError("not_found", status=404)
     context = _candidate_context(
-        _candidate_board(request, current, status=status), ui, status_filter=status
+        board,
+        ui,
+        status_filter=status,
+        candidate_id=candidate_id,
+        offline=request.app.state.settings.offline,
     )
     if fragment is not None:
         return render(
@@ -644,6 +679,200 @@ def candidates_create(
     if request.headers.get("HX-Request") == "true":
         return Response(status_code=204, headers={"HX-Redirect": location})
     return RedirectResponse(location, status_code=303)
+
+
+def _split_skills(value: str) -> tuple[str, ...]:
+    return tuple(part.strip() for part in re.split(r"[,;\n]+", value) if part.strip())
+
+
+def _profile_errors(values: dict[str, str]) -> list[str]:
+    errors: list[str] = []
+    if not 1 <= len(values["current_role"].strip()) <= 200:
+        errors.append("profile_role")
+    try:
+        years = int(values["years"])
+    except (TypeError, ValueError):
+        years = -1
+    if not 0 <= years <= 60:
+        errors.append("profile_years")
+    skills = _split_skills(values["skills"])
+    if not skills or len(skills) > 20 or any(len(skill) > 100 for skill in skills):
+        errors.append("profile_skills")
+    if not 1 <= len(values["notes"].strip()) <= 3000:
+        errors.append("profile_notes")
+    return errors
+
+
+def _candidate_profile_error(
+    request: Request,
+    ui: UiContext,
+    current: SessionContext,
+    board: dict[str, Any],
+    candidate_id: UUID,
+    *,
+    values: dict[str, str],
+    codes: list[str],
+    status_code: int,
+    key: str | None = None,
+) -> Response:
+    context = _candidate_context(
+        board,
+        ui,
+        status_filter=None,
+        candidate_id=str(candidate_id),
+        offline=request.app.state.settings.offline,
+        profile_values=values,
+        profile_errors=codes,
+        profile_key=key,
+    )
+    return render_page(
+        request,
+        ui,
+        "pages/hiring/candidates.html",
+        current=current,
+        active=CANDIDATES_ACTIVE,
+        context=context,
+        status_code=status_code,
+    )
+
+
+@router.post("/hr/candidates/{candidate_id}/profile")
+def candidate_profile_create(
+    request: Request,
+    current: RequiredDep,
+    clock: ClockDep,
+    uow: UowDep,
+    candidate_id: UUID,
+    current_role: Annotated[str, Form()] = "",
+    years: Annotated[str, Form()] = "",
+    skills: Annotated[str, Form()] = "",
+    notes: Annotated[str, Form()] = "",
+    csrf: Annotated[str, Form(alias="_csrf")] = "",
+    idempotency_key: Annotated[str, Form(alias="_idempotency_key")] = "",
+) -> Response:
+    ui = _ui(request, current)
+    if not _csrf_ok(request, current, csrf):
+        raise AuthenticationFailed("csrf_failed", status=403)
+    values = {
+        "current_role": current_role,
+        "years": years,
+        "skills": skills,
+        "notes": notes,
+    }
+    board = _candidate_board(request, current, status=None)
+    if not any(item.get("id") == str(candidate_id) for item in board["items"]):
+        raise ApplicationError("not_found", status=404)
+    errors = _profile_errors(values)
+    if errors:
+        return _candidate_profile_error(
+            request, ui, current, board, candidate_id, values=values, codes=errors, status_code=422
+        )
+    key = idempotency_key or request.headers.get("Idempotency-Key", "")
+    if not _IDEMPOTENCY.match(key):
+        raise ApplicationError("invalid_idempotency_key", status=400)
+    skill_list = _split_skills(skills)
+    body: dict[str, object] = {
+        "current_role": current_role.strip(),
+        "years": int(years),
+        "skills": list(skill_list),
+        "notes": notes.strip(),
+    }
+    try:
+        AttachManualProfile(uow, clock=clock).execute(
+            actor_user_id=current.profile.user_id,
+            candidate_id=candidate_id,
+            current_role=current_role.strip(),
+            years=int(years),
+            skills=skill_list,
+            notes=notes.strip(),
+            idempotency_key=key,
+            request_hash=canonical_request_hash("POST", request.url.path, body),
+            method="POST",
+            path=request.url.path,
+            request_id=request.state.request_id,
+        )
+    except DomainError as exc:
+        code = (
+            exc.code
+            if ui.translator.has(f"hiring.candidates.error.{exc.code}")
+            else "profile_generic"
+        )
+        return _candidate_profile_error(
+            request,
+            ui,
+            current,
+            board,
+            candidate_id,
+            values=values,
+            codes=[code],
+            status_code=_status_for(exc),
+            key=key,
+        )
+    return RedirectResponse(
+        f"{CANDIDATES_ACTIVE}?candidate_id={candidate_id}&flash=candidate_profile_saved",
+        status_code=303,
+    )
+
+
+@router.post("/hr/candidates/{candidate_id}/parse-cv")
+def candidate_parse_cv(
+    request: Request,
+    current: RequiredDep,
+    clock: ClockDep,
+    uow: UowDep,
+    candidate_id: UUID,
+    csrf: Annotated[str, Form(alias="_csrf")] = "",
+    idempotency_key: Annotated[str, Form(alias="_idempotency_key")] = "",
+) -> Response:
+    ui = _ui(request, current)
+    if not _csrf_ok(request, current, csrf):
+        raise AuthenticationFailed("csrf_failed", status=403)
+    key = idempotency_key or request.headers.get("Idempotency-Key", "")
+    if not _IDEMPOTENCY.match(key):
+        raise ApplicationError("invalid_idempotency_key", status=400)
+    board = _candidate_board(request, current, status=None)
+    if not any(item.get("id") == str(candidate_id) for item in board["items"]):
+        raise ApplicationError("not_found", status=404)
+    body: dict[str, object] = {
+        "document_id": None,
+        "advance_to_screening": False,
+        "force_llm": False,
+    }
+    try:
+        ParseCv(uow, clock=clock).execute(
+            actor_user_id=current.profile.user_id,
+            candidate_id=candidate_id,
+            document_id=None,
+            advance_to_screening=False,
+            force_llm=False,
+            offline=bool(request.app.state.settings.offline),
+            idempotency_key=key,
+            request_hash=canonical_request_hash("POST", request.url.path, body),
+            method="POST",
+            path=request.url.path,
+            request_id=request.state.request_id,
+        )
+    except DomainError as exc:
+        code = (
+            exc.code
+            if ui.translator.has(f"hiring.candidates.error.{exc.code}")
+            else "profile_generic"
+        )
+        return _candidate_profile_error(
+            request,
+            ui,
+            current,
+            board,
+            candidate_id,
+            values={},
+            codes=[code],
+            status_code=_status_for(exc),
+            key=key,
+        )
+    return RedirectResponse(
+        f"{CANDIDATES_ACTIVE}?candidate_id={candidate_id}&flash=cv_parsed",
+        status_code=303,
+    )
 
 
 __all__ = ["router"]

@@ -575,6 +575,86 @@ class ParseCv(HiringUseCase):
         return HiringMutation(body=body, status_code=200)
 
 
+class AttachManualProfile(HiringUseCase):
+    """F-10 manual CV entry: attach a citation-free profile to an existing candidate.
+
+    The profile is the human-entered fallback; the domain marks it ``is_manual`` (no
+    citations) and keeps the aggregate in its current status unless the caller advances it.
+    """
+
+    def execute(
+        self,
+        *,
+        actor_user_id: UUID,
+        candidate_id: UUID,
+        current_role: str,
+        years: int,
+        skills: tuple[str, ...],
+        notes: str,
+        idempotency_key: str,
+        request_hash: str,
+        method: str,
+        path: str,
+        request_id: str | None = None,
+    ) -> HiringMutation:
+        now = self._now()
+        with self._uow_factory() as uow:
+            actor = self._require_hr(
+                uow,
+                user_id=actor_user_id,
+                permission=CANDIDATE_MANAGE,
+                now=now,
+                request_id=request_id,
+            )
+            replay = uow.idempotency.begin(
+                organization_id=actor.organization_id,
+                principal_id=actor.user_id,
+                method=method,
+                path=path,
+                key=idempotency_key,
+                request_hash=request_hash,
+                now=now,
+                ttl=self._ttl(),
+            )
+            if replay is not None:
+                return HiringMutation(
+                    body=dict(replay.response_body or {}),
+                    status_code=replay.response_status or 200,
+                    replayed=True,
+                )
+            candidate = uow.candidates.get(candidate_id)
+            if candidate is None:
+                raise ApplicationError("not_found", status=404)
+            profile = CvProfile(
+                summary=notes,
+                skills=skills,
+                experience=({"title": current_role, "years": years},),
+            )
+            loaded_version = candidate.version
+            candidate.attach_profile(profile, now=now, advance=False)
+            uow.candidates.save(candidate, expected_version=loaded_version)
+            self._audit(
+                uow,
+                profile=actor,
+                now=now,
+                action="candidate.profile.manual",
+                entity_type="candidate",
+                entity_id=candidate.id,
+                after_state={"manual": True, "skills": len(skills)},
+                request_id=request_id,
+            )
+            body = candidate_view(candidate)
+            uow.idempotency.complete(
+                principal_id=actor.user_id,
+                key=idempotency_key,
+                response_status=200,
+                response_body=body,
+                now=now,
+            )
+            uow.commit()
+        return HiringMutation(body=body, status_code=200)
+
+
 def _panel_members(
     uow: UnitOfWork, interviewer_employee_ids: tuple[UUID, ...]
 ) -> tuple[InterviewPanelMember, ...]:

@@ -1,0 +1,108 @@
+{% from "components/icon.html" import icon %}
+{% from "components/ui.html" import chip %}
+<section class="card" id="candidate-profile" data-testid="candidate-profile" aria-labelledby="candidate-profile-title">
+  <div class="card__head">
+    <div>
+      <p class="eyebrow">{{ t("hiring.candidates.profile.eyebrow") }}</p>
+      <h2 id="candidate-profile-title" class="card__title">{{ selected.first_name }} {{ selected.last_name }}</h2>
+    </div>
+    <a class="link link--quiet" href="/hr/candidates">{{ t("hiring.candidates.profile.close") }}</a>
+  </div>
+
+  {% if profile_errors %}
+    <div class="alert alert--danger" role="alert" tabindex="-1" id="candidate-profile-errors">
+      <span class="alert__icon">{{ icon("alert", 18) }}</span>
+      <div>
+        <p class="alert__title">{{ t("hiring.form.error_title") }}</p>
+        <ul class="error-list">{% for message in profile_errors %}<li>{{ message }}</li>{% endfor %}</ul>
+      </div>
+    </div>
+  {% endif %}
+
+  {% if profile_offline %}
+    <div class="banner banner--inline" role="status">{{ t("hiring.candidates.profile.offline_notice") }}</div>
+  {% endif %}
+
+  {% if selected.profile %}
+    <dl class="case-facts">
+      <div>
+        <dt>{{ t("hiring.candidates.profile.summary") }}</dt>
+        <dd>{{ selected.profile.summary or "—" }}</dd>
+      </div>
+      <div>
+        <dt>{{ t("hiring.candidates.profile.skills") }}</dt>
+        <dd class="chip-row">
+          {% for skill in selected.profile.skills %}{{ chip(skill, "neutral") }}{% else %}—{% endfor %}
+        </dd>
+      </div>
+      <div>
+        <dt>{{ t("hiring.candidates.profile.experience") }}</dt>
+        <dd>
+          {% for entry in selected.profile.experience %}
+            {{ entry.title }}{% if entry.years is defined %} · {{ entry.years }}{% endif %}{% if not loop.last %}<br>{% endif %}
+          {% else %}—{% endfor %}
+        </dd>
+      </div>
+      <div>
+        <dt>{{ t("hiring.candidates.profile.languages") }}</dt>
+        <dd>{{ selected.profile.languages | join(", ") or "—" }}</dd>
+      </div>
+    </dl>
+
+    {% if selected.profile.citations %}
+      <ul class="reason-list" data-testid="candidate-citations">
+        {% for citation in selected.profile.citations %}
+          <li class="reason">
+            <strong>{{ citation.field }}</strong>: <q>{{ citation.quote }}</q>
+            {% if citation.page %}{{ chip(t("hiring.candidates.profile.page", page=citation.page), "info") }}{% endif %}
+          </li>
+        {% endfor %}
+      </ul>
+    {% else %}
+      <p class="field__hint">{{ t("hiring.candidates.profile.manual") }}</p>
+    {% endif %}
+  {% else %}
+    <p class="empty__hint">{{ t("hiring.candidates.profile.empty") }}</p>
+  {% endif %}
+
+  {% if selected.status in ("applied", "screening") %}
+  {% if not profile_offline %}
+    <form method="post" action="/hr/candidates/{{ selected.id }}/parse-cv" class="stack">
+      <input type="hidden" name="_csrf" value="{{ csrf_token }}">
+      <input type="hidden" name="_idempotency_key" value="{{ profile_key }}">
+      <button class="btn btn--secondary" type="submit">{{ t("hiring.candidates.profile.parse") }}</button>
+    </form>
+  {% endif %}
+
+  <form method="post" action="/hr/candidates/{{ selected.id }}/profile" class="stack"
+        data-testid="manual-profile-form">
+    <input type="hidden" name="_csrf" value="{{ csrf_token }}">
+    <input type="hidden" name="_idempotency_key" value="{{ profile_key }}">
+    <div class="field-row">
+      <div class="field">
+        <label class="field__label" for="profile-current-role">{{ t("hiring.candidates.form.current_role") }}</label>
+        <input class="input" id="profile-current-role" name="current_role" type="text" required
+               maxlength="200" value="{{ profile_values.get('current_role', '') }}">
+      </div>
+      <div class="field">
+        <label class="field__label" for="profile-years">{{ t("hiring.candidates.form.years") }}</label>
+        <input class="input" id="profile-years" name="years" type="number" required
+               min="0" max="60" step="1" value="{{ profile_values.get('years', '') }}">
+      </div>
+    </div>
+    <div class="field">
+      <label class="field__label" for="profile-skills">{{ t("hiring.candidates.form.skills") }}</label>
+      <input class="input" id="profile-skills" name="skills" type="text" required
+             maxlength="2000" value="{{ profile_values.get('skills', '') }}">
+    </div>
+    <div class="field">
+      <label class="field__label" for="profile-notes">{{ t("hiring.candidates.form.notes") }}</label>
+      <textarea class="textarea" id="profile-notes" name="notes" rows="3" required
+                maxlength="3000">{{ profile_values.get('notes', '') }}</textarea>
+    </div>
+    <button class="btn btn--primary" type="submit">{{ t("hiring.candidates.profile.save") }}</button>
+  </form>
+  {% else %}
+    <p class="field__hint">{{ t("hiring.candidates.profile.locked") }}</p>
+  {% endif %}
+</section>
