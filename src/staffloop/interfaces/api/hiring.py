@@ -25,16 +25,18 @@ from staffloop.application.hiring.pipeline import (
     ParseCv,
     SubmitScorecard,
 )
-from staffloop.application.ports.identity import UnitOfWorkFactory
+from staffloop.application.ports.identity import RateLimited, UnitOfWorkFactory
 from staffloop.domain.hiring.candidate import InterviewMode, ProposedSlot, Recommendation
 from staffloop.domain.hiring.cv_profile import Citation, CvProfile
 from staffloop.domain.people.contract import ContractTerm
 from staffloop.infrastructure.availability.calendars import load_holiday_calendar
+from staffloop.infrastructure.security.rate_limit import offer_accept_keys
 from staffloop.interfaces.api.deps import (
     CsrfProtected,
     CurrentSession,
     IdempotencyKey,
     canonical_request_hash,
+    client_ip,
     get_clock,
     get_uow_factory,
 )
@@ -62,6 +64,9 @@ router = APIRouter(prefix="/api/v1", tags=["hiring"])
 
 PageParam = Annotated[int, Query(ge=1)]
 PageSizeParam = Annotated[int, Query(ge=1, le=100)]
+
+OFFER_ACCEPT_LIMIT = 10
+OFFER_ACCEPT_WINDOW_SECONDS = 60
 
 
 def _mutation_response(result: HiringMutation) -> JSONResponse:
@@ -362,6 +367,21 @@ def offer_accept(
     clock: Annotated[Any, Depends(get_clock)],
     uow_factory: Annotated[UnitOfWorkFactory, Depends(get_uow_factory)],
 ) -> JSONResponse:
+    limiter = request.app.state.offer_accept_limiter
+    now = clock.now()
+    token_key, ip_key = offer_accept_keys(token, client_ip(request))
+    for key in (token_key, ip_key):
+        retry_after = limiter.retry_after(
+            key=key,
+            limit=OFFER_ACCEPT_LIMIT,
+            window_seconds=OFFER_ACCEPT_WINDOW_SECONDS,
+            now=now,
+        )
+        if retry_after is not None:
+            raise RateLimited(retry_after)
+    for key in (token_key, ip_key):
+        limiter.record(key=key, now=now)
+
     result = AcceptOffer(
         uow_factory,
         clock=clock,
