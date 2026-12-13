@@ -372,6 +372,7 @@ tasks:
       - "AC-07 assertions hold: OFFLINE=1, no outbound HTTP, no tool calls an LLM, deterministic fallbacks"
       - "T11 checkpoint recorded; the conditional-completion note is removed from SPEC/00 and docs/ROADMAP.md"
       - "golden-set evals green with FakeLLMAdapter; no live LLM call in CI"
+      - "read-tool parity before closing T11b: check_availability multi-employee/org_unit and suggest_alternatives prefer_direction"
     ac: [AC-07, AC-12]
 
   - id: T23

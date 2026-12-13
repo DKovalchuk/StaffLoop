@@ -89,7 +89,7 @@ T20/T21 — после T09/T10 и T11; T22 — после T11, T20, T21; T23–T
 | Срез | Что входит | Зависит от |
 |---|---|---|
 | T11a | **Готово.** Agent-token lifecycle: admin issue/list/revoke, `sl_agent_<id>.<secret>`, SHA-256 at rest, bearer authentication, scope intersection, отзыв при disable | T03, T06 |
-| T11b | **Готово.** Tool gateway `POST /api/v1/agent/tools/{tool}`: envelope, confirm-token store, two-phase, idempotency, audit `agent on_behalf_of`, rate limits, четыре read-only tool | T11a, T04, T05 |
+| T11b | **Основное готово.** Tool gateway `POST /api/v1/agent/tools/{tool}`: envelope, confirm-token store, two-phase, idempotency, audit `agent on_behalf_of`, rate limits, четыре read-only tool; parity multi-employee/org_unit/prefer_direction — T22 | T11a, T04, T05 |
 | T11c | **Готово.** Leave/sick mutation tools: `propose_leave`, `decide_request`, `report_sick` с preview/dry-run, повторной валидацией и idempotent replay | T11b, T06 |
 | T11d | Hiring mutation tools: `schedule_interview`, `submit_scorecard`, `make_offer`, `accept_offer`; offer/CIM-поля ждут T10 | T11b, T08, T10 |
 | T11e | LLM: OpenAI-compatible adapter, structured outputs, offline guard, retry/circuit breaker/timeout/bulkhead, NL intake, explanations, golden set evals | T11b |
