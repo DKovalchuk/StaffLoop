@@ -371,6 +371,12 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   "Parse CV", the F-10 manual form (current role, years, skills, notes) backed by the new
   `AttachManualProfile` use case, and the degraded parse path. The panel is read-only once the
   candidate leaves screening.
+- Hiring interviews UI (T17 slice D1): the candidate page shows the scheduled interview state
+  (slot, mode, panel, sealed scorecard counts) and the F-11 wizard — three ranked slots from the
+  server-side availability engine as radio cards, a 2–3 interviewer multi-select and
+  `onsite`/`video` — creating the interview through the existing `CreateInterview` use case
+  with CSRF and idempotency. The Tier-0 form omits `location` until the API persists it.
+  The blind scorecard forms (F-12) are the next slice.
 ### Changed
 
 - i18n (T12): `tests/unit/test_i18n_usage.py` statically scans Jinja `t("...")` and
