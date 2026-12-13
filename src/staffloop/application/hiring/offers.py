@@ -14,6 +14,7 @@ from decimal import Decimal
 from typing import Any
 from uuid import UUID, uuid4
 
+from staffloop.application.documents.hiring import GenerateHiringDocument
 from staffloop.application.hiring.common import (
     HiringMutation,
     HiringUseCase,
@@ -21,6 +22,7 @@ from staffloop.application.hiring.common import (
     token_hash,
 )
 from staffloop.application.hiring.views import (
+    document_meta_view,
     employee_summary_view,
     lifecycle_task_view,
     offer_view,
@@ -67,9 +69,11 @@ class CreateOffer(HiringUseCase):
         *,
         clock: Clock,
         token_factory: TokenFactory | None = None,
+        documents: GenerateHiringDocument | None = None,
     ) -> None:
         super().__init__(uow_factory, clock=clock)
         self._token_factory = token_factory or RandomTokenFactory()
+        self._documents = documents
 
     def execute(
         self,
@@ -193,10 +197,47 @@ class CreateOffer(HiringUseCase):
                 now=now,
             )
             uow.commit()
+        if self._documents is not None and send:
+            document = self._generate_offer(
+                actor_user_id=actor.user_id,
+                organization_id=actor.organization_id,
+                offer_id=offer.id,
+            )
+            if document is not None:
+                body = offer_view(offer, document=document_meta_view(document))
+                with self._uow_factory() as update:
+                    stored = update.offers.get(offer.id)
+                    if stored is not None:
+                        stored.document_id = document.id
+                        update.offers.save(stored, expected_version=stored.version)
+                        update.commit()
         return HiringMutation(body=body, status_code=201, token=raw_token)
+
+    def _generate_offer(self, *, actor_user_id: UUID, organization_id: UUID, offer_id: UUID) -> Any:
+        assert self._documents is not None
+        try:
+            return self._documents.offer(
+                actor_user_id=actor_user_id,
+                organization_id=organization_id,
+                offer_id=offer_id,
+            )
+        except ApplicationError as error:
+            if error.code == "document_template_not_found":
+                return None
+            raise
 
 
 class AcceptOffer(HiringUseCase):
+    def __init__(
+        self,
+        uow_factory: UnitOfWorkFactory,
+        *,
+        clock: Clock,
+        documents: GenerateHiringDocument | None = None,
+    ) -> None:
+        super().__init__(uow_factory, clock=clock)
+        self._documents = documents
+
     def execute(
         self,
         *,
@@ -449,4 +490,17 @@ class AcceptOffer(HiringUseCase):
                 now=now,
             )
             uow.commit()
+        if self._documents is not None:
+            try:
+                document = self._documents.cim(
+                    actor_user_id=offer.created_by_user_id,
+                    organization_id=offer.organization_id,
+                    employee_id=employee_id,
+                )
+            except ApplicationError as error:
+                if error.code != "document_template_not_found":
+                    raise
+                document = None
+            if document is not None:
+                body["documents"] = [document_meta_view(document)]
         return HiringMutation(body=body, status_code=201)

@@ -32,6 +32,7 @@ from staffloop.application.agent_tools.list_requests import ListRequestsTool
 from staffloop.application.documents.dossier import BuildDossier
 from staffloop.application.documents.exports import BuildPayrollExport
 from staffloop.application.documents.generation import GenerateDocument
+from staffloop.application.documents.hiring import GenerateHiringDocument
 from staffloop.bootstrap.seed import demo_reset
 from staffloop.bootstrap.settings import Settings, get_settings
 from staffloop.core.clock import SystemClock
@@ -192,6 +193,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.build_payroll_export = (
         BuildPayrollExport(app.state.uow_factory, clock=app.state.clock)
         if app.state.uow_factory is not None
+        else None
+    )
+    app.state.hiring_documents = (
+        GenerateHiringDocument(app.state.uow_factory, generator=app.state.document_generation)
+        if app.state.document_generation is not None
         else None
     )
     app.state.catalogs = CatalogSet.load()
