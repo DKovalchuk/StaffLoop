@@ -39,6 +39,9 @@ from staffloop.infrastructure.db.repositories.hiring import (
     SqlOnboardingTaskRepository,
     SqlRequisitionRepository,
 )
+from staffloop.infrastructure.db.repositories.hiring_document_read import (
+    SqlHiringDocumentReadModel,
+)
 from staffloop.infrastructure.db.repositories.idempotency import SqlIdempotencyStore
 from staffloop.infrastructure.db.repositories.notifications import SqlNotificationRepository
 from staffloop.infrastructure.db.repositories.offboarding import (
@@ -84,6 +87,7 @@ class SqlUnitOfWork:
         self.offers = SqlOfferRepository(self._session)
         self.onboarding_tasks = SqlOnboardingTaskRepository(self._session)
         self.scheduling = SqlHiringScheduling(self._session)
+        self.hiring_document_read = SqlHiringDocumentReadModel(self._session)
         self.provisioning = SqlHireProvisioning(self._session)
         self.requests = SqlRequestRepository(self._session)
         self.traces = SqlDecisionTraceRepository(self._session)
