@@ -300,6 +300,9 @@ x-rate-limits:
     switcher (`mode=demo`, `DEMO_MODE=1`) is exempt: it is a local demo control, not a
     credential surface, and the demo script switches personas several times per minute.
   agent_tools: 60 requests/minute/token default; per-tool overrides are listed in SPEC/12_AGENT_TOOLS.yaml
+  public_offer_accept: >
+    10 attempts/minute per offer token and 10/minute per client IP; a limited attempt
+    returns 429 `rate_limited` with `Retry-After` and changes no state.
   llm_parse_cv: 20 requests/hour/user
   exports: 10 requests/hour/user
   response: 429 `rate_limited` with Retry-After and RateLimit-* headers

@@ -348,6 +348,12 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Security
 
+- Public offer acceptance (T14a): `POST /offers/{token}/accept` is limited to 10
+  attempts/minute per offer token and 10/minute per client IP. The limiter is process-local,
+  clock-driven and keyed by SHA-256 of the token, so the raw token is never stored. A limited
+  attempt returns 429 `rate_limited` with `Retry-After`, writes no audit row, changes no state
+  and consumes no token. SPEC/04 x-rate-limits documents the public limit; SPEC_VERSION
+  `1.8.6`.
 - Private repository; no secrets committed; offline demo remains the default.
 
 ### Fixed

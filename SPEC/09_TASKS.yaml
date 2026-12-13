@@ -1,4 +1,4 @@
-spec_version: "1.8.5"
+spec_version: "1.8.6"
 status: phase_1_backlog
 notes: >
   Ordered backlog for Phase 1. One task = one branch/PR. Every task must satisfy the
@@ -258,17 +258,35 @@ tasks:
     title: e2e_security_release_readme
     owner: coder
     depends_on: [T10, T11, T12, T13]
-    estimate_h: 3.5
+    estimate_h: 3.0
     critical_path: true
     spec_refs: [18_TEST_PLAN.md, 19_DELIVERY_SECURITY.md, 10_ACCEPTANCE.md]
     dod:
       - "Playwright e2e for hire, leave auto/conflict, offboarding, HR-disabled anchor"
       - "security scans green; SBOM generated; no secrets"
       - "release workflow builds private GHCR image pinned by digest"
-      - "public offer acceptance rate limit 10/min per token/IP with 429 and Retry-After"
       - "README/README.ru/AGENT_RUN/SECURITY final"
       - "make verify green from a clean checkout"
+      - "public offer acceptance rate limit delivered by T14a"
     ac: [AC-01, AC-02, AC-03, AC-04, AC-05, AC-06, AC-07, AC-08, AC-09, AC-10, AC-11, AC-12, AC-13, AC-14, AC-15, AC-16]
+
+  - id: T14a
+    title: public_offer_accept_rate_limit
+    owner: coder
+    depends_on: [T03, T08]
+    estimate_h: 0.5
+    critical_path: false
+    spec_refs: [04_API.yaml, 13_RBAC_MATRIX.md, 18_TEST_PLAN.md, 19_DELIVERY_SECURITY.md]
+    dod:
+      - "POST /offers/{token}/accept is limited to 10 attempts/minute per offer token and 10/minute per client IP"
+      - "a limited attempt returns 429 rate_limited with Retry-After; no audit row, no state change, no token consumption"
+      - "the limiter is process-local, clock-driven, and never stores the raw token (SHA-256 key only)"
+      - "unit tests cover window/limit/retry_after; integration covers the 11th attempt plus token and IP isolation"
+      - "SPEC/04 x-rate-limits documents the public offer acceptance limit; T14 keeps only the e2e/README/security remainder"
+    ac: [AC-01]
+    notes: >
+      Slice of T14 (D-51 precedent). T14 keeps the Playwright e2e, README/AGENT_RUN,
+      security/release and verify-full remainder.
 
   - id: T15
     title: video_record_montage
@@ -446,7 +464,7 @@ tasks:
 
 critical_path: [T01, T02, T04, T05, T06, T09, T14, T15]
 total_estimate_h: 72.5
-critical_path_estimate_h: 28.5
+critical_path_estimate_h: 28.0
 
 cut_list:
   - ro_voiceover_and_directors_cut

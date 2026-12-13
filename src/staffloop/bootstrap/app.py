@@ -132,6 +132,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.llm = _build_llm(resolved)
     app.state.agent_tools = ToolRegistry()
     app.state.tool_limiter = ToolRateLimiter()
+    app.state.offer_accept_limiter = ToolRateLimiter()
     if app.state.uow_factory is not None:
         app.state.agent_tools.register(ListRequestsTool(app.state.uow_factory, clock=tool_clock))
         app.state.agent_tools.register(GetBalanceTool(app.state.uow_factory, clock=tool_clock))

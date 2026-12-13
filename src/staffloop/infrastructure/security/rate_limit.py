@@ -10,11 +10,20 @@ from __future__ import annotations
 import threading
 from collections import defaultdict, deque
 from datetime import datetime, timedelta
+from hashlib import sha256
 
 PER_IP_LIMIT = 5
 PER_IP_WINDOW = timedelta(minutes=1)
 PER_ACCOUNT_LIMIT = 10
 PER_ACCOUNT_WINDOW = timedelta(hours=1)
+
+
+def offer_accept_keys(token: str, ip: str | None) -> tuple[str, str]:
+    """Rate-limit keys for public offer acceptance; the raw token is never stored."""
+    return (
+        f"offer-accept:token:{sha256(token.encode('utf-8')).hexdigest()}",
+        f"offer-accept:ip:{ip or 'unknown'}",
+    )
 
 
 class LoginRateLimiter:

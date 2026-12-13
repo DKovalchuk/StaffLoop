@@ -220,8 +220,8 @@ def check_tasks() -> dict[str, Any]:
         by_id[task_id] = task
     # Phase 1 backlog T01-T25 (T17-T19 are the T08 follow-ups; T20-T22 are the T11
     # follow-ups that need T09/T10 and the final agent-tool evidence; T23-T25 are the
-    # cross-project correlation/tracing rollout).
-    expected = {f"T{i:02d}" for i in range(1, 26)}
+    # cross-project correlation/tracing rollout; T14a is the lead-approved T14 slice).
+    expected = {f"T{i:02d}" for i in range(1, 26)} | {"T14a"}
     for missing in sorted(expected - set(by_id)):
         err(f"SPEC/09_TASKS.yaml: missing {missing}")
     for extra in sorted(set(by_id) - expected):
