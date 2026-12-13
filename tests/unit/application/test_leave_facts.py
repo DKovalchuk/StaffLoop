@@ -11,13 +11,13 @@ from zoneinfo import ZoneInfo
 import pytest
 
 from staffloop.application.absences.facts import LeaveFactsAssembler, LeaveRequestInput
-from staffloop.application.absences.workflow import _WorkflowUseCase
 from staffloop.application.absences.ports import (
     AnnualPart,
     ApprovalData,
     CoverageContext,
     EmployeeSnapshot,
 )
+from staffloop.application.absences.workflow import _WorkflowUseCase
 from staffloop.domain.absences.absence_type import ABSENCE_TYPES, AbsenceCode, AbsenceUnit
 from staffloop.domain.absences.balance import LeaveBalance
 from staffloop.domain.availability.calendar import HolidayCalendar
