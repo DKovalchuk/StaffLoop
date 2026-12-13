@@ -1,14 +1,15 @@
 # StaffLoop — Specification Index
 
-**SPEC_VERSION:** 1.8.1 (Phase 1, 2026-12-13)
+**SPEC_VERSION:** 1.8.2 (Phase 1, 2026-12-13)
 **Status:** Phase 1 active — T01 scaffold, T02 (domain, schema v2, audit chain, virtual clock,
 demo seed through hiring), T03 (authentication, sessions, RBAC/ABAC, SoD, delegation, admin
 API) and the T04 availability engine are merged; T04's AC-02/AC-03 acceptance verification is
 tracked by T16; T05 policy engine is conditionally complete at the domain boundary and its
 API-bound evidence is tracked by T16; T08 hiring is complete at the application/API boundary
-(AC-01) with T17 (hiring UI), T18 (seed alignment) and T19 (hire decision evidence) as owned
-follow-ups; T06 request/approval/outbox is complete at the request/API boundary (AC-02/03/04/
-09/14) with T16 re-verifying the API-bound leave evidence; T09 offboarding is complete at the
+(AC-01) with T17 (hiring UI) and T19 (hire decision evidence) as owned follow-ups; T18 seeds
+the Technology unit and the Backend Developer position used by the AC-01 acceptance; T06
+request/approval/outbox is complete at the request/API boundary (AC-02/03/04/09/14) with T16
+re-verifying the API-bound leave evidence; T09 offboarding is complete at the
 application/API boundary (AC-05, offboarding half of AC-06) with T07 owning the UI path and
 T10 the termination documents; T11a adds the agent-token/admin API and schema v7; T11a–T11c are
 merged and T11e adds the LLM/offline/resilience layer; T11d remains, with the T09/T10-dependent

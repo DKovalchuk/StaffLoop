@@ -19,8 +19,8 @@ from tests.integration.support import MigratedDb
 pytestmark = pytest.mark.integration
 
 DEMO = datetime(2026, 6, 15, 9, 0, tzinfo=ZoneInfo("Europe/Chisinau"))
-DOCS_UNIT_ID = UUID("02000000-0000-4000-8000-000000000003")
-POSITION_ID = UUID("03000000-0000-4000-8000-000000000004")
+TECH_UNIT_ID = UUID("02000000-0000-4000-8000-000000000005")
+POSITION_ID = UUID("03000000-0000-4000-8000-000000000014")
 INTERVIEWER_EMPLOYEE_1 = UUID("06000000-0000-4000-8000-000000000004")
 INTERVIEWER_EMPLOYEE_2 = UUID("06000000-0000-4000-8000-000000000005")
 
@@ -60,7 +60,7 @@ def headers(csrf: str, key: str) -> dict[str, str]:
 def _requisition_payload() -> dict[str, object]:
     return {
         "title": "Backend Developer",
-        "org_unit_id": str(DOCS_UNIT_ID),
+        "org_unit_id": str(TECH_UNIT_ID),
         "position_id": str(POSITION_ID),
         "headcount": 1,
         "term_type": "indefinite",

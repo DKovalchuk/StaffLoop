@@ -5,12 +5,12 @@
 # config/policies/leave_approval_v1.yaml so there is a single source of truth.
 meta:
   id: SPEC/06_SEED
-  version: 1.2.8
+  version: 1.2.9
   status: phase_1_seed
   phase: 1
   owner: W2
   language: en
-  last_updated: '2026-12-12'
+  last_updated: '2026-12-13'
   synthetic: true
   identity_v2: >
     Accounts use users.status, auth_identities and user_role_assignments. Local credentials
@@ -258,9 +258,9 @@ meta:
     labels: 'ru/ro/en for user_status, auth_provider, role, role_scope_kind, assignment_scope, agent_scope, delegation_scope and delegation_reason.'
   counts:
     organizations: 1
-    org_units: 4
+    org_units: 5
     work_schedules: 3
-    positions: 13
+    positions: 14
     people: 17
     users: 14
     auth_identities: 14
@@ -371,6 +371,19 @@ seed:
     path: /02000000-0000-4000-8000-000000000001/02000000-0000-4000-8000-000000000004/
     cost_center: CC-400
     headcount_target: 5
+    is_active: true
+    created_at: '2025-12-01T00:00:00Z'
+    updated_at: '2025-12-01T00:00:00Z'
+    version: 0
+  - id: 02000000-0000-4000-8000-000000000005
+    organization_id: 01000000-0000-4000-8000-000000000001
+    parent_id: 02000000-0000-4000-8000-000000000001
+    code: TECH
+    name: Technology
+    unit_type: department
+    path: /02000000-0000-4000-8000-000000000001/02000000-0000-4000-8000-000000000005/
+    cost_center: CC-500
+    headcount_target: 6
     is_active: true
     created_at: '2025-12-01T00:00:00Z'
     updated_at: '2025-12-01T00:00:00Z'
@@ -603,6 +616,19 @@ seed:
     code: POS-013
     title: Payroll Assistant
     role_family: finance
+    fte: 1.0
+    is_manager: false
+    default_schedule_id: 08000000-0000-4000-8000-000000000001
+    is_active: true
+    created_at: '2025-12-01T00:00:00Z'
+    updated_at: '2025-12-01T00:00:00Z'
+    version: 0
+  - id: 03000000-0000-4000-8000-000000000014
+    organization_id: 01000000-0000-4000-8000-000000000001
+    org_unit_id: 02000000-0000-4000-8000-000000000005
+    code: POS-014
+    title: Backend Developer
+    role_family: engineering
     fte: 1.0
     is_manager: false
     default_schedule_id: 08000000-0000-4000-8000-000000000001
@@ -5642,7 +5668,7 @@ seed:
     timezone: Europe/Chisinau
     clock_instant: '2026-06-15T09:00:00+03:00'
     clock_frozen: true
-    seed_version: 2.2.0
+    seed_version: 2.3.0
     anchor:
       hr_user_id: 05000000-0000-4000-8000-000000000002
       hr_user_active: false

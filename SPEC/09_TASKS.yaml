@@ -1,4 +1,4 @@
-spec_version: "1.8.0"
+spec_version: "1.8.2"
 status: phase_1_backlog
 notes: >
   Ordered backlog for Phase 1. One task = one branch/PR. Every task must satisfy the
@@ -326,6 +326,12 @@ tasks:
       - "the AC-01 acceptance uses the seeded Technology unit/position instead of DOCS/POS-004"
       - "update SPEC/06 and the seed tests; no real personal or client data"
     ac: [AC-01]
+    notes: >
+      Delivered: SPEC/06 seeds the Technology department (TECH, 02000000-...-000000000005)
+      under Management and the Backend Developer position (POS-014,
+      03000000-...-000000000014, role family engineering). The AC-01 acceptance binds the
+      seeded Technology id/position instead of DOCS/POS-004. SPEC/02 adds the engineering
+      role family.
 
   - id: T19
     title: hiring_decision_evidence

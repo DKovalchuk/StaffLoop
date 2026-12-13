@@ -39,8 +39,8 @@ API-мутации, транзакционный outbox с retry/DLQ и загл
 согласования с payroll-строками. API-bound AC-02/04/09/14 и конфликтная/альтернативная
 часть AC-03 покрыты acceptance-тестами; выбор альтернативы в UI, запись выбора в отдельную
 trace-запись и полная seed-регенерация трасс — T07/T16.
-T08 влит; T17–T19 заведены как его follow-up: UI найма, выравнивание сида под AC-01 и
-evidence найма.
+T08 влит; T18 (выравнивание сида под AC-01) выполнен, T17 (UI найма) и T19 (evidence
+найма) остаются follow-up.
 T11 (AI layer, tool API, offline, circuit breaker/retry, evals) стартовал и разбит на
 вертикальные срезы T11a–T11e. T11a (agent tokens + admin API), T11b (gateway, two-phase, audit, четыре read-only tool),
 T11c (propose_leave/report_sick/decide_request) влиты в main; T11e (LLM adapter, offline
@@ -65,7 +65,7 @@ notice/компенсации, resignation/list/task API, планировщик
 | T05 | Policy engine, AST, versions, trace, alternatives, veto — **готово условно** (AC-02/03/16 API → T16) | T04 | 3,5 ч |
 | T06 | Requests/approvals, reservations, outbox, idempotency, notifications — **готово условно** (AC-02/04/09/14 и routing/alternatives AC-03 API-bound; выбор в trace и seed-трассы — T07/T16) | T05 | 3,5 ч |
 | T07 | UI shell, cabinet, manager, calendar, NL box, trace viewer, ledger | T06 | 3,5 ч |
-| T08 | Hiring track: заявки, кандидаты, интервью, слепые scorecards, оффер, приём → сотрудник — **готово** (API/домен; UI — T17, сид — T18, evidence — T19) | T04 | 3,5 ч |
+| T08 | Hiring track: заявки, кандидаты, интервью, слепые scorecards, оффер, приём → сотрудник — **готово** (API/домен; UI — T17, seed alignment — T18, evidence — T19) | T04 | 3,5 ч |
 | T09 | Offboarding, revocation, HR-disabled anchor — **backend готово** (UI — T07, документы — T10) | T06 | 3,5 ч |
 | T10 | DOCX, dossier ZIP, pontaj/borderou | T08, T09 | 3 ч |
 | T11 | AI layer, tool API, offline, circuit breaker/retry, evals — **T11a–T11c и T11e влиты**, T11d частично (schedule_interview/submit_scorecard; make_offer/accept_offer — T21/T10); T09/T10-зависимые инструменты — T20/T21, финальный evidence — T22 | T06 | 12 ч |
@@ -75,7 +75,7 @@ notice/компенсации, resignation/list/task API, планировщик
 | T15 | Видео 2 мин, director's cut, субтитры/озвучка | T14 | 3 ч |
 | T16 | Проверка AC-02/AC-03/AC-13/AC-16 acceptance после policy/request слоёв; T04 условно завершён | T05, T06, T14 | 0,5 ч |
 | T17 | UI найма (P08 + страница приёма оффера P13) | T07, T08, T10 | 3 ч |
-| T18 | Выравнивание сида под AC-01: Technology unit + Backend Developer position | T08 | 0,5 ч |
+| T18 | Выравнивание сида под AC-01: Technology unit + Backend Developer position — **готово** (TECH + POS-014 в сиде, AC-01 acceptance привязан к seeded ids; seed `2.3.0`, SPEC_VERSION `1.8.2`) | T08 | 0,5 ч |
 | T19 | Hire decision evidence: зафиксировать трактовку AC-01 и реализовать выбранный вариант | T08 | 1 ч |
 | T20 | Agent tools offboarding: `initiate_resignation`, `complete_task`, `get_offboarding_status` | T09, T11 | 2 ч |
 | T21 | Agent tool payroll export: `export_payroll`, one-time download token, offer/CIM document fields | T10, T11 | 1,5 ч |
