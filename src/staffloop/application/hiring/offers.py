@@ -11,7 +11,7 @@ from __future__ import annotations
 import re
 from datetime import date, datetime
 from decimal import Decimal
-from typing import Any
+from typing import Any, cast
 from uuid import UUID, uuid4
 
 from staffloop.application.documents.hiring import GenerateHiringDocument
@@ -25,17 +25,25 @@ from staffloop.application.hiring.views import (
     document_meta_view,
     employee_summary_view,
     lifecycle_task_view,
+    money,
     offer_view,
 )
 from staffloop.application.ports.hiring import TokenFactory
 from staffloop.application.ports.identity import (
+    AccessProfile,
     ApplicationError,
+    UnitOfWork,
     UnitOfWorkFactory,
 )
 from staffloop.core.clock import Clock
-from staffloop.domain.hiring.candidate import interview_summary
-from staffloop.domain.hiring.offer import Offer
+from staffloop.domain.documents_notifications.document import (
+    DocumentFamily,
+    DocumentTemplate,
+)
+from staffloop.domain.hiring.candidate import Candidate, CandidateStatus, interview_summary
+from staffloop.domain.hiring.offer import Offer, add_months
 from staffloop.domain.hiring.onboarding import ONBOARDING_CHECKLIST, OnboardingTask
+from staffloop.domain.hiring.requisition import Requisition
 from staffloop.domain.people.contract import ContractTerm, EmploymentContract
 from staffloop.domain.people.employee import Employee
 from staffloop.domain.shared.errors import DomainError
@@ -75,6 +83,79 @@ class CreateOffer(HiringUseCase):
         self._token_factory = token_factory or RandomTokenFactory()
         self._documents = documents
 
+    def preview(
+        self,
+        *,
+        actor_user_id: UUID,
+        candidate_id: UUID,
+        requisition_id: UUID,
+        position_id: UUID,
+        start_date: date,
+        salary: Decimal,
+        currency: str,
+        probation_months: int,
+        work_schedule_id: UUID,
+        end_date: date | None,
+        expires_at: datetime,
+        locale: str,
+        request_id: str | None = None,
+    ) -> dict[str, Any]:
+        """Evaluate an offer without writing (agent dry_run, D-44)."""
+        now = self._now()
+        with self._uow_factory() as uow:
+            actor = self._require_hr(
+                uow,
+                user_id=actor_user_id,
+                permission=OFFER_MANAGE,
+                now=now,
+                request_id=request_id,
+                audit_denial=False,
+            )
+            candidate, requisition, template = self._validated(
+                uow,
+                actor=actor,
+                candidate_id=candidate_id,
+                requisition_id=requisition_id,
+                position_id=position_id,
+                start_date=start_date,
+                salary=salary,
+                currency=currency,
+                probation_months=probation_months,
+                work_schedule_id=work_schedule_id,
+                end_date=end_date,
+                expires_at=expires_at,
+                locale=locale,
+                now=now,
+                require_template=True,
+            )
+        assert template is not None
+        probation_end_date = (
+            add_months(start_date, probation_months).isoformat() if probation_months else None
+        )
+        return {
+            "candidate_id": str(candidate.id),
+            "offer_preview": {
+                "start_date": start_date.isoformat(),
+                "salary": money(salary, currency),
+                "probation_months": probation_months,
+                "probation_end_date": probation_end_date,
+                "expires_at": expires_at.isoformat(),
+            },
+            "documents": [
+                {
+                    "family": DocumentFamily.OFFER.value,
+                    "locale": locale,
+                    "template_version": template.template_version,
+                }
+            ],
+            "checks": {
+                "requisition_open": requisition.is_open,
+                "candidate_status": candidate.status.value,
+                "schedule_matches_fte": True,
+            },
+            "warnings": [],
+        }
+
     def execute(
         self,
         *,
@@ -90,6 +171,7 @@ class CreateOffer(HiringUseCase):
         end_date: date | None,
         expires_at: datetime,
         send: bool,
+        locale: str = "ro",
         idempotency_key: str,
         request_hash: str,
         method: str,
@@ -121,23 +203,23 @@ class CreateOffer(HiringUseCase):
                     status_code=replay.response_status or 201,
                     replayed=True,
                 )
-            candidate = uow.candidates.get(candidate_id)
-            requisition = uow.requisitions.get(requisition_id)
-            if candidate is None or requisition is None:
-                raise ApplicationError("not_found", status=404)
-            if candidate.requisition_id != requisition.id:
-                raise ApplicationError("validation_failed", status=422)
-            if uow.offers.active_for_candidate(candidate.id) is not None:
-                raise ApplicationError("offer_exists", status=409)
-            if not uow.provisioning.position_exists(
-                organization_id=actor.organization_id, position_id=position_id
-            ):
-                raise ApplicationError("validation_failed", status=422)
-            schedule = uow.provisioning.schedule(work_schedule_id)
-            if schedule is None:
-                raise ApplicationError("validation_failed", status=422)
-            if expires_at <= now:
-                raise ApplicationError("validation_failed", status=422)
+            candidate, requisition, _template = self._validated(
+                uow,
+                actor=actor,
+                candidate_id=candidate_id,
+                requisition_id=requisition_id,
+                position_id=position_id,
+                start_date=start_date,
+                salary=salary,
+                currency=currency,
+                probation_months=probation_months,
+                work_schedule_id=work_schedule_id,
+                end_date=end_date,
+                expires_at=expires_at,
+                locale=locale,
+                now=now,
+                require_template=self._documents is not None,
+            )
             offer = Offer.create(
                 offer_id=uuid4(),
                 organization_id=actor.organization_id,
@@ -197,11 +279,12 @@ class CreateOffer(HiringUseCase):
                 now=now,
             )
             uow.commit()
-        if self._documents is not None and send:
+        if self._documents is not None:
             document = self._generate_offer(
                 actor_user_id=actor.user_id,
                 organization_id=actor.organization_id,
                 offer_id=offer.id,
+                locale=locale,
             )
             if document is not None:
                 body = offer_view(offer, document=document_meta_view(document))
@@ -213,13 +296,79 @@ class CreateOffer(HiringUseCase):
                         update.commit()
         return HiringMutation(body=body, status_code=201, token=raw_token)
 
-    def _generate_offer(self, *, actor_user_id: UUID, organization_id: UUID, offer_id: UUID) -> Any:
+    def _validated(
+        self,
+        uow: UnitOfWork,
+        *,
+        actor: AccessProfile,
+        candidate_id: UUID,
+        requisition_id: UUID,
+        position_id: UUID,
+        start_date: date,
+        salary: Decimal,
+        currency: str,
+        probation_months: int,
+        work_schedule_id: UUID,
+        end_date: date | None,
+        expires_at: datetime,
+        locale: str,
+        now: datetime,
+        require_template: bool,
+    ) -> tuple[Candidate, Requisition, DocumentTemplate | None]:
+        candidate = uow.candidates.get(candidate_id)
+        requisition = uow.requisitions.get(requisition_id)
+        if candidate is None or requisition is None:
+            raise ApplicationError("not_found", status=404)
+        if candidate.requisition_id != requisition.id:
+            raise ApplicationError("validation_failed", status=422)
+        if not requisition.is_open:
+            raise ApplicationError("state_conflict", status=409)
+        if uow.offers.active_for_candidate(candidate.id) is not None:
+            raise ApplicationError("offer_exists", status=409)
+        if candidate.status not in {CandidateStatus.INTERVIEW, CandidateStatus.DECISION}:
+            raise ApplicationError("state_conflict", status=409)
+        if requisition.term_type is ContractTerm.FIXED_TERM and end_date is None:
+            raise ApplicationError("validation_failed", status=422)
+        if requisition.term_type is not ContractTerm.FIXED_TERM and end_date is not None:
+            raise ApplicationError("validation_failed", status=422)
+        if not uow.provisioning.position_exists(
+            organization_id=actor.organization_id, position_id=position_id
+        ):
+            raise ApplicationError("validation_failed", status=422)
+        schedule = uow.provisioning.schedule(work_schedule_id)
+        if schedule is None:
+            raise ApplicationError("validation_failed", status=422)
+        if Decimal(str(schedule.fte)) != requisition.fte.value:
+            raise ApplicationError("validation_failed", status=422)
+        if currency != requisition.salary_min.currency or not (
+            requisition.salary_min.amount <= salary <= requisition.salary_max.amount
+        ):
+            raise ApplicationError("validation_failed", status=422)
+        if expires_at <= now:
+            raise ApplicationError("validation_failed", status=422)
+        template: DocumentTemplate | None = None
+        if require_template:
+            # The SQL unit of work exposes the template repository; the shared protocol stays
+            # in the identity port to avoid a document-context import cycle.
+            template = cast(Any, uow).document_templates.active(
+                organization_id=actor.organization_id,
+                family=DocumentFamily.OFFER,
+                locale=locale,
+            )
+            if template is None:
+                raise ApplicationError("not_eligible", status=422)
+        return candidate, requisition, template
+
+    def _generate_offer(
+        self, *, actor_user_id: UUID, organization_id: UUID, offer_id: UUID, locale: str
+    ) -> Any:
         assert self._documents is not None
         try:
             return self._documents.offer(
                 actor_user_id=actor_user_id,
                 organization_id=organization_id,
                 offer_id=offer_id,
+                locale=locale,
             )
         except ApplicationError as error:
             if error.code == "document_template_not_found":

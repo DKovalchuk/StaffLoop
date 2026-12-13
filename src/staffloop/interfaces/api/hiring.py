@@ -347,6 +347,7 @@ def hr_offers_create(
         end_date=payload.end_date,
         expires_at=payload.expires_at,
         send=payload.send,
+        locale=payload.locale,
         idempotency_key=idempotency_key,
         request_hash=canonical_request_hash(
             "POST", request.url.path, payload.model_dump(mode="json")

@@ -1,15 +1,15 @@
-"""Hiring agent tools: schedule_interview and submit_scorecard.
+"""Hiring agent tools: schedule_interview, submit_scorecard and make_offer.
 
-The dry-run previews reuse the deterministic interview slot engine and the scoped interview
-context; the confirm calls the existing transactional hiring use cases. Offer tools are
-omitted until T10 provides the offer/CIM documents (T21).
+The dry-run previews reuse the deterministic hiring use cases; the confirm calls the existing
+transactional use cases. ``make_offer`` returns the immutable offer DOCX metadata.
 """
 
 from __future__ import annotations
 
 from collections.abc import Mapping
-from datetime import datetime
-from typing import Any, Literal
+from datetime import date, datetime
+from decimal import Decimal
+from typing import Any, Literal, cast
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
@@ -23,12 +23,14 @@ from staffloop.application.agent_tools.contracts import (
     derived_idempotency_key,
     validation_error,
 )
+from staffloop.application.documents.hiring import GenerateHiringDocument
+from staffloop.application.hiring.offers import CreateOffer
 from staffloop.application.hiring.pipeline import (
     CreateInterview,
     ProposeInterviewSlots,
     SubmitScorecard,
 )
-from staffloop.application.hiring.views import interview_context_view
+from staffloop.application.hiring.views import document_meta_view, interview_context_view
 from staffloop.application.ports.hiring import CalendarProvider
 from staffloop.application.ports.identity import ApplicationError, UnitOfWorkFactory
 from staffloop.core.clock import Clock
@@ -93,6 +95,7 @@ class _HiringTool(AgentTool):
         *,
         clock: Clock,
         calendars: CalendarProvider,
+        documents: GenerateHiringDocument | None = None,
     ) -> None:
         self._uow_factory = uow_factory
         self._clock = clock
@@ -100,6 +103,7 @@ class _HiringTool(AgentTool):
         self._propose = ProposeInterviewSlots(uow_factory, clock=clock, calendars=calendars)
         self._create = CreateInterview(uow_factory, clock=clock, calendars=calendars)
         self._scorecard = SubmitScorecard(uow_factory, clock=clock)
+        self._offers = CreateOffer(uow_factory, clock=clock, documents=documents)
 
     def _inner_key(self, context: ToolContext, tool: str) -> str:
         key = derived_idempotency_key(context, tool)
@@ -312,5 +316,129 @@ class SubmitScorecardTool(_HiringTool):
             },
             entity_type="scorecard",
             entity_id=UUID(str(body["id"])),
+            replayed=result.replayed,
+        )
+
+
+class SalaryInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    amount: str = Field(pattern=r"^[0-9]+(\.[0-9]{1,2})?$")
+    currency: Literal["MDL"]
+
+
+class MakeOfferInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    candidate_id: UUID
+    requisition_id: UUID
+    position_id: UUID
+    start_date: date
+    salary: SalaryInput
+    probation_months: int = Field(default=3, ge=0, le=6)
+    work_schedule_id: UUID
+    end_date: date | None = None
+    expires_at: datetime
+    locale: Literal["ru", "ro", "en"] = "ru"
+    send: bool = True
+
+    @model_validator(mode="after")
+    def _tool_contract(self) -> MakeOfferInput:
+        if not self.send:
+            raise ValueError("send must be true for the make_offer agent tool")
+        if self.expires_at.tzinfo is None:
+            raise ValueError("expires_at must include a timezone")
+        if self.end_date is not None and self.end_date <= self.start_date:
+            raise ValueError("end_date must be after start_date")
+        return self
+
+
+class MakeOfferTool(_HiringTool):
+    """Two-phase offer creation with the immutable offer DOCX metadata."""
+
+    name = "make_offer"
+    version = "1.0"
+    scope_groups = (frozenset({"hr"}),)
+    rate_limit = (20, 60)
+
+    def validate(self, arguments: Mapping[str, Any]) -> MakeOfferInput:
+        try:
+            return MakeOfferInput.model_validate(dict(arguments))
+        except ValidationError as error:
+            raise validation_error("make_offer arguments") from error
+
+    def preview(self, context: ToolContext, arguments: MakeOfferInput) -> ToolPreview:
+        payload = self._offers.preview(
+            actor_user_id=context.principal.profile.user_id,
+            candidate_id=arguments.candidate_id,
+            requisition_id=arguments.requisition_id,
+            position_id=arguments.position_id,
+            start_date=arguments.start_date,
+            salary=Decimal(arguments.salary.amount),
+            currency=arguments.salary.currency,
+            probation_months=arguments.probation_months,
+            work_schedule_id=arguments.work_schedule_id,
+            end_date=arguments.end_date,
+            expires_at=arguments.expires_at,
+            locale=arguments.locale,
+            request_id=context.request_id,
+        )
+        return ToolPreview(preview=payload, preview_hash=preview_digest(preview=payload))
+
+    def execute(self, context: ToolContext, arguments: MakeOfferInput) -> ToolOutcome:
+        result = self._offers.execute(
+            actor_user_id=context.principal.profile.user_id,
+            candidate_id=arguments.candidate_id,
+            requisition_id=arguments.requisition_id,
+            position_id=arguments.position_id,
+            start_date=arguments.start_date,
+            salary=Decimal(arguments.salary.amount),
+            currency=arguments.salary.currency,
+            probation_months=arguments.probation_months,
+            work_schedule_id=arguments.work_schedule_id,
+            end_date=arguments.end_date,
+            expires_at=arguments.expires_at,
+            send=True,
+            locale=arguments.locale,
+            idempotency_key=self._inner_key(context, self.name),
+            request_hash=sha256_hex(arguments.model_dump(mode="json")),
+            method="POST",
+            path=f"/api/v1/agent/tools/{self.name}",
+            request_id=context.request_id,
+        )
+        body = result.body
+        document = body.get("document")
+        if not isinstance(document, Mapping):
+            # The create use case generates the DOCX after its first commit; an idempotent
+            # replay may carry the pre-document body. Reload the immutable artifact here.
+            with self._uow_factory() as uow:
+                stored = uow.offers.get(UUID(str(body["id"])))
+                if stored is not None and stored.document_id is not None:
+                    stored_document = cast(Any, uow).documents.get(stored.document_id)
+                    if stored_document is not None:
+                        document = document_meta_view(stored_document)
+                        body = {**body, "document": document}
+        if not isinstance(document, Mapping):
+            raise ApplicationError("not_eligible", status=422)
+        return ToolOutcome(
+            result={
+                "offer_id": body["id"],
+                "offer_no": body["offer_no"],
+                "status": body["status"],
+                "candidate_id": body["candidate_id"],
+                "candidate_status": "offer_sent",
+                "probation_end_date": body["probation_end_date"],
+                "document": {
+                    "id": document["id"],
+                    "family": document["family"],
+                    "locale": document["locale"],
+                    "template_version": document["template_version"],
+                    "sha256": document["sha256"],
+                },
+                "expires_at": body["expires_at"],
+            },
+            entity_type="offer",
+            entity_id=UUID(str(body["id"])),
+            audit_fields={"document_hash": document["sha256"]},
             replayed=result.replayed,
         )
