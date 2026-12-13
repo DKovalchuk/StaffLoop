@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
-from datetime import date, datetime
+from datetime import date
 from decimal import Decimal
 from typing import Any, cast
 from uuid import UUID
@@ -26,7 +26,7 @@ from staffloop.infrastructure.db.mappers.offboarding import (
     offboarding_task_to_row,
 )
 from staffloop.infrastructure.db.tables.absences import absence_types, leave_balances
-from staffloop.infrastructure.db.tables.identity_access import agent_tokens, users
+from staffloop.infrastructure.db.tables.identity_access import users
 from staffloop.infrastructure.db.tables.lifecycle import (
     compensation_rules,
     lifecycle_tasks,
@@ -308,41 +308,3 @@ class SqlCompensationRuleRepository:
             .limit(1)
         ).one_or_none()
         return compensation_rule_to_domain(row) if row is not None else None
-
-
-class SqlAgentTokenRepository:
-    """Revoke scoped agent tokens on the last working day (AC-05)."""
-
-    def __init__(self, session: Session) -> None:
-        self._session = session
-
-    def revoke_for_user(
-        self, user_id: UUID, *, now: datetime, revoked_by_user_id: UUID | None
-    ) -> int:
-        result = cast(
-            "CursorResult[Any]",
-            self._session.execute(
-                update(agent_tokens)
-                .where(
-                    agent_tokens.c.user_id == user_id,
-                    agent_tokens.c.status == "active",
-                )
-                .values(
-                    status="revoked",
-                    revoked_at=now,
-                    revoked_by_user_id=revoked_by_user_id,
-                    updated_at=now,
-                    version=agent_tokens.c.version + 1,
-                )
-            ),
-        )
-        return int(result.rowcount or 0)
-
-    def count_active_for_user(self, user_id: UUID) -> int:
-        return int(
-            self._session.execute(
-                select(func.count())
-                .select_from(agent_tokens)
-                .where(agent_tokens.c.user_id == user_id, agent_tokens.c.status == "active")
-            ).scalar_one()
-        )

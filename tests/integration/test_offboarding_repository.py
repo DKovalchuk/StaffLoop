@@ -9,7 +9,6 @@ from uuid import uuid4
 from zoneinfo import ZoneInfo
 
 import pytest
-from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from staffloop.bootstrap.seed import seed_all
@@ -32,7 +31,6 @@ from staffloop.domain.offboarding import (
 from staffloop.domain.shared.errors import ConcurrencyConflict
 from staffloop.infrastructure.availability.calendars import load_holiday_calendar
 from staffloop.infrastructure.db.repositories.offboarding import (
-    SqlAgentTokenRepository,
     SqlCompensationRuleRepository,
     SqlNoticeRuleRepository,
     SqlOffboardingRepository,
@@ -219,26 +217,6 @@ def test_notice_and_compensation_rules(session: Session) -> None:
     assert compensation.method == "unused_leave"
     assert compensation.code == "CR-UNUSED-LEAVE"
     assert compensation_rules.get_unused_leave(ORG, on_date=date(2025, 1, 1)) is None
-
-
-def test_agent_tokens_are_revoked_once(seeded: MigratedDb, session: Session) -> None:
-    with seeded.engine.begin() as connection:
-        connection.execute(
-            text(
-                "INSERT INTO agent_tokens (id, organization_id, user_id, name, token_prefix, "
-                "token_hash, status, expires_at, created_at, updated_at) "
-                "VALUES (:id, :org, :user, 'demo', 'sl_agent_test', :hash, 'active', "
-                "'2026-12-01T00:00:00Z', '2026-06-01T00:00:00Z', '2026-06-01T00:00:00Z')"
-            ),
-            {"id": uuid4(), "org": ORG, "user": user_id(6), "hash": "c" * 64},
-        )
-    repo = SqlAgentTokenRepository(session)
-
-    assert repo.count_active_for_user(user_id(6)) == 1
-    assert repo.revoke_for_user(user_id(6), now=NOW, revoked_by_user_id=user_id(1)) == 1
-    session.commit()
-    assert repo.count_active_for_user(user_id(6)) == 0
-    assert repo.revoke_for_user(user_id(6), now=NOW, revoked_by_user_id=None) == 0
 
 
 def test_notice_calculator_uses_the_seeded_rules(seeded: MigratedDb, session: Session) -> None:
