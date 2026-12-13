@@ -85,12 +85,14 @@ def get_session_context(
         tokens=tokens,
         demo_mode=bool(get_settings(request).demo_mode),
     )
-    return use_case.execute(
+    context = use_case.execute(
         cookie_value=request.cookies.get(SESSION_COOKIE),
         now=session_now(request, clock),
         request_id=getattr(request.state, "request_id", None),
         profile_now=clock.now() if get_settings(request).demo_mode else None,
     )
+    request.state.actor_id = str(context.profile.user_id)
+    return context
 
 
 CurrentSession = Annotated[SessionContext, Depends(get_session_context)]

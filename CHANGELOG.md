@@ -16,6 +16,14 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Structured logging (T13): structlog is configured with the JSON renderer by default
+  (`LOG_FORMAT=pretty` is an explicit local opt-in), a clock-derived UTC timestamp, build
+  identity (`version`, `git_sha`) and service/environment fields. One request log per call
+  carries `request_id`, `correlation_id`, `trace_id`, `actor_id`, `action`, `outcome`,
+  `duration_ms`, `error_code`, method, route template and status; a startup log reports the
+  offline/AI mode, policy versions, `alembic_version` head and scheduler state. Uvicorn's
+  text/access log is replaced by `python -m staffloop`, which keeps stdout JSON-only and
+  never logs bodies, query strings, cookies, credentials, e-mail or raw offer tokens.
 - Offboarding agent tool (T20a): `get_offboarding_status` serves the employee self, the
   HR/director board and the assigned task owner (only their tasks, no compensation, D-54)
   over the T09 read use cases and the existing scoped gateway.

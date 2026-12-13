@@ -62,6 +62,13 @@ def correlation_id_of(request: Request) -> UUID:
     return value
 
 
+def route_template(request: Request) -> str:
+    """The matched route template; the raw path may contain a token and is never logged."""
+    route = request.scope.get("route")
+    path = getattr(route, "path", None)
+    return path if isinstance(path, str) and path else "unmatched"
+
+
 def install_tracing(app: FastAPI) -> None:
     """Install the request-id and correlation-id middleware.
 

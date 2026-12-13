@@ -47,7 +47,7 @@ down:
 	$(COMPOSE) down
 
 run:
-	$(UV_ENV) $(UV) run uvicorn $(APP) --factory --reload --host 0.0.0.0 --port 8000
+	$(UV_ENV) $(UV) run python -m staffloop --reload
 
 lint:
 	$(UV_ENV) $(UV) run ruff format --check .

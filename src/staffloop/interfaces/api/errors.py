@@ -31,7 +31,11 @@ from staffloop.domain.shared.errors import (
     InvalidTransition,
     InvariantViolation,
 )
-from staffloop.interfaces.api.tracing import CORRELATION_HEADER, optional_correlation_id
+from staffloop.interfaces.api.tracing import (
+    CORRELATION_HEADER,
+    optional_correlation_id,
+    route_template,
+)
 
 
 def request_id_of(request: Request) -> str:
@@ -55,6 +59,7 @@ def wants_html(request: Request) -> bool:
 def html_error_response(
     request: Request, *, code: str, status: int, retry_after: int | None = None
 ) -> Response:
+    request.state.error_code = code
     from staffloop.interfaces.web.errors import html_error
 
     try:
@@ -85,6 +90,7 @@ def problem(
     errors: Sequence[Mapping[str, Any]] | None = None,
     extra: Mapping[str, Any] | None = None,
 ) -> JSONResponse:
+    request.state.error_code = code
     body: dict[str, Any] = {
         "type": f"urn:staffloop:problem:{code}",
         "title": code.replace("_", " ").title(),
@@ -169,7 +175,7 @@ def install_error_handlers(app: FastAPI) -> None:
             "unhandled_error",
             request_id=request_id_of(request),
             correlation_id=str(correlation_id) if correlation_id is not None else None,
-            path=request.url.path,
+            route=route_template(request),
             error_type=type(exc).__name__,
         )
         if wants_html(request):
@@ -189,6 +195,7 @@ def install_error_handlers(app: FastAPI) -> None:
                 code="not_found" if exc.status_code == 404 else "http_error",
                 status=exc.status_code,
             )
+        request.state.error_code = "not_found" if exc.status_code == 404 else "http_error"
         return JSONResponse(
             {"detail": exc.detail},
             status_code=exc.status_code,
