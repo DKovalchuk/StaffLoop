@@ -1,10 +1,10 @@
 """AC-03 acceptance: coverage conflict and ranked alternatives.
 
-The scenarios bind the AC-03 Gherkin to the alternatives generator and the policy-engine
-attachment boundary. Materialising the manager's selected alternative (approval row, audit,
-balance change) is owned by the request use case (T06) and is re-asserted at the API boundary
-by T16; this module proves the selected window re-evaluates and that every offered window
-satisfies the hard constraints.
+The API scenarios bind the AC-03 Gherkin to the request boundary (T16b): a seeded coverage
+conflict routes to the manager with three ranked alternatives, the manager inbox exposes the
+same ranking and the manager selects alternative 2. Pure generator assertions that the API
+does not serialise (hard-constraint re-computation, repeatable ranking) remain at the domain
+boundary.
 """
 
 from __future__ import annotations
@@ -21,6 +21,16 @@ from staffloop.domain.availability.duration import calculate_duration
 from staffloop.domain.availability.intervals import ProjectedAbsence
 from staffloop.domain.policy.trace import AlternativesAttachment
 from staffloop.domain.shared.value_objects import DateRange
+from tests.acceptance.request_api import (
+    EMPLOYEE,
+    MANAGER,
+    client_for,
+    headers,
+    login,
+    read_trace,
+    submit,
+)
+from tests.integration.support import MigratedDb
 from tests.support.alternatives_fixtures import alternatives_context
 from tests.support.policy_fixtures import evaluate, snapshot
 
@@ -134,3 +144,68 @@ def test_ac03_a_rule_without_an_alternatives_trigger_attaches_nothing() -> None:
 
     assert trace.matched_rule_id == "leave_approval@1:unpaid_over_limit"
     assert trace.alternatives.items == ()
+
+
+def test_ac03_a_coverage_conflict_routes_to_the_manager_with_three_alternatives_via_api(
+    seeded: MigratedDb,
+) -> None:
+    with client_for(seeded) as client:
+        csrf = login(client, EMPLOYEE)
+        response = submit(client, csrf, "ac03-coverage-0001", "2026-07-22", "2026-07-24")
+
+        assert response.status_code == 201, response.text
+        body = response.json()
+        assert body["request"]["status"] == "pending_manager"
+        alternatives = body["evaluation"]["alternatives"]
+        assert len(alternatives) == 3
+        assert [item["rank"] for item in alternatives] == [1, 2, 3]
+        assert all(item["coverage_ok"] is True for item in alternatives)
+        assert all(item["reasons"] == ["COVERAGE_CONFLICT"] for item in alternatives)
+
+        trace = read_trace(client, body["request"]["id"])
+        assert trace["explanation"] == "COVERAGE_CONFLICT"
+        assert trace["outcome"] == "require_manager"
+        assert trace["facts"]["coverage.ok"] is False
+        assert any(
+            rule["rule_id"] == "conflict_coverage" and rule["matched"] is True
+            for rule in trace["rules_evaluated"]
+        )
+
+        login(client, MANAGER)
+        inbox = client.get("/api/v1/manager/inbox")
+        assert inbox.status_code == 200, inbox.text
+        item = next(
+            entry
+            for entry in inbox.json()["items"]
+            if entry["request"]["id"] == body["request"]["id"]
+        )
+        assert [alternative["rank"] for alternative in item["alternatives"]] == [1, 2, 3]
+        assert [alternative["date_range"] for alternative in item["alternatives"]] == [
+            alternative["date_range"] for alternative in alternatives
+        ]
+
+
+def test_ac03_the_manager_selects_a_ranked_alternative_via_api(seeded: MigratedDb) -> None:
+    with client_for(seeded) as client:
+        csrf = login(client, EMPLOYEE)
+        created = submit(client, csrf, "ac03-select-0001", "2026-07-22", "2026-07-24")
+        assert created.status_code == 201, created.text
+        body = created.json()
+        selected = body["evaluation"]["alternatives"][1]
+
+        manager_csrf = login(client, MANAGER)
+        decided = client.post(
+            f"/api/v1/manager/requests/{body['request']['id']}/decide",
+            json={
+                "decision": "approve",
+                "comment": "coverage exception approved",
+                "alternative_id": selected["id"],
+                "expected_version": body["request"]["version"],
+            },
+            headers=headers(manager_csrf, "ac03-select-decide-0001"),
+        )
+        assert decided.status_code == 200, decided.text
+        decided_body = decided.json()
+        assert decided_body["request"]["status"] == "materialized"
+        assert decided_body["request"]["date_range"] == selected["date_range"]
+        assert decided_body["selected_alternative"]["rank"] == selected["rank"]
