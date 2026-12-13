@@ -7,7 +7,9 @@ health checks, and a tamper-evident audit log. External telemetry is off by defa
 ## 1. Logging
 
 - Library: `structlog` with the JSON renderer in every environment except an explicit local
-  pretty mode.
+  pretty mode. `LOG_FORMAT=json` is the default; `LOG_FORMAT=pretty` is opt-in for a
+  developer machine and is never set in CI, staging or the production harness. `GIT_SHA`
+  supplies the build identity shown by the startup log and never contains a secret.
 - One JSON object per line on stdout. No multi-line stack traces in the message; exceptions
   are rendered as fields.
 - Required fields on every log record:
