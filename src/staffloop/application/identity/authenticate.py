@@ -129,6 +129,7 @@ class PasswordLogin:
         user_agent: str | None = None,
         previous_cookie: str | None = None,
         request_id: str | None = None,
+        profile_now: datetime | None = None,
     ) -> LoginResult:
         normalized = email.strip().lower()
         if not normalized or not password:
@@ -211,7 +212,7 @@ class PasswordLogin:
             session = self._new_session(
                 uow, user, issued, now, ip_address=ip_address, user_agent=user_agent
             )
-            profile = uow.directory.load_profile(user.id, now=now)
+            profile = uow.directory.load_profile(user.id, now=profile_now or now)
             if profile is None:
                 raise InvariantViolation("user.profile.missing")
             _audit(
@@ -298,6 +299,7 @@ class DemoLogin:
         user_agent: str | None = None,
         previous_cookie: str | None = None,
         request_id: str | None = None,
+        profile_now: datetime | None = None,
     ) -> LoginResult:
         if not self._demo_mode:
             raise AuthenticationFailed("demo_mode_disabled", status=404)
@@ -344,7 +346,7 @@ class DemoLogin:
             loaded_version = user.version
             user.record_login(now)
             uow.users.save(user, expected_version=loaded_version)
-            profile = uow.directory.load_profile(user.id, now=now)
+            profile = uow.directory.load_profile(user.id, now=profile_now or now)
             if profile is None:
                 raise InvariantViolation("user.profile.missing")
             _audit(
@@ -385,7 +387,12 @@ class AuthenticateSession:
         self._demo_mode = demo_mode
 
     def execute(
-        self, *, cookie_value: str | None, now: datetime, request_id: str | None = None
+        self,
+        *,
+        cookie_value: str | None,
+        now: datetime,
+        request_id: str | None = None,
+        profile_now: datetime | None = None,
     ) -> SessionContext:
         raw = self._tokens.read_cookie(cookie_value)
         if raw is None:
@@ -418,7 +425,7 @@ class AuthenticateSession:
                 raise AuthenticationFailed("user_disabled", status=403)
             session.touch(now, idle_ttl=self._idle_ttl)
             uow.sessions.save(session)
-            profile = uow.directory.load_profile(user.id, now=now)
+            profile = uow.directory.load_profile(user.id, now=profile_now or now)
             if profile is None:
                 raise AuthenticationFailed("authentication_required")
             uow.commit()

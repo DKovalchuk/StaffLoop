@@ -222,7 +222,7 @@ class SetDemoClock:
                     actor_type="user",
                     actor_user_id=profile.user_id,
                     actor_role=profile.primary_role_code,
-                    occurred_at=real_now,
+                    occurred_at=target,
                     after_state={
                         "now": target.isoformat(),
                         "offset_seconds": state.offset_seconds,

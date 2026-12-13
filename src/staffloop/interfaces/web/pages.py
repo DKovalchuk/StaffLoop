@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hmac
+from datetime import datetime, timedelta
 from typing import Annotated, Any
 from urllib.parse import urlsplit
 
@@ -25,6 +26,7 @@ from staffloop.application.ports.identity import (
     SessionTokenCodec,
     UnitOfWorkFactory,
 )
+from staffloop.core.clock import Clock
 from staffloop.interfaces.api.deps import (
     SESSION_COOKIE,
     client_ip,
@@ -47,6 +49,13 @@ PoliciesDep = Annotated[Any, Depends(get_policies)]
 ProviderDep = Annotated[Any, Depends(get_identity_provider)]
 
 
+def _session_now(request: Request, clock: Clock) -> datetime:
+    """Session lifetime follows real time in demo mode; business time is virtual."""
+    if request.app.state.settings.demo_mode:
+        return request.app.state.real_clock.now()
+    return clock.now()
+
+
 def optional_session(
     request: Request,
     clock: ClockDep,
@@ -61,8 +70,9 @@ def optional_session(
             demo_mode=bool(request.app.state.settings.demo_mode),
         ).execute(
             cookie_value=request.cookies.get(SESSION_COOKIE),
-            now=clock.now(),
+            now=_session_now(request, clock),
             request_id=request.state.request_id,
+            profile_now=clock.now() if request.app.state.settings.demo_mode else None,
         )
     except AuthenticationFailed as exc:
         if exc.code == "user_disabled":
@@ -192,7 +202,7 @@ def login_submit(
 ) -> Response:
     ui = _ui(request)
     target = _safe_next(next)
-    now = clock.now()
+    now = _session_now(request, clock)
     previous = request.cookies.get(SESSION_COOKIE)
     try:
         if mode == "demo":
@@ -200,9 +210,14 @@ def login_submit(
                 uow_factory,
                 tokens=tokens,
                 demo_mode=bool(request.app.state.settings.demo_mode),
+                # The virtual clock may jump by up to 30 days in one click; the
+                # operator session must survive the demo time travel.
+                idle_ttl=timedelta(days=365),
+                absolute_ttl=timedelta(days=365),
             ).execute(
                 user_id=_uuid_or_fail(user_id),
                 now=now,
+                profile_now=clock.now() if request.app.state.settings.demo_mode else None,
                 ip_address=client_ip(request),
                 user_agent=user_agent(request),
                 previous_cookie=previous,
@@ -219,6 +234,12 @@ def login_submit(
                 uow_factory,
                 provider=provider,
                 tokens=tokens,
+                idle_ttl=timedelta(days=365)
+                if request.app.state.settings.demo_mode
+                else timedelta(minutes=30),
+                absolute_ttl=timedelta(days=365)
+                if request.app.state.settings.demo_mode
+                else timedelta(hours=8),
             ).execute(
                 email=email,
                 password=password,
@@ -286,7 +307,7 @@ def logout_submit(
             raise AuthenticationFailed("csrf_failed", status=403)
     Logout(uow_factory, tokens=tokens).execute(
         cookie_value=request.cookies.get(SESSION_COOKIE),
-        now=clock.now(),
+        now=_session_now(request, clock),
         request_id=request.state.request_id,
     )
     response: Response

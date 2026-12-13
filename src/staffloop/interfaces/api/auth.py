@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import timedelta
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, Request, Response
@@ -29,6 +30,7 @@ from staffloop.interfaces.api.deps import (
     get_tokens,
     get_uow_factory,
     require_csrf,
+    session_now,
     user_agent,
 )
 from staffloop.interfaces.api.schemas import (
@@ -67,7 +69,7 @@ def auth_login(
     uow_factory: Annotated[UnitOfWorkFactory, Depends(get_uow_factory)],
 ) -> LoginResponse:
     settings = get_settings(request)
-    now = clock.now()
+    now = session_now(request, clock)
     previous = request.cookies.get(SESSION_COOKIE)
     if payload.mode == "password":
         account = (payload.email or "").strip().lower()
@@ -77,10 +79,17 @@ def auth_login(
             raise RateLimited(retry_after)
         limiter.record(ip=client_ip(request), account=account, now=now)
     if payload.mode == "password":
-        result = PasswordLogin(uow_factory, provider=identity_provider, tokens=tokens).execute(
+        result = PasswordLogin(
+            uow_factory,
+            provider=identity_provider,
+            tokens=tokens,
+            idle_ttl=timedelta(days=365) if settings.demo_mode else timedelta(minutes=30),
+            absolute_ttl=timedelta(days=365) if settings.demo_mode else timedelta(hours=8),
+        ).execute(
             email=payload.email or "",
             password=payload.password or "",
             now=now,
+            profile_now=clock.now() if settings.demo_mode else None,
             ip_address=client_ip(request),
             user_agent=user_agent(request),
             previous_cookie=previous,
@@ -91,9 +100,12 @@ def auth_login(
             uow_factory,
             tokens=tokens,
             demo_mode=bool(settings.demo_mode),
+            idle_ttl=timedelta(days=365) if settings.demo_mode else timedelta(minutes=30),
+            absolute_ttl=timedelta(days=365) if settings.demo_mode else timedelta(hours=8),
         ).execute(
             user_id=payload.user_id,  # type: ignore[arg-type]
             now=now,
+            profile_now=clock.now() if settings.demo_mode else None,
             ip_address=client_ip(request),
             user_agent=user_agent(request),
             previous_cookie=previous,
@@ -119,7 +131,7 @@ def auth_logout(
             uow_factory, tokens=tokens, demo_mode=bool(get_settings(request).demo_mode)
         ).execute(
             cookie_value=cookie,
-            now=clock.now(),
+            now=session_now(request, clock),
             request_id=request.state.request_id,
         )
     except AuthenticationFailed:
@@ -128,7 +140,7 @@ def auth_logout(
         require_csrf(request, current)
     Logout(uow_factory, tokens=tokens).execute(
         cookie_value=cookie,
-        now=clock.now(),
+        now=session_now(request, clock),
         request_id=request.state.request_id,
     )
     response = Response(status_code=204)

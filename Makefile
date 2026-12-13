@@ -10,7 +10,7 @@ APP := staffloop.bootstrap.app:create_app
 STAGING_IMAGE ?= staffloop:staging
 
 .PHONY: help setup env dev down run lint fmt type test test-unit test-integration \
-	test-acceptance test-e2e test-quality checkpoint coverage spec i18n security verify verify-full \
+	test-acceptance test-e2e e2e-prepare test-quality checkpoint coverage spec i18n security verify verify-full \
 	migrate seed demo-reset images prod-up prod-down prod-migrate prod-smoke \
 	prod-backup prod-restore staging-env staging-up staging-down staging-migrate \
 	staging-smoke staging-logs
@@ -22,6 +22,7 @@ help:
 	@echo "  run              uvicorn with reload (no docker)"
 	@echo "  lint fmt type    static checks"
 	@echo "  test-*           unit / integration / acceptance / e2e"
+	@echo "  e2e-prepare      migrations + demo seed/reset for browser e2e"
 	@echo "  test-quality     qualitative test guards and wall-clock guard"
 	@echo "  checkpoint       scaled self-review checklist (BASE=origin/main SCOPE=task|feature|release)"
 	@echo "  coverage         unit+acceptance+integration coverage gates (80/90)"
@@ -70,6 +71,10 @@ test-integration:
 
 test-acceptance:
 	$(UV_ENV) $(UV) run pytest -m acceptance
+
+e2e-prepare:
+	$(UV_ENV) $(UV) run alembic upgrade head
+	$(UV_ENV) $(UV) run python -m staffloop.bootstrap.seed --reset
 
 test-e2e:
 	$(UV_ENV) $(UV) run pytest -m e2e

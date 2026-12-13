@@ -506,6 +506,7 @@ textarea {
 }
 
 .card {
+  min-width: 0;
   padding: 20px;
   border: 1px solid var(--line);
   border-radius: var(--radius-lg);
@@ -1583,6 +1584,14 @@ code {
   align-items: center;
   gap: 6px;
   flex-wrap: wrap;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.filters .select {
+  width: auto;
+  max-width: 100%;
+  min-width: 0;
 }
 
 .field-row {
@@ -1597,6 +1606,8 @@ code {
 
 .table-wrap {
   overflow-x: auto;
+  max-width: 100%;
+  min-width: 0;
   margin-inline: -4px;
 }
 
