@@ -3,10 +3,10 @@
 > **Актуализировано:** 2026-12-13 по `origin/main` `0482ea3` (`SPEC_VERSION 1.8.4`;
 > T10 документы, T18 и сквозная корреляция T23–T25 влиты).
 >
-> Проверено на этой базе в CI `main` и E2E: `lint`, `type`, `spec-lint`, `i18n-lint`,
-> `security`, `unit`, `integration`, `acceptance`, `coverage` и E2E — зелёные; coverage-гейт
-> пройден на PR T24/T25.
-> (PR #82): overall ≥ 80%, domain ≥ 90%, changed lines ≥ 85%.
+> Проверено на этой базе в CI `main` (run 49132701059) и E2E: `lint`, `type`, `spec-lint`,
+> `i18n-lint` и `security` — зелёные; `unit` — **1169 passed**; `integration` — **275 passed**;
+> `acceptance` — **104 passed**; E2E — зелёный. Coverage-гейт зелёный на PR #85–#90:
+> overall ≥ 80%, domain ≥ 90%, changed lines ≥ 85%.
 >
 > `make verify-full` в этой сессии не запускался; его результат не заявляется как зелёный.
 
