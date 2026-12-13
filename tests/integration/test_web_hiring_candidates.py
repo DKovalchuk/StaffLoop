@@ -23,6 +23,7 @@ LOCAL = ZoneInfo("Europe/Chisinau")
 DEMO_INSTANT = datetime(2026, 6, 15, 9, 0, tzinfo=LOCAL)
 DIRECTOR = 1
 HR = 2
+REQUISITION = "18000000-0000-4000-8000-000000000001"
 EMPLOYEE = 3
 MANAGER = 4
 STATUSES = (
@@ -86,6 +87,39 @@ def csrf_token(client: TestClient) -> str:
     response = client.get("/api/v1/me")
     assert response.status_code == 200, response.text
     return str(response.json()["csrf_token"])
+
+
+def count(engine: object, sql: str, **params: object) -> int:
+    with engine.connect() as connection:  # type: ignore[attr-defined]
+        return int(connection.execute(text(sql), params).scalar_one())
+
+
+def scalar(engine: object, sql: str, **params: object) -> object:
+    with engine.connect() as connection:  # type: ignore[attr-defined]
+        return connection.execute(text(sql), params).scalar_one()
+
+
+def _form(
+    csrf: str,
+    *,
+    first_name: str = "Elena",
+    last_name: str = "Rusu",
+    email: str = "elena.rusu@example.invalid",
+    source: str = "referral",
+    requisition_id: str = REQUISITION,
+    phone: str = "",
+    key: str = "hiring-ui-candidate-0001",
+) -> dict[str, str]:
+    return {
+        "_csrf": csrf,
+        "_idempotency_key": key,
+        "first_name": first_name,
+        "last_name": last_name,
+        "email": email,
+        "source": source,
+        "requisition_id": requisition_id,
+        "phone": phone,
+    }
 
 
 def column(body: str, status: str) -> str:
@@ -219,6 +253,120 @@ def test_closed_requisition_card_is_read_only_with_a_reason(seeded: MigratedDb) 
     assert "Alexandru Ursu" in column(page.text, "interview")
 
 
+def test_candidate_create_adds_a_card_to_the_applied_column(seeded: MigratedDb) -> None:
+    with web_client(seeded) as client:
+        login(client, DIRECTOR)
+        csrf = csrf_token(client)
+        created = client.post(
+            "/hr/candidates",
+            data=_form(csrf),
+            follow_redirects=False,
+        )
+        assert created.status_code == 303, created.text
+        assert created.headers["location"] == "/hr/candidates?flash=candidate_created"
+        board = client.get(created.headers["location"] + "&lang=en")
+    assert board.status_code == 200
+    assert "The candidate was created." in board.text
+    assert "Elena Rusu" in column(board.text, "applied")
+    assert (
+        count(
+            seeded.engine,
+            "SELECT count(*) FROM candidates WHERE email = :email",
+            email="elena.rusu@example.invalid",
+        )
+        == 1
+    )
+    candidate_id = scalar(
+        seeded.engine,
+        "SELECT id FROM candidates WHERE email = :email",
+        email="elena.rusu@example.invalid",
+    )
+    assert (
+        count(
+            seeded.engine,
+            "SELECT count(*) FROM audit_logs WHERE action = 'candidate.create' AND entity_id = :id",
+            id=candidate_id,
+        )
+        == 1
+    )
+    assert (
+        count(
+            seeded.engine,
+            "SELECT count(*) FROM events WHERE event_type = 'candidate.applied' "
+            "AND aggregate_id = :id",
+            id=candidate_id,
+        )
+        == 1
+    )
+
+
+def test_candidate_create_replays_the_same_idempotency_key(seeded: MigratedDb) -> None:
+    with web_client(seeded) as client:
+        login(client, DIRECTOR)
+        csrf = csrf_token(client)
+        payload = _form(csrf, key="hiring-ui-candidate-replay-0001")
+        first = client.post("/hr/candidates", data=payload, follow_redirects=False)
+        replay = client.post("/hr/candidates", data=payload, follow_redirects=False)
+    assert first.status_code == 303
+    assert replay.status_code == 303
+    assert (
+        count(
+            seeded.engine,
+            "SELECT count(*) FROM candidates WHERE email = :email",
+            email="elena.rusu@example.invalid",
+        )
+        == 1
+    )
+
+
+def test_candidate_create_validates_input_and_csrf(seeded: MigratedDb) -> None:
+    with web_client(seeded) as client:
+        login(client, DIRECTOR)
+        csrf = csrf_token(client)
+        invalid = client.post(
+            "/hr/candidates",
+            data=_form(
+                csrf,
+                first_name="",
+                last_name="",
+                email="not-an-email",
+                source="bogus",
+                phone="1" * 33,
+            ),
+            follow_redirects=False,
+        )
+        assert invalid.status_code == 422, invalid.text
+        assert "Enter a first name up to 100 characters." in invalid.text
+        assert "Enter a valid email address." in invalid.text
+        assert "Select a source." in invalid.text
+        assert "The phone number is too long." in invalid.text
+
+        no_csrf = client.post("/hr/candidates", data=_form(""), follow_redirects=False)
+        assert no_csrf.status_code == 403
+        assert "csrf" in no_csrf.text.lower()
+
+        with seeded.engine.begin() as connection:
+            connection.execute(
+                text("UPDATE requisitions SET closed_at = :closed WHERE id = :id"),
+                {"closed": DEMO_INSTANT, "id": REQUISITION},
+            )
+        closed = client.post(
+            "/hr/candidates",
+            data=_form(csrf, key="hiring-ui-candidate-closed-0001"),
+            follow_redirects=False,
+        )
+        assert closed.status_code == 422
+        assert "Select an open requisition." in closed.text
+    assert (
+        count(
+            seeded.engine,
+            "SELECT count(*) FROM candidates WHERE email = :email",
+            email="elena.rusu@example.invalid",
+        )
+        == 0
+    )
+
+
 def test_empty_board_renders_one_placeholder_per_column(seeded: MigratedDb) -> None:
     with web_client(seeded) as client:
         login(client, DIRECTOR)
@@ -229,6 +377,7 @@ def test_empty_board_renders_one_placeholder_per_column(seeded: MigratedDb) -> N
     for status in STATUSES:
         assert f'data-testid="candidate-column-{status}"' in page.text
     assert page.text.count("No candidates") == 8
+    assert page.text.count("New candidate") == 9
 
 
 def test_board_renders_in_all_locales(seeded: MigratedDb) -> None:
