@@ -8,6 +8,10 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Schema v6 / SPEC_VERSION `1.7.0`: a resignation withdrawn on or before the art. 85
+  seven-day deadline moves the case to the additive `cancelled` status (new
+  `offboarding_cases.cancelled_at`); the employee returns `leaving → active`. The Tier-0 UI
+  keeps the window read-only and exposes no withdrawal route.
 - Requests and approvals (T06): the `Request` aggregate owns the canonical Tier-0 state
   machine (submitted, auto-approved, pending manager/director, needs-doc, recorded, approved,
   rejected, materialized, closed, cancelled, vetoed), including `attach_document`, `escalate`

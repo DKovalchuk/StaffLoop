@@ -102,7 +102,7 @@ enums:
     absence: [planned, active, completed, cancelled]
     candidate: [applied, screening, interview, decision, offer_sent, offer_accepted, hired, rejected]
     offer: [draft, sent, accepted, declined, expired]
-    offboarding_case: [initiated, notice_running, handover, settled, terminated, archived]
+    offboarding_case: [initiated, notice_running, handover, settled, terminated, archived, cancelled]
     lifecycle_task: [pending, in_progress, done, blocked]
     document: [draft, generated, voided]
     agent_token: [active, revoked, expired]
@@ -519,7 +519,7 @@ entities:
       - "status alumni implies an archived offboarding case exists"
       - "hire_date <= probation_end_date and probation length <= 6 months (art. 60)"
       - "0 < fte <= 1.5 and matches the contract fte"
-    events: [employee.hired, employee.probation_started, employee.probation_confirmed, employee.leave_started, employee.leave_ended, employee.leaving_started, employee.terminated, employee.alumni]
+    events: [employee.hired, employee.probation_started, employee.probation_confirmed, employee.leave_started, employee.leave_ended, employee.leaving_started, employee.leaving_cancelled, employee.terminated, employee.alumni]
   - name: EmploymentContract
     table: employment_contracts
     context: identity_access
@@ -1223,6 +1223,7 @@ entities:
       - {name: settled_at, type: timestamptz}
       - {name: terminated_at, type: timestamptz}
       - {name: archived_at, type: timestamptz}
+      - {name: cancelled_at, type: timestamptz}
       - {name: initiated_by_user_id, type: uuid, required: true, fk: users.id}
       - {name: approved_by_user_id, type: uuid, fk: users.id}
       - {name: created_at, type: timestamptz, required: true}
@@ -1234,7 +1235,9 @@ entities:
       - "probation_fail has no notice and no severance (art. 63(2))"
       - "unused_leave_days >= 0 and compensation uses art. 119 for all unused leaves"
       - "status archived requires archived_at"
-    events: [offboarding.initiated, offboarding.notice_started, offboarding.handover_started, offboarding.settled, offboarding.terminated, offboarding.archived]
+      - "status cancelled requires cancelled_at and withdrawal_received_on"
+      - "withdrawal is allowed only while the case is initiated or notice_running and today <= withdrawal_deadline"
+    events: [offboarding.initiated, offboarding.notice_started, offboarding.handover_started, offboarding.settled, offboarding.terminated, offboarding.archived, offboarding.cancelled]
   - name: LifecycleTask
     table: lifecycle_tasks
     context: offboarding
@@ -1716,6 +1719,7 @@ state_machines:
       - {from: on_leave, to: active, command: return_from_leave, guard: "the absence ended and no other active absence remains"}
       - {from: active, to: leaving, command: begin_offboarding, guard: "resignation, mutual agreement, fixed term end or dismissal case opened"}
       - {from: on_leave, to: leaving, command: begin_offboarding, guard: "termination while on leave is allowed and processed by HR"}
+      - {from: leaving, to: active, command: cancel_offboarding, guard: "resignation withdrawn inside the art. 85 seven-day window"}
       - {from: leaving, to: terminated, command: terminate, guard: "last working day reached, settlement recorded, tokens revoked"}
       - {from: active, to: terminated, command: terminate_immediately, guard: "probation_fail with employer order before probation expiry, or dismissal"}
       - {from: terminated, to: alumni, command: archive, guard: "offboarding case archived and all lifecycle tasks done or waived"}
@@ -1802,11 +1806,13 @@ state_machines:
       - {from: sent, to: expired, command: expire, guard: "expires_at passed"}
   - name: offboarding_case_status
     entity: OffboardingCase
-    statuses: [initiated, notice_running, handover, settled, terminated, archived]
+    statuses: [initiated, notice_running, handover, settled, terminated, archived, cancelled]
     initial: initiated
-    terminal: [archived]
+    terminal: [archived, cancelled]
     transitions:
       - {from: initiated, to: notice_running, command: start_notice, guard: "notice days calculated from notice_rules; probation_fail and dismissal skip notice"}
+      - {from: initiated, to: cancelled, command: withdraw_resignation, guard: "resignation withdrawn on or before withdrawal_deadline"}
+      - {from: notice_running, to: cancelled, command: withdraw_resignation, guard: "resignation withdrawn on or before withdrawal_deadline"}
       - {from: initiated, to: terminated, command: terminate_without_notice, guard: "probation_fail or dismissal with immediate effect"}
       - {from: notice_running, to: handover, command: start_handover, guard: "handover tasks created and last working day approaching"}
       - {from: handover, to: settled, command: settle, guard: "unused leave compensation and final settlement recorded"}

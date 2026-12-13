@@ -24,7 +24,7 @@ CANONICAL_TABLE_COUNT = 59
 
 def test_single_head() -> None:
     script = ScriptDirectory.from_config(Config(str(ROOT / "alembic.ini")))
-    assert script.get_heads() == ["0005"]
+    assert script.get_heads() == ["0006"]
 
 
 def test_upgrade_creates_every_canonical_table(migrated_db: MigratedDb) -> None:
@@ -45,7 +45,7 @@ def test_upgrade_creates_every_canonical_table(migrated_db: MigratedDb) -> None:
             {"schema": migrated_db.schema},
         ).scalar_one()
 
-    assert version == "0005"
+    assert version == "0006"
     assert len(names - {"alembic_version"}) == CANONICAL_TABLE_COUNT
     assert {"organizations", "employees", "audit_logs", "outbox_events"} <= names
     assert triggers == 3
@@ -83,6 +83,17 @@ def test_upgrade_creates_every_canonical_table(migrated_db: MigratedDb) -> None:
         )
     assert "target_start_date" in requisition_columns
     assert {"end_date", "work_schedule_id"} <= offer_columns
+    with migrated_db.engine.connect() as connection:
+        offboarding_columns = set(
+            connection.execute(
+                text(
+                    "SELECT column_name FROM information_schema.columns "
+                    "WHERE table_schema = :schema AND table_name = 'offboarding_cases'"
+                ),
+                {"schema": migrated_db.schema},
+            ).scalars()
+        )
+    assert "cancelled_at" in offboarding_columns
     with migrated_db.engine.connect() as connection:
         token_index = connection.execute(
             text(
