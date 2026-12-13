@@ -282,6 +282,12 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- Demo hiring seed (T18): SPEC/06 seeds the Technology department (`TECH`,
+  `02000000-0000-4000-8000-000000000005`) under Management and the Backend Developer
+  position (`POS-014`, `03000000-0000-4000-8000-000000000014`, role family `engineering`).
+  The AC-01 acceptance creates its requisition and offer against the seeded Technology
+  unit/position instead of DOCS/POS-004, matching the feature. SPEC/02 adds the `engineering`
+  position role family, seed version is `2.3.0`, SPEC_VERSION `1.8.2`.
 - Backlog and roadmap: T11 is split into vertical slices T11a–T11e (token lifecycle, tool
   gateway/two-phase/read-only tools, leave/sick tools, hiring tools, LLM/offline/evals)
   because the original 4 h estimate cannot fit the 400-line PR rule. The tools that need
