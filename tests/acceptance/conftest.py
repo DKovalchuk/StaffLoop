@@ -37,3 +37,9 @@ def migrated_db() -> Iterator[MigratedDb]:
         with admin.connect() as connection:
             connection.execute(text(f'DROP SCHEMA "{schema}" CASCADE'))
         admin.dispose()
+
+
+@pytest.fixture
+def seeded(migrated_db: MigratedDb) -> MigratedDb:
+    """Alias for the seeded acceptance schema used by the AC-05/AC-06 scenarios."""
+    return migrated_db

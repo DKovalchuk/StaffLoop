@@ -29,7 +29,10 @@ Conditional T05 evidence: T05 delivers the policy-engine, trace/replay, veto and
 acceptance at the domain boundary for AC-02/AC-03/AC-10/AC-15/AC-16. The API-bound
 AC-02/AC-03/AC-16 evidence is verified by T16. T06 delivers the request/approval workflow,
 policy header + rule persistence and append-only DecisionTrace persistence; demo-seed
-DecisionTrace regeneration is re-scoped to T07 with the trace viewer (D-38).
+DecisionTrace regeneration is re-scoped to T07 with the trace viewer (D-38). T09 delivers
+AC-05 and the offboarding half of AC-06 at the application/API boundary, including the
+scheduled date-X revocation; the UI path for offboarding is T07 and the dossier/order
+documents are T10.
 
 ## AC-01 — Hire end-to-end
 
@@ -85,7 +88,9 @@ agent tokens are revoked, pending requests are cancelled or reassigned, and an a
 is written.
 
 Key assertions: probation-fail uses an order before expiry with no statutory notice; “leave
-with subsequent termination” is supported; no auto-termination without a human decision.
+with subsequent termination” is supported; a resignation withdrawn on or before the art. 85
+seven-day deadline cancels the offboarding case and keeps the employee active; no
+auto-termination without a human decision.
 
 ## AC-06 — HR disabled anchor
 

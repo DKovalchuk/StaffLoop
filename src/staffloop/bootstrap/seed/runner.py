@@ -70,6 +70,12 @@ from staffloop.bootstrap.seed.leave import (
     leave_balance_rows,
 )
 from staffloop.bootstrap.seed.leave_absences import leave_absence_rows
+from staffloop.bootstrap.seed.offboarding import (
+    compensation_rule_rows,
+    lifecycle_task_rows,
+    notice_rule_rows,
+    offboarding_case_row,
+)
 from staffloop.bootstrap.seed.personas import (
     ASSIGNMENTS,
     AUTH_IDENTITIES,
@@ -121,6 +127,12 @@ from staffloop.infrastructure.db.tables.identity_access import (
     organizations,
     people,
     users,
+)
+from staffloop.infrastructure.db.tables.lifecycle import (
+    compensation_rules,
+    lifecycle_tasks,
+    notice_rules,
+    offboarding_cases,
 )
 from staffloop.infrastructure.db.tables.people import (
     employees,
@@ -197,6 +209,10 @@ class SeedReport:
     candidates: int
     interviews: int
     scorecards: int
+    notice_rules: int
+    compensation_rules: int
+    offboarding_cases: int
+    lifecycle_tasks: int
     people: int
     users: int
     auth_identities: int
@@ -955,6 +971,46 @@ def _seed_demo_state(
     )
 
 
+def _seed_offboarding(
+    connection: Connection,
+    context: SeedContext,
+    employment: EmploymentContext,
+    absence_type_ids: Mapping[str, UUID],
+    user_ids: dict[int, sa.Uuid],
+) -> None:
+    resolved_users = cast(dict[int, UUID], user_ids)
+    resolved_employees = dict(employment.employee_ids)
+    _upsert(connection, notice_rules, notice_rule_rows(context.organization_id), ["id"])
+    _upsert(
+        connection,
+        compensation_rules,
+        compensation_rule_rows(context.organization_id, absence_type_ids=dict(absence_type_ids)),
+        ["id"],
+    )
+    _upsert(
+        connection,
+        offboarding_cases,
+        [
+            offboarding_case_row(
+                context.organization_id,
+                employee_ids=resolved_employees,
+                user_ids=resolved_users,
+            )
+        ],
+        ["id"],
+    )
+    _upsert(
+        connection,
+        lifecycle_tasks,
+        lifecycle_task_rows(
+            context.organization_id,
+            employee_ids=resolved_employees,
+            user_ids=resolved_users,
+        ),
+        ["id"],
+    )
+
+
 def seed_all(engine: Engine) -> SeedReport:
     """Upsert the current T02 seed fixture. Safe to run repeatedly."""
     assert_catalogue_is_consistent()
@@ -980,6 +1036,7 @@ def seed_all(engine: Engine) -> SeedReport:
             document_id,
         )
         _seed_hiring(connection, context, employment, user_ids)
+        _seed_offboarding(connection, context, employment, absence_type_ids, user_ids)
         _seed_demo_state(connection, context, user_ids)
     return SeedReport(
         version=SEED_VERSION,
@@ -1002,6 +1059,10 @@ def seed_all(engine: Engine) -> SeedReport:
         candidates=3,
         interviews=1,
         scorecards=2,
+        notice_rules=5,
+        compensation_rules=2,
+        offboarding_cases=1,
+        lifecycle_tasks=6,
         people=len(PEOPLE_ROWS),
         users=len(USERS_ROWS),
         auth_identities=len(AUTH_IDENTITIES),

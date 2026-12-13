@@ -1080,6 +1080,7 @@ CREATE TABLE offboarding_cases (
     settled_at timestamptz,
     terminated_at timestamptz,
     archived_at timestamptz,
+    cancelled_at timestamptz,
     initiated_by_user_id uuid NOT NULL REFERENCES users (id) ON DELETE RESTRICT,
     approved_by_user_id uuid REFERENCES users (id) ON DELETE SET NULL,
     created_at timestamptz NOT NULL DEFAULT now(),
@@ -1096,7 +1097,7 @@ CREATE TABLE offboarding_cases (
 CREATE INDEX ix_offboarding_cases_employee ON offboarding_cases (employee_id);
 CREATE INDEX ix_offboarding_cases_status ON offboarding_cases (organization_id, status);
 CREATE INDEX ix_offboarding_cases_last_day ON offboarding_cases (last_working_day);
-COMMENT ON TABLE offboarding_cases IS 'Resignation, mutual, fixed term end, probation failure and dismissal cases.';
+COMMENT ON TABLE offboarding_cases IS 'Resignation, mutual, fixed term end, probation failure and dismissal cases; a resignation withdrawn inside art. 85''s seven-day window is cancelled.';
 
 CREATE TABLE lifecycle_tasks (
     id uuid PRIMARY KEY DEFAULT gen_random_uuid(),

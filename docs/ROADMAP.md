@@ -41,6 +41,10 @@ API-мутации, транзакционный outbox с retry/DLQ и загл
 trace-запись и полная seed-регенерация трасс — T07/T16.
 T08 влит; T17–T19 заведены как его follow-up: UI найма, выравнивание сида под AC-01 и
 evidence найма.
+T09 реализован на backend/API-границе: домен offboarding case/checklist, калькуляторы
+notice/компенсации, resignation/list/task API, планировщик отзыва доступа и архивации,
+сид `OFF-2026-001`, AC-05 и offboarding-часть AC-06. UI offboarding — T07, документы
+увольнения — T10.
 
 ## Phase 1 — реализация Tier-0
 
@@ -54,7 +58,7 @@ evidence найма.
 | T06 | Requests/approvals, reservations, outbox, idempotency, notifications — **готово условно** (AC-02/04/09/14 и routing/alternatives AC-03 API-bound; выбор в trace и seed-трассы — T07/T16) | T05 | 3,5 ч |
 | T07 | UI shell, cabinet, manager, calendar, NL box, trace viewer, ledger | T06 | 3,5 ч |
 | T08 | Hiring track: заявки, кандидаты, интервью, слепые scorecards, оффер, приём → сотрудник — **готово** (API/домен; UI — T17, сид — T18, evidence — T19) | T04 | 3,5 ч |
-| T09 | Offboarding, revocation, HR-disabled anchor | T06 | 3,5 ч |
+| T09 | Offboarding, revocation, HR-disabled anchor — **backend готово** (UI — T07, документы — T10) | T06 | 3,5 ч |
 | T10 | DOCX, dossier ZIP, pontaj/borderou | T08, T09 | 3 ч |
 | T11 | AI layer, tool API, offline, circuit breaker/retry, evals | T06 | 4 ч |
 | T12 | i18n complete, glossary, plural lint | T07 | 2,5 ч |
