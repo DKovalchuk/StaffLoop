@@ -1,0 +1,30 @@
+{% from "components/ui.html" import balance_card %}
+
+<div class="balance-grid">
+{% set annual = cabinet.balances | selectattr("code", "equalto", "annual") | first %}
+{% if annual %}
+  {{ balance_card(annual, t, fmt) }}
+{% endif %}
+
+<article class="card balance balance--sick">
+  <div class="balance__head">
+    <h3 class="balance__title">{{ t("absence_type.sick") }}</h3>
+    <span class="balance__unit">{{ t("units.label.calendar_days") }}</span>
+  </div>
+  <p class="balance__value">{{ fmt.decimal(cabinet.sick_used_days) }} <span class="balance__of">/ {{ cabinet.sick_year_cap }}</span></p>
+  <p class="balance__sub">{{ t("cabinet.balance.sick_cap", used=fmt.decimal(cabinet.sick_used_days), cap=cabinet.sick_year_cap) }}</p>
+  <progress class="meter" value="{{ cabinet.sick_used_days }}" max="{{ cabinet.sick_year_cap }}"
+            aria-label="{{ t('cabinet.balance.sick_cap', used=fmt.decimal(cabinet.sick_used_days), cap=cabinet.sick_year_cap) }}"></progress>
+  <dl class="balance__facts">
+    <div><dt>{{ t("cabinet.balance.episodes") }}</dt><dd>{{ cabinet.sick_episodes }}</dd></div>
+    <div><dt>{{ t("cabinet.balance.episode_limit") }}</dt><dd>{{ cabinet.sick_episode_days }}</dd></div>
+    <div><dt>{{ t("cabinet.balance.sick_year_cap_label") }}</dt><dd>{{ cabinet.sick_year_cap }}</dd></div>
+  </dl>
+</article>
+
+{% for balance in cabinet.balances %}
+  {% if balance.code in ("unpaid", "maternity", "parental_paid", "parental_unpaid") %}
+    {{ balance_card(balance, t, fmt) }}
+  {% endif %}
+{% endfor %}
+</div>

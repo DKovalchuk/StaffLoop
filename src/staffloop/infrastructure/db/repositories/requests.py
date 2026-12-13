@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
+from datetime import datetime
 from typing import Any, cast
 from uuid import UUID
 
@@ -103,6 +104,28 @@ class SqlRequestRepository:
         if statuses:
             statement = statement.where(requests.c.status.in_(tuple(statuses)))
         rows = self._session.execute(statement.order_by(requests.c.created_at.desc())).all()
+        return tuple(request_to_domain(row, self._approvals(row.id)) for row in rows)
+
+    def list_for_veto(
+        self,
+        organization_id: UUID,
+        *,
+        org_unit_ids: Sequence[UUID],
+        now: datetime,
+    ) -> tuple[Request, ...]:
+        if not org_unit_ids:
+            return ()
+        rows = self._session.execute(
+            select(requests)
+            .where(
+                requests.c.organization_id == organization_id,
+                requests.c.status.in_(("auto_approved", "approved", "materialized")),
+                requests.c.org_unit_id.in_(tuple(org_unit_ids)),
+                requests.c.veto_until.is_not(None),
+                requests.c.veto_until >= now,
+            )
+            .order_by(requests.c.created_at.desc())
+        ).all()
         return tuple(request_to_domain(row, self._approvals(row.id)) for row in rows)
 
     def _approvals(self, request_id: UUID) -> list[Any]:

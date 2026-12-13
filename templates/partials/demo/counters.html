@@ -1,0 +1,6 @@
+<div class="sla-strip">
+  <div class="sla"><p class="sla__value">{{ ledger.counters.automation_decisions }}</p><p class="sla__label">{{ t("demo.ledger.counters.automation") }}</p></div>
+  <div class="sla"><p class="sla__value">{{ ledger.counters.human_decisions }}</p><p class="sla__label">{{ t("demo.ledger.counters.human") }}</p></div>
+  <div class="sla"><p class="sla__value">{{ ledger.counters.human_touches }}</p><p class="sla__label">{{ t("demo.ledger.counters.human_touches") }}</p></div>
+  <div class="sla"><p class="sla__value">{{ fmt.decimal(ledger.counters.estimated_hr_hours_saved) }}</p><p class="sla__label">{{ t("demo.ledger.counters.hours_saved") }} <span class="muted">({{ t("demo.ledger.counters.estimate") }})</span></p></div>
+</div>

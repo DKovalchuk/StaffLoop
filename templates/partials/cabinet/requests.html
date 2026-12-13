@@ -1,0 +1,44 @@
+{% from "components/icon.html" import icon %}
+{% from "components/ui.html" import empty_state, request_status %}
+
+<section id="requests-summary" class="card" aria-labelledby="requests-title">
+  <div class="card__head">
+    <h2 id="requests-title" class="card__title">{{ t("cabinet.requests.title") }}</h2>
+    <a class="link link--quiet" href="/me/requests">{{ t("cabinet.view_all") }}{{ icon("chevron-right", 15) }}</a>
+  </div>
+
+  {% if cabinet.requests %}
+    <p class="card__meta">{{ t("requests.count", n=cabinet.request_total) }}</p>
+    <ul class="request-list">
+      {% for request in cabinet.requests %}
+        <li class="request" data-testid="row-request-{{ loop.index }}">
+          <div class="request__main">
+            <span class="request__type">
+              {% if request.absence_type %}{{ t("absence_type." ~ request.absence_type) }}{% elif request.request_type == "sick" %}{{ t("absence_type.sick") }}{% else %}{{ t("requests.type.leave") }}{% endif %}
+            </span>
+            <span class="request__dates">
+              {% if request.starts_on and request.ends_on %}
+                {{ fmt.date_range(request.starts_on, request.ends_on) }}
+              {% else %}
+                {{ fmt.date_short(request.created_at) }}
+              {% endif %}
+            </span>
+          </div>
+          <div class="request__side">
+            {% if request.days_count %}<span class="request__days">{{ fmt.days(request.days_count) }}</span>{% endif %}
+            {{ request_status(request.status, t) }}
+            {% if request.decision_trace_id %}<a class="link link--quiet" href="/requests/{{ request.id }}/trace">{{ t("manager.trace.link") }}</a>{% endif %}
+          </div>
+        </li>
+      {% endfor %}
+    </ul>
+  {% else %}
+    {{ empty_state(
+         t("cabinet.requests.empty"),
+         t("cabinet.requests.empty_hint"),
+         "/me/requests#new",
+         t("cabinet.requests.new"),
+         "file"
+       ) }}
+  {% endif %}
+</section>

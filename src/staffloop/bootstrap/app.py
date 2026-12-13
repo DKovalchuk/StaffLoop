@@ -9,6 +9,9 @@ from uuid import uuid4
 from zoneinfo import ZoneInfo
 
 from fastapi import FastAPI, Request
+from fastapi.staticfiles import StaticFiles
+from sqlalchemy import Engine
+from sqlalchemy.orm import sessionmaker
 
 from staffloop.application.agent_tools.availability import (
     CheckAvailabilityTool,
@@ -27,9 +30,12 @@ from staffloop.application.agent_tools.leave_tools import (
     ReportSickTool,
 )
 from staffloop.application.agent_tools.list_requests import ListRequestsTool
+from staffloop.bootstrap.seed import demo_reset
 from staffloop.bootstrap.settings import Settings, get_settings
 from staffloop.core.clock import SystemClock
+from staffloop.i18n.catalog import CatalogSet
 from staffloop.infrastructure.availability.calendars import load_holiday_calendar
+from staffloop.infrastructure.clock.virtual import DemoClock, VirtualClock
 from staffloop.infrastructure.db import build_engine
 from staffloop.infrastructure.db.uow import SqlUnitOfWorkFactory
 from staffloop.infrastructure.llm.offline import OfflineLlm
@@ -52,6 +58,13 @@ from staffloop.interfaces.api import (
 )
 from staffloop.interfaces.api.errors import install_error_handlers
 from staffloop.interfaces.api.health import router as health_router
+from staffloop.interfaces.web.calendar_pages import router as calendar_pages_router
+from staffloop.interfaces.web.demo_pages import router as demo_pages_router
+from staffloop.interfaces.web.manager_pages import router as manager_pages_router
+from staffloop.interfaces.web.pages import router as web_router
+from staffloop.interfaces.web.render import STATIC_DIR
+from staffloop.interfaces.web.request_pages import router as request_pages_router
+from staffloop.interfaces.web.trace_pages import router as trace_pages_router
 
 _REQUEST_ID = re.compile(r"^[A-Za-z0-9._:-]{8,128}$")
 
@@ -74,6 +87,16 @@ class _AppClock:
         return self._app.state.clock.today()
 
 
+class _DemoResetAdapter:
+    """Bootstrap adapter for the application-level demo reset port."""
+
+    def __init__(self, engine: Engine) -> None:
+        self._engine = engine
+
+    def reset(self) -> dict[str, object]:
+        return demo_reset(self._engine, allowed=True).as_dict()
+
+
 def create_app(settings: Settings | None = None) -> FastAPI:
     """Build the application. Uvicorn uses this as a factory."""
     resolved = settings or get_settings()
@@ -82,7 +105,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.settings = resolved
     app.state.engine = engine
     app.state.uow_factory = SqlUnitOfWorkFactory(engine) if engine is not None else None
-    app.state.clock = SystemClock(ZoneInfo(resolved.business_timezone))
+    system_clock = SystemClock(ZoneInfo(resolved.business_timezone))
+    app.state.real_clock = system_clock
+    app.state.clock = (
+        DemoClock(VirtualClock(sessionmaker(engine)), system_clock)
+        if engine is not None and resolved.demo_mode
+        else system_clock
+    )
     tool_clock = _AppClock(app)
     app.state.tokens = SignedSessionTokenCodec(resolved.secret_key)
     hasher = Argon2idPasswordHasher()
@@ -130,6 +159,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         app.state.confirm_tokens = ConfirmTokenService(app.state.uow_factory, clock=tool_clock)
     else:
         app.state.confirm_tokens = None
+    app.state.catalogs = CatalogSet.load()
+    if engine is not None:
+        app.state.demo_reset = _DemoResetAdapter(engine)
+    else:
+        app.state.demo_reset = None
+    app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
     app.include_router(health_router)
     app.include_router(auth.router)
     app.include_router(admin.router)
@@ -139,6 +174,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(agent_tools_api.router)
     app.include_router(assist.router)
     app.include_router(offboarding.router)
+    app.include_router(web_router)
+    app.include_router(request_pages_router)
+    app.include_router(calendar_pages_router)
+    app.include_router(manager_pages_router)
+    app.include_router(demo_pages_router)
+    app.include_router(trace_pages_router)
     install_error_handlers(app)
 
     @app.middleware("http")
@@ -151,13 +192,18 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         response.headers["X-Request-ID"] = request.state.request_id
         return response
 
-    @app.get("/", tags=["web"])
-    def root() -> dict[str, str]:
-        return {
-            "name": resolved.app_name,
-            "version": resolved.app_version,
-            "status": "scaffold",
-        }
+    @app.middleware("http")
+    async def security_headers(request: Request, call_next):  # type: ignore[no-untyped-def]
+        response = await call_next(request)
+        response.headers.setdefault(
+            "Content-Security-Policy",
+            "default-src 'self'; img-src 'self' data:; style-src 'self'; "
+            "script-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'self'",
+        )
+        response.headers.setdefault("X-Content-Type-Options", "nosniff")
+        response.headers.setdefault("Referrer-Policy", "no-referrer")
+        response.headers.setdefault("X-Frame-Options", "DENY")
+        return response
 
     return app
 

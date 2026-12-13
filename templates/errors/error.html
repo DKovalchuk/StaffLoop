@@ -1,0 +1,36 @@
+{% from "components/icon.html" import icon, brand_mark %}
+<!doctype html>
+<html lang="{{ locale }}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{ status }} · {{ title }} · StaffLoop</title>
+  <link rel="icon" type="image/svg+xml" href="{{ url_for('static', path='favicon.svg') }}">
+  <link rel="stylesheet" href="{{ url_for('static', path='app.css') }}">
+</head>
+<body class="error-body">
+<main id="main-content" class="error-shell">
+  <a class="brand" href="/" aria-label="StaffLoop">
+    {{ brand_mark() }}
+    <span class="brand__word">StaffLoop</span>
+  </a>
+  <div class="error-card">
+    <p class="error-code" aria-hidden="true">{{ status }}</p>
+    <h1 class="error-title">{{ title }}</h1>
+    <p class="error-message">{{ message }}</p>
+    {% if retry_after %}
+      <p class="error-retry">{{ t("errors.retry_after", seconds=retry_after) }}</p>
+    {% endif %}
+    <div class="error-actions">
+      <a class="btn btn--primary" href="{{ current_path }}">{{ t("errors.retry") }}</a>
+      <a class="btn btn--ghost" href="/me">{{ t("nav.cabinet") }}</a>
+    </div>
+    <dl class="error-meta">
+      <div><dt>{{ t("errors.code") }}</dt><dd><code>{{ code }}</code></dd></div>
+      <div><dt>{{ t("errors.request_id") }}</dt><dd><code>{{ request_id }}</code></dd></div>
+    </dl>
+  </div>
+  <p class="error-foot"><a class="footer__link" href="/version">{{ t("errors.status_page") }}</a></p>
+</main>
+</body>
+</html>

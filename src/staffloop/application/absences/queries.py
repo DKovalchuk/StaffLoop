@@ -71,12 +71,28 @@ class ListManagerInbox(_WorkflowUseCase):
                 profile.user_id,
                 statuses=("pending_manager", "pending_director", "auto_approved"),
             )
+            if profile.org_unit_ids:
+                vetoable = uow.requests.list_for_veto(
+                    profile.organization_id,
+                    org_unit_ids=uow.directory.subtree_unit_ids(profile.org_unit_ids[0]),
+                    now=now,
+                )
+                seen = {row.id for row in rows}
+                rows = rows + tuple(row for row in vetoable if row.id not in seen)
             items: list[dict[str, object]] = []
             for row in rows:
                 request_body = self._request_body(uow, row)
                 latest = uow.traces.latest_for_request(row.id) or {}
                 alternatives = latest.get("alternatives")
                 approval = row.approvals[-1] if row.approvals else None
+                requester = uow.directory.load_profile(row.requested_by_user_id, now=now)
+                delegated_name = None
+                delegated_user_id = (
+                    approval.delegated_from_user_id if approval is not None else None
+                )
+                if delegated_user_id is not None:
+                    delegated = uow.directory.load_profile(delegated_user_id, now=now)
+                    delegated_name = delegated.display_name if delegated is not None else None
                 item: dict[str, object] = {
                     "request": request_body,
                     "approval": (
@@ -118,6 +134,11 @@ class ListManagerInbox(_WorkflowUseCase):
                         else []
                     ),
                     "trace_id": latest.get("trace_id"),
+                    "reason_code": latest.get("reason_code"),
+                    "outcome": latest.get("outcome"),
+                    "requester_name": requester.display_name if requester is not None else "",
+                    "requester_email": requester.email if requester is not None else "",
+                    "delegated_from_name": delegated_name,
                 }
                 items.append(item)
             self._audit(

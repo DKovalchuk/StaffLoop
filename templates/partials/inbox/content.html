@@ -1,0 +1,40 @@
+{% from "components/icon.html" import icon %}
+
+<div class="page-head">
+  <div>
+    <p class="eyebrow">{{ t("manager.inbox.title") }}</p>
+    <h1 class="page-title">{{ t("manager.inbox.title") }}</h1>
+    <p class="page-lead">{{ t("manager.inbox.subtitle") }}</p>
+  </div>
+  <div class="page-actions">
+    <a class="btn btn--ghost" href="/manager/team-calendar">{{ icon("users", 17) }}<span>{{ t("nav.team_calendar") }}</span></a>
+  </div>
+</div>
+
+{% if decision_error %}
+  <div class="alert alert--danger" role="alert">
+    <span class="alert__icon">{{ icon("alert", 18) }}</span>
+    <p class="alert__text">{{ decision_error }}</p>
+  </div>
+{% endif %}
+
+<div id="inbox-sla" class="sla-strip">
+  <div class="sla"><p class="sla__value">{{ counts.pending }}</p><p class="sla__label">{{ t("manager.inbox.pending") }}</p></div>
+  <div class="sla"><p class="sla__value">{{ counts.veto }}</p><p class="sla__label">{{ t("manager.inbox.veto_open") }}</p></div>
+  <div class="sla"><p class="sla__value">{{ counts.delegated }}</p><p class="sla__label">{{ t("manager.inbox.delegated") }}</p></div>
+</div>
+
+<section id="inbox-veto" class="card" aria-label="{{ t('manager.inbox.veto_open') }}">
+  {% include "partials/inbox/veto.html" %}
+</section>
+
+<div id="inbox-decision">
+  {% include "partials/inbox/list.html" %}
+</div>
+
+<section id="inbox-impact" class="card" aria-labelledby="impact-title">
+  <div class="card__head">
+    <h2 id="impact-title" class="card__title">{{ t("manager.impact.title") }}</h2>
+  </div>
+  <p class="muted">{{ t("manager.impact.summary", pending=counts.pending, veto=counts.veto, delegated=counts.delegated) }}</p>
+</section>

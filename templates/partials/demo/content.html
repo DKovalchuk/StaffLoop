@@ -1,0 +1,70 @@
+{% from "components/icon.html" import icon %}
+{% from "components/ui.html" import empty_state %}
+
+<div class="page-head">
+  <div>
+    <p class="eyebrow">{{ t("demo.ledger.title") }}</p>
+    <h1 class="page-title">{{ t("demo.ledger.title") }}</h1>
+    <p class="page-lead">{{ t("demo.ledger.subtitle") }}</p>
+  </div>
+  <div class="page-actions">
+    <span class="chip chip--neutral">{{ t("demo.panel.clock") }}: {{ fmt.datetime(demo_state.now) }}</span>
+  </div>
+</div>
+
+{% include "partials/demo/counters.html" %}
+{% include "partials/demo/entries.html" %}
+
+<div class="grid grid--aside">
+  <section class="card" aria-labelledby="demo-users-title">
+    <div class="card__head"><h2 id="demo-users-title" class="card__title">{{ t("demo.users.title") }}</h2>{{ icon("users", 18) }}</div>
+    <div class="table-wrap">
+      <table class="table">
+        <caption class="visually-hidden">{{ t("demo.users.title") }}</caption>
+        <thead><tr><th scope="col">{{ t("demo.users.persona") }}</th><th scope="col">{{ t("demo.users.role") }}</th><th scope="col">{{ t("demo.users.state") }}</th><th scope="col">{{ t("demo.users.action") }}</th></tr></thead>
+        <tbody>
+          {% for persona in personas %}
+            <tr>
+              <td>{{ persona.display_name }}<br><span class="muted">{{ persona.email }}</span></td>
+              <td>{% if persona.role_code %}{{ t("role." ~ persona.role_code) }}{% endif %}</td>
+              <td>{% if persona.active %}<span class="chip chip--success">{{ t("demo.users.active") }}</span>{% else %}<span class="chip chip--danger">{{ t("demo.users.disabled") }}</span>{% endif %}</td>
+              <td>
+                {% if persona.user_id != current.profile.user_id %}
+                <form method="post" action="/demo/toggle-user/{{ persona.user_id }}" class="inline-form">
+                  <input type="hidden" name="_csrf" value="{{ csrf_token }}">
+                  <input type="hidden" name="_idempotency_key" value="{{ demo_idempotency_key }}">
+                  <input type="hidden" name="active" value="{{ 'false' if persona.active else 'true' }}">
+                  <label class="visually-hidden" for="reason-{{ persona.user_id }}">{{ t("demo.users.reason") }}</label>
+                  <input class="input input--compact" id="reason-{{ persona.user_id }}" name="reason" required minlength="5" maxlength="500" placeholder="{{ t('demo.users.reason') }}">
+                  <button class="btn btn--small btn--secondary" type="submit">{{ t("demo.users.toggle") }}</button>
+                </form>
+                {% else %}<span class="muted">{{ t("demo.users.self") }}</span>{% endif %}
+              </td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="card" aria-labelledby="demo-reset-title">
+    <div class="card__head"><h2 id="demo-reset-title" class="card__title">{{ t("demo.reset.title") }}</h2>{{ icon("alert", 18) }}</div>
+    <p class="muted">{{ t("demo.panel.reset_hint") }}</p>
+    <form method="post" action="/demo/reset" class="stack">
+      <input type="hidden" name="_csrf" value="{{ csrf_token }}">
+      <input type="hidden" name="_idempotency_key" value="{{ demo_idempotency_key }}">
+      <input type="hidden" name="confirm" value="true">
+      <div class="field">
+        <label class="field__label" for="seed-profile">{{ t("demo.reset.profile") }}</label>
+        <select class="select" id="seed-profile" name="seed_profile">
+          <option value="demo">{{ t("demo.reset.profile_demo") }}</option>
+        </select>
+      </div>
+      <div class="field">
+        <label class="field__label" for="reset-reason">{{ t("demo.reset.reason") }}</label>
+        <input class="input" id="reset-reason" name="reason" maxlength="500">
+      </div>
+      <button class="btn btn--secondary" type="submit">{{ t("demo.reset.submit") }}</button>
+    </form>
+  </section>
+</div>

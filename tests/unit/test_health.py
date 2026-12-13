@@ -56,7 +56,7 @@ def test_metrics_is_prometheus_text(client: TestClient) -> None:
 
 
 @pytest.mark.unit
-def test_root_is_scaffold_not_product_ui(client: TestClient) -> None:
-    response = client.get("/")
-    assert response.status_code == 200
-    assert response.json()["status"] == "scaffold"
+def test_root_redirects_to_the_product_ui(client: TestClient) -> None:
+    response = client.get("/", follow_redirects=False)
+    assert response.status_code == 303
+    assert response.headers["location"] == "/auth/login?next=/me"

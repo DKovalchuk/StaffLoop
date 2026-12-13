@@ -1,0 +1,28 @@
+{% from "components/icon.html" import icon %}
+{% from "components/ui.html" import request_status %}
+
+<div class="page-head">
+  <div>
+    <p class="eyebrow">{{ t("trace.title") }}</p>
+    <h1 class="page-title">{{ t("trace.heading", no=request_view.request_no) }}</h1>
+    <p class="page-lead">{{ t("trace.subtitle") }}</p>
+  </div>
+  <div class="page-actions">
+    <a class="btn btn--ghost" href="/me/requests">{{ t("trace.back") }}</a>
+  </div>
+</div>
+
+<section id="trace-outcome" class="card result-card" aria-labelledby="trace-outcome-title">
+  <div class="card__head">
+    <h2 id="trace-outcome-title" class="card__title">{{ t("trace.outcome.title") }}</h2>
+    {{ request_status(request_view.status, t) }}
+  </div>
+  <dl class="result-meta">
+    <div><dt>{{ t("trace.outcome.reason") }}</dt><dd>{{ reason_label }}</dd></div>
+    <div><dt>{{ t("trace.outcome.policy") }}</dt><dd><code>{{ trace.policy_id }}@{{ trace.policy_version }}</code></dd></div>
+    <div><dt>{{ t("trace.outcome.evaluated_at") }}</dt><dd>{{ fmt.datetime(trace.evaluated_at) }}</dd></div>
+    <div><dt>{{ t("trace.outcome.actor") }}</dt><dd>{{ trace.actor_id }}</dd></div>
+    <div><dt>{{ t("trace.outcome.matched_rule") }}</dt><dd><code>{{ trace.matched_rule_id or "—" }}</code></dd></div>
+    <div><dt>{{ t("trace.outcome.replay") }}</dt><dd>{% if replay_ok %}<span class="chip chip--success">{{ t("trace.replay.ok") }}</span>{% else %}<span class="chip chip--warning">{{ t("trace.replay.check") }}</span>{% endif %}</dd></div>
+  </dl>
+</section>

@@ -1,0 +1,34 @@
+{% from "components/icon.html" import icon %}
+{% from "components/ui.html" import request_status, empty_state %}
+
+{% if requests %}
+  <div class="table-wrap">
+    <table class="table">
+      <caption class="visually-hidden">{{ t("requests.list.title") }}</caption>
+      <thead>
+        <tr>
+          <th scope="col">{{ t("requests.table.id") }}</th>
+          <th scope="col">{{ t("requests.table.type") }}</th>
+          <th scope="col">{{ t("requests.table.dates") }}</th>
+          <th scope="col">{{ t("requests.table.days") }}</th>
+          <th scope="col">{{ t("requests.table.status") }}</th>
+          <th scope="col"><span class="visually-hidden">{{ t("requests.table.trace") }}</span></th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for item in requests %}
+          <tr data-testid="row-request-{{ loop.index }}">
+            <td><code>{{ item.request_no }}</code></td>
+            <td>{% if item.absence_type %}{{ t("absence_type." ~ item.absence_type) }}{% else %}{{ t("requests.type.leave") }}{% endif %}</td>
+            <td>{% if item.starts_on and item.ends_on %}{{ fmt.date_range(item.starts_on, item.ends_on) }}{% else %}—{% endif %}</td>
+            <td>{{ fmt.days(item.days_count or 0) }}</td>
+            <td>{{ request_status(item.status, t) }}</td>
+            <td>{% if item.decision_trace_id %}<a class="link link--quiet" href="/requests/{{ item.id }}/trace">{{ t("manager.trace.link") }}{{ icon("chevron-right", 14) }}</a>{% endif %}</td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+{% else %}
+  {{ empty_state(t("requests.list.empty"), t("requests.list.empty_hint"), "#new", t("requests.new"), "file") }}
+{% endif %}

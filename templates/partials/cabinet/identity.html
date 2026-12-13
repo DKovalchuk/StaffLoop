@@ -1,0 +1,42 @@
+{% from "components/icon.html" import icon %}
+{% from "components/ui.html" import meta %}
+
+<section id="me-header" class="card identity" aria-labelledby="identity-title">
+  <div class="identity__main">
+    <div class="identity__name">
+      <span class="avatar avatar--large" aria-hidden="true">{{ initials }}</span>
+      <div>
+        <h2 id="identity-title" class="identity__title">{{ cabinet.identity.display_name }}</h2>
+        <p class="identity__role">
+          {{ role_label }}
+          {% if cabinet.identity.position %}<span aria-hidden="true">·</span> {{ cabinet.identity.position }}{% endif %}
+        </p>
+      </div>
+    </div>
+    <div class="identity__badges">
+      {% if cabinet.identity.term_type == "fixed_term" %}
+        <span class="chip chip--info">{{ t("cabinet.contract.fixed_term") }}</span>
+      {% elif cabinet.identity.term_type %}
+        <span class="chip chip--neutral">{{ t("cabinet.contract.indefinite") }}</span>
+      {% endif %}
+      {% if cabinet.identity.probation_end_date and cabinet.identity.probation_end_date >= today %}
+        <span class="chip chip--warning">{{ t("cabinet.probation_badge") }} · {{ fmt.date_short(cabinet.identity.probation_end_date) }}</span>
+      {% endif %}
+    </div>
+  </div>
+
+  {% if cabinet.identity.has_employee_record %}
+  <dl class="identity__meta">
+    {{ meta(t("cabinet.meta.unit"), cabinet.identity.org_unit) }}
+    {{ meta(t("cabinet.meta.manager"), cabinet.identity.manager_name) }}
+    {{ meta(t("cabinet.meta.email"), cabinet.identity.email) }}
+    {{ meta(t("cabinet.meta.employee_no"), cabinet.identity.employee_no) }}
+    {{ meta(t("cabinet.meta.hire_date"), fmt.date_short(cabinet.identity.hire_date)) }}
+  </dl>
+  {% else %}
+  <div class="identity__notice">
+    <p class="identity__notice-title">{{ t("cabinet.no_employee") }}</p>
+    <p class="muted">{{ t("cabinet.no_employee_hint") }}</p>
+  </div>
+  {% endif %}
+</section>

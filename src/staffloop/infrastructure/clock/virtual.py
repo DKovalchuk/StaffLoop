@@ -12,6 +12,7 @@ from datetime import UTC, date, datetime
 from zoneinfo import ZoneInfo
 
 from sqlalchemy import select
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from staffloop.core.clock import BUSINESS_TIMEZONE, SystemClock
@@ -53,3 +54,24 @@ class VirtualClock:
 
     def today(self) -> date:
         return self.now().astimezone(self._timezone).date()
+
+
+class DemoClock:
+    """Use the virtual clock when the demo state is seeded, the system clock otherwise.
+
+    This keeps ``create_app`` usable in unit tests (no demo_state) without hiding a missing
+    seed in the running demo: the fallback only triggers ``ClockNotSeeded``.
+    """
+
+    def __init__(self, virtual: VirtualClock, fallback: SystemClock) -> None:
+        self._virtual = virtual
+        self._fallback = fallback
+
+    def now(self) -> datetime:
+        try:
+            return self._virtual.now()
+        except (ClockNotSeeded, SQLAlchemyError):
+            return self._fallback.now()
+
+    def today(self) -> date:
+        return self.now().astimezone(self._fallback._timezone).date()

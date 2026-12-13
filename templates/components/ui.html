@@ -1,0 +1,84 @@
+{% from "components/icon.html" import icon %}
+
+{% macro chip(text, tone="neutral") -%}
+<span class="chip chip--{{ tone }}"><span class="chip__dot" aria-hidden="true"></span>{{ text }}</span>
+{%- endmacro %}
+
+{% macro request_status(status, t) -%}
+  {%- set tones = {
+    "draft": "neutral",
+    "submitted": "info",
+    "auto_approved": "success",
+    "pending_manager": "warning",
+    "pending_director": "warning",
+    "needs_doc": "warning",
+    "approved": "success",
+    "materialized": "success",
+    "recorded": "success",
+    "rejected": "danger",
+    "cancelled": "danger",
+    "vetoed": "danger",
+    "closed": "neutral"
+  } -%}
+  {{ chip(t("status.request." ~ status), tones.get(status, "neutral")) }}
+{%- endmacro %}
+
+{% macro absence_status(status, t) -%}
+  {%- set tones = {
+    "planned": "info",
+    "active": "success",
+    "completed": "neutral",
+    "cancelled": "danger"
+  } -%}
+  {{ chip(t("status.absence." ~ status), tones.get(status, "neutral")) }}
+{%- endmacro %}
+
+{% macro empty_state(title, hint=None, action_href=None, action_label=None, icon_name="inbox") -%}
+<div class="empty">
+  <span class="empty__icon">{{ icon(icon_name, 28) }}</span>
+  <p class="empty__title">{{ title }}</p>
+  {% if hint %}<p class="empty__hint">{{ hint }}</p>{% endif %}
+  {% if action_href and action_label %}
+    <a class="btn btn--secondary btn--small" href="{{ action_href }}">{{ action_label }}</a>
+  {% endif %}
+</div>
+{%- endmacro %}
+
+{% macro alert(message, tone="danger", title=None) -%}
+<div class="alert alert--{{ tone }}" role="alert">
+  <span class="alert__icon">{{ icon("alert" if tone == "danger" else "shield", 18) }}</span>
+  <div>
+    {% if title %}<p class="alert__title">{{ title }}</p>{% endif %}
+    <p class="alert__text">{{ message }}</p>
+  </div>
+</div>
+{%- endmacro %}
+
+{% macro meta(label, value) -%}
+<div class="meta">
+  <dt class="meta__label">{{ label }}</dt>
+  <dd class="meta__value">{{ value if value else "—" }}</dd>
+</div>
+{%- endmacro %}
+
+{% macro balance_card(balance, t, fmt) -%}
+<article class="card balance">
+  <div class="balance__head">
+    <h3 class="balance__title">{{ t("absence_type." ~ balance.code) }}</h3>
+    <span class="balance__unit">{{ t("units.label." ~ balance.unit) }}</span>
+  </div>
+  <p class="balance__value">{{ fmt.decimal(balance.available) }}</p>
+  <p class="balance__sub">{{ t("cabinet.balance.days_left", n=balance.available) }}</p>
+  <progress class="meter" value="{{ balance.used + balance.pending }}" max="{{ balance.entitlement }}"
+            aria-label="{{ t('cabinet.balance.used') }} / {{ t('cabinet.balance.entitlement') }}"></progress>
+  <dl class="balance__facts">
+    <div><dt>{{ t("cabinet.balance.entitlement") }}</dt><dd>{{ fmt.decimal(balance.entitlement) }}</dd></div>
+    <div><dt>{{ t("cabinet.balance.used") }}</dt><dd>{{ fmt.decimal(balance.used) }}</dd></div>
+    <div><dt>{{ t("cabinet.balance.pending") }}</dt><dd>{{ fmt.decimal(balance.pending) }}</dd></div>
+  </dl>
+</article>
+{%- endmacro %}
+
+{% macro avatar(name, initials_text) -%}
+<span class="avatar" aria-hidden="true" title="{{ name }}">{{ initials_text }}</span>
+{%- endmacro %}

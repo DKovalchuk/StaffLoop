@@ -1,0 +1,29 @@
+{% from "components/icon.html" import icon %}
+{% from "components/ui.html" import empty_state, absence_status %}
+
+<section id="upcoming" class="card" aria-labelledby="upcoming-title">
+  <div class="card__head">
+    <h2 id="upcoming-title" class="card__title">{{ t("cabinet.upcoming.title") }}</h2>
+    <a class="link link--quiet" href="/me/calendar">{{ t("cabinet.view_all") }}{{ icon("chevron-right", 15) }}</a>
+  </div>
+  {% if cabinet.upcoming %}
+    <ul class="absence-list">
+      {% for absence in cabinet.upcoming %}
+        <li class="absence" data-testid="row-absence-{{ loop.index }}">
+          <span class="absence__type">{{ t("absence_type." ~ absence.absence_type) }}</span>
+          <span class="absence__dates">{{ fmt.date_range(absence.starts_on, absence.ends_on) }}</span>
+          <span class="absence__meta">{{ fmt.days(absence.days_count or 0) }}</span>
+          {{ absence_status(absence.status, t) }}
+        </li>
+      {% endfor %}
+    </ul>
+  {% else %}
+    {{ empty_state(
+         t("cabinet.upcoming.empty"),
+         t("cabinet.upcoming.empty_hint"),
+         "/me/requests#new",
+         t("cabinet.quick.request_leave"),
+         "calendar"
+       ) }}
+  {% endif %}
+</section>

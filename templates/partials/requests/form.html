@@ -1,0 +1,54 @@
+{% from "components/icon.html" import icon %}
+
+{% if leave_form_errors %}
+  <div class="alert alert--danger" role="alert" tabindex="-1" data-error-summary id="requests-form-errors">
+    <span class="alert__icon">{{ icon("alert", 18) }}</span>
+    <div>
+      <p class="alert__title">{{ t("requests.form.error_title") }}</p>
+      <ul class="error-list">
+        {% for message in leave_form_errors %}<li>{{ message }}</li>{% endfor %}
+      </ul>
+    </div>
+  </div>
+{% endif %}
+
+<form method="post" action="/me/requests" class="stack"
+      hx-post="/me/requests" hx-target="closest form" hx-swap="outerHTML"
+      hx-headers='{"X-CSRF-Token": "{{ csrf_token }}", "Idempotency-Key": "{{ idempotency_key }}"}'
+      hx-disabled-elt="find button[type=submit]">
+  <input type="hidden" name="_csrf" value="{{ csrf_token }}">
+  <input type="hidden" name="_idempotency_key" value="{{ idempotency_key }}">
+  <div class="field">
+    <label class="field__label" for="absence-type">{{ t("requests.form.absence_type") }}</label>
+    <select class="select" id="absence-type" name="absence_type" required>
+      {% for code in leave_types %}
+        <option value="{{ code }}" {% if form_values.get("absence_type") == code %}selected{% endif %}>{{ t("absence_type." ~ code) }}</option>
+      {% endfor %}
+    </select>
+  </div>
+  <div class="field-row">
+    <div class="field">
+      <label class="field__label" for="start-date">{{ t("requests.form.start_date") }}</label>
+      <input class="input" id="start-date" name="start_date" type="date" required value="{{ form_values.get('start_date', '') }}"{% if leave_form_errors %} aria-invalid="true" aria-describedby="requests-form-errors"{% endif %}>
+    </div>
+    <div class="field">
+      <label class="field__label" for="end-date">{{ t("requests.form.end_date") }}</label>
+      <input class="input" id="end-date" name="end_date" type="date" required value="{{ form_values.get('end_date', '') }}"{% if leave_form_errors %} aria-invalid="true" aria-describedby="requests-form-errors"{% endif %}>
+    </div>
+  </div>
+  <div class="field">
+    <label class="field__label" for="leave-unit">{{ t("requests.form.unit") }} <span class="muted">({{ t("common.label.optional") }})</span></label>
+    <select class="select" id="leave-unit" name="unit">
+      <option value="">{{ t("requests.form.unit_default") }}</option>
+      <option value="calendar_days" {% if form_values.get("unit") == "calendar_days" %}selected{% endif %}>{{ t("requests.form.unit_calendar") }}</option>
+      <option value="working_days" {% if form_values.get("unit") == "working_days" %}selected{% endif %}>{{ t("requests.form.unit_working") }}</option>
+      <option value="hours" {% if form_values.get("unit") == "hours" %}selected{% endif %}>{{ t("requests.form.unit_hours") }}</option>
+    </select>
+  </div>
+  <div class="field">
+    <label class="field__label" for="leave-reason">{{ t("requests.form.reason") }} <span class="muted">({{ t("common.label.optional") }})</span></label>
+    <textarea class="textarea" id="leave-reason" name="reason" maxlength="500" rows="3">{{ form_values.get("reason", "") }}</textarea>
+  </div>
+  <button class="btn btn--primary" type="submit">{{ t("requests.form.submit") }}</button>
+  <p class="field__hint">{{ t("requests.form.policy_hint") }}</p>
+</form>

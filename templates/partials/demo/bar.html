@@ -1,0 +1,42 @@
+{% from "components/icon.html" import icon %}
+
+<details id="demo-bar" class="demo-bar">
+  <summary class="demo-bar__summary">
+    <span class="demo-bar__dot" aria-hidden="true"></span>
+    <span>
+      {{ t("demo.panel.summary", date=fmt.datetime(demo_state.now), auto=demo_counters.automation_decisions, human=demo_counters.human_decisions) }}
+    </span>
+    <span class="demo-bar__chevron">{{ icon("chevron-down", 15) }}</span>
+  </summary>
+  <div class="demo-bar__body">
+    <div class="demo-bar__clock">
+      <p class="demo-bar__label">{{ t("demo.panel.clock") }}</p>
+      <p class="demo-bar__value">{{ fmt.datetime(demo_state.now) }}</p>
+      <p class="demo-bar__muted">{{ t("demo.panel.clock_offset", value=demo_state.offset_seconds) }} · {{ t("footer.timezone") }}: Europe/Chisinau</p>
+    </div>
+    <div class="demo-bar__actions">
+      {% for days in (1, 7, 30) %}
+        <form method="post" action="/demo/clock">
+          <input type="hidden" name="_csrf" value="{{ csrf_token }}">
+          <input type="hidden" name="_idempotency_key" value="{{ demo_idempotency_key }}">
+          <input type="hidden" name="offset_seconds" value="{{ demo_state.offset_seconds + days * 86400 }}">
+          <button class="btn btn--secondary btn--small" type="submit">+{{ days }} {{ t("demo.panel.days") }}</button>
+        </form>
+      {% endfor %}
+      <form method="post" action="/demo/clock" class="demo-bar__date">
+        <input type="hidden" name="_csrf" value="{{ csrf_token }}">
+        <input type="hidden" name="_idempotency_key" value="{{ demo_idempotency_key }}">
+        <label class="visually-hidden" for="demo-now">{{ t("demo.panel.set_date") }}</label>
+        <input class="input input--compact" id="demo-now" name="now" type="datetime-local" value="{{ demo_now_input }}">
+        <button class="btn btn--ghost btn--small" type="submit">{{ t("demo.panel.set_date") }}</button>
+      </form>
+      <form method="post" action="/demo/clock">
+        <input type="hidden" name="_csrf" value="{{ csrf_token }}">
+        <input type="hidden" name="_idempotency_key" value="{{ demo_idempotency_key }}">
+        <input type="hidden" name="offset_seconds" value="{{ demo_state.offset_seconds }}">
+        <button class="btn btn--ghost btn--small" type="submit">{{ t("demo.panel.run_jobs") }}</button>
+      </form>
+      <a class="btn btn--ghost btn--small" href="/demo/ledger">{{ t("demo.panel.ledger") }}{{ icon("arrow-right", 14) }}</a>
+    </div>
+  </div>
+</details>

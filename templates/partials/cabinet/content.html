@@ -1,0 +1,48 @@
+{% from "components/icon.html" import icon %}
+{% from "components/ui.html" import empty_state %}
+
+<div class="page-head">
+  <div>
+    <p class="eyebrow">{{ t("cabinet.title") }}</p>
+    <h1 class="page-title">{{ t("cabinet.title") }}</h1>
+    <p class="page-lead">{{ t("cabinet.subtitle") }}</p>
+  </div>
+  <div class="page-actions">
+    <a class="btn btn--primary" href="/me/requests#new">
+      {{ icon("plus", 17) }}<span>{{ t("cabinet.quick.request_leave") }}</span>
+    </a>
+  </div>
+</div>
+
+{% include "partials/cabinet/identity.html" %}
+
+{% if cabinet.identity.has_employee_record %}
+  <section id="balance" class="section" aria-labelledby="balance-title">
+    <div class="section__head">
+      <h2 id="balance-title" class="section__title">{{ t("cabinet.balance.title") }}</h2>
+      <a class="link" href="/me/requests">{{ t("cabinet.requests.title") }}{{ icon("chevron-right", 15) }}</a>
+    </div>
+    {% include "partials/cabinet/balance.html" %}
+  </section>
+
+  <div class="grid grid--main">
+    {% include "partials/cabinet/upcoming.html" %}
+    {% include "partials/cabinet/requests.html" %}
+  </div>
+
+  <div class="grid grid--aside">
+    {% include "partials/cabinet/quick_actions.html" %}
+    <section id="pending-docs" class="card" aria-labelledby="docs-title">
+      <div class="card__head">
+        <h2 id="docs-title" class="card__title">{{ t("cabinet.docs.title") }}</h2>
+        {{ icon("document", 18) }}
+      </div>
+      {{ empty_state(t("cabinet.docs.empty"), icon_name="document") }}
+    </section>
+  </div>
+{% else %}
+  <div class="grid grid--aside">
+    {% include "partials/cabinet/requests.html" %}
+    {% include "partials/cabinet/quick_actions.html" %}
+  </div>
+{% endif %}
