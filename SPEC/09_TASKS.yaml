@@ -1,4 +1,4 @@
-spec_version: "1.8.6"
+spec_version: "1.8.8"
 status: phase_1_backlog
 notes: >
   Ordered backlog for Phase 1. One task = one branch/PR. Every task must satisfy the
@@ -305,17 +305,28 @@ tasks:
   - id: T16
     title: verify_leave_acceptance_after_policy_and_requests
     owner: coder
-    depends_on: [T05, T06, T14]
+    depends_on: [T05, T06]
     estimate_h: 0.5
     critical_path: false
     spec_refs: [10_ACCEPTANCE.md, 14_AVAILABILITY.md, 15_POLICY_ENGINE.md]
     dod:
-      - "AC-02 and AC-03 Gherkin pass at the policy/request/API boundary after T05/T06/T14"
+      - "AC-02 and AC-03 Gherkin pass at the policy/request/API boundary after T05/T06"
       - "AC-13 and AC-16 interim domain-level acceptance is rebound to the API boundary, including the AC-16 balance-consumption clause"
       - "T04 coverage, blackout and conflict facts are consumed unchanged; no rule is duplicated in the availability engine"
       - "wire calculate_annual_accrual into the request/balance use case and confirm the validity six-month gate and the accrual gate agree at the 5/6-month boundary"
       - "record the result in the T04 checkpoint and remove the conditional completion note"
     ac: [AC-02, AC-03, AC-13, AC-16]
+    notes: >
+      Slice A (T16a, D-56): reads the active effective-dated `accrual_rules` rule through
+      `RequestReadModel.annual_accrual_rule`; `calculate_annual_accrual(hire_date,
+      as_of=starts_on, used/pending from the leave-year ledger, fte)` now feeds
+      `annual.first_year_eligible`, `annual.entitlement_days` and the annual
+      `balance.remaining_amount`/`covers_request` gate. The per-year ledger caps the
+      cumulative calculator (`min(accrual.available, balance.available_days)`) per SPEC/03's
+      12-month cap; `is_active` keeps the 2028 fixture out of 2026. Tests pin the 5/6-month
+      boundary through the request API. Slice B (T16b) remains: AC-13/AC-16 acceptance
+      rebinding, AC-02/AC-03 API evidence, the T04 checkpoint and the conditional-note
+      removal.
 
   - id: T17
     title: hiring_ui_p08_accept_page

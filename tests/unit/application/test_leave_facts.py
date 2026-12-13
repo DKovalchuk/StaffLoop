@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date, datetime
 from decimal import Decimal
 from uuid import UUID, uuid4
@@ -18,7 +18,9 @@ from staffloop.application.absences.ports import (
     EmployeeSnapshot,
 )
 from staffloop.application.absences.workflow import _WorkflowUseCase
+from staffloop.application.ports.identity import ApplicationError
 from staffloop.domain.absences.absence_type import ABSENCE_TYPES, AbsenceCode, AbsenceUnit
+from staffloop.domain.absences.accrual import AnnualAccrualRule
 from staffloop.domain.absences.balance import LeaveBalance
 from staffloop.domain.availability.calendar import HolidayCalendar
 from staffloop.domain.availability.coverage import CoverageResult
@@ -161,6 +163,9 @@ class FakeReadModel:
             entitlement_days=Decimal("28"),
             pending_days=Decimal("28") - self.balance_days,
         )
+
+    def annual_accrual_rule(self, organization_id: UUID, absence_type_id: UUID, *, on_date: date):
+        return AnnualAccrualRule(entitlement_days=Decimal("28"))
 
     def absences(self, employee_id: UUID, *, starts_on: date, ends_on: date):
         return ()
@@ -367,3 +372,59 @@ def test_workflow_correlation_accepts_a_uuid_or_a_header_string() -> None:
     assert _WorkflowUseCase._correlation(correlation) == correlation
     assert _WorkflowUseCase._correlation(str(correlation)) == correlation
     assert isinstance(_WorkflowUseCase._correlation(None), UUID)
+
+
+def test_annual_accrual_gate_rejects_the_fifth_month_and_zeroes_the_balance() -> None:
+    employee = replace(EMPLOYEE, hire_date=date(2026, 1, 15))
+    assembled = assemble(
+        FakeReadModel(balance_days=Decimal("28"), employee=employee),
+        starts_on=date(2026, 6, 15),
+        ends_on=date(2026, 6, 24),
+    )
+
+    trace = evaluate(assembled, starts_on=date(2026, 6, 15))
+
+    assert trace.request_status.value == "rejected"
+    assert trace.matched_rule_id == "leave_approval@1:annual_first_year"
+    assert assembled.snapshot.value("annual.first_year_eligible") is False
+    assert assembled.snapshot.value("balance.remaining_amount") == Decimal("0.00")
+    assert assembled.snapshot.value("requester.tenure_months") == 5
+
+
+def test_annual_accrual_at_six_months_grants_fourteen_days() -> None:
+    employee = replace(EMPLOYEE, hire_date=date(2026, 1, 15))
+    assembled = assemble(
+        FakeReadModel(balance_days=Decimal("28"), employee=employee),
+        starts_on=date(2026, 7, 15),
+        ends_on=date(2026, 7, 24),
+    )
+
+    assert assembled.snapshot.value("annual.first_year_eligible") is True
+    assert assembled.snapshot.value("annual.entitlement_days") == Decimal("28")
+    assert assembled.snapshot.value("balance.remaining_amount") == Decimal("14.00")
+    assert assembled.snapshot.value("requester.tenure_months") == 6
+
+
+def test_annual_accrual_is_not_prorated_by_fte_when_the_rule_says_false() -> None:
+    employee = replace(EMPLOYEE, hire_date=date(2026, 1, 15), fte=Decimal("0.5"))
+    assembled = assemble(
+        FakeReadModel(balance_days=Decimal("28"), employee=employee),
+        starts_on=date(2026, 7, 15),
+        ends_on=date(2026, 7, 24),
+    )
+
+    assert assembled.snapshot.value("balance.remaining_amount") == Decimal("14.00")
+
+
+def test_missing_annual_accrual_rule_fails_closed() -> None:
+    @dataclass
+    class NoAccrualRule(FakeReadModel):
+        def annual_accrual_rule(
+            self, organization_id: UUID, absence_type_id: UUID, *, on_date: date
+        ):
+            return None
+
+    with pytest.raises(ApplicationError) as error:
+        assemble(NoAccrualRule())
+
+    assert error.value.code == "accrual_rule_not_configured"

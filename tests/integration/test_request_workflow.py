@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import date, datetime
 from uuid import uuid4
 from zoneinfo import ZoneInfo
 
@@ -12,9 +12,10 @@ from sqlalchemy import text
 
 from staffloop.bootstrap.app import create_app
 from staffloop.bootstrap.seed import seed_all
-from staffloop.bootstrap.seed.personas import user_id
+from staffloop.bootstrap.seed.personas import ORG_ID, user_id
 from staffloop.bootstrap.settings import Settings
 from staffloop.core.clock import FixedClock
+from staffloop.infrastructure.db.uow import SqlUnitOfWorkFactory
 from tests.integration.support import MigratedDb
 
 pytestmark = [pytest.mark.integration, pytest.mark.acceptance]
@@ -712,3 +713,89 @@ def test_dispatcher_records_transient_and_unexpected_handler_failures(
 
     assert report.failed == 2
     assert report.dead_lettered == 1
+
+
+def _set_first_year_employee(
+    seeded: MigratedDb,
+    *,
+    hire_date: date,
+    used: str = "0.00",
+    pending: str = "0.00",
+) -> None:
+    """Move the seeded employee into the first year and clear the annual ledger."""
+    with seeded.engine.begin() as connection:
+        employee_id = connection.execute(
+            text(
+                "SELECT id FROM employees WHERE person_id = "
+                "(SELECT person_id FROM users WHERE id = :user)"
+            ),
+            {"user": user_id(EMPLOYEE)},
+        ).scalar_one()
+        connection.execute(
+            text("UPDATE employees SET hire_date = :hire WHERE id = :id"),
+            {"hire": hire_date, "id": employee_id},
+        )
+        connection.execute(
+            text(
+                "UPDATE leave_balances SET used_days = :used, pending_days = :pending "
+                "WHERE employee_id = :id AND absence_type_id = "
+                "(SELECT id FROM absence_types WHERE code = 'annual')"
+            ),
+            {"used": used, "pending": pending, "id": employee_id},
+        )
+
+
+def test_first_year_accrual_gate_is_enforced_at_the_api_boundary(seeded: MigratedDb) -> None:
+    _set_first_year_employee(seeded, hire_date=date(2026, 1, 15))
+    with client_for(seeded) as client:
+        csrf = login(client, EMPLOYEE)
+
+        five_months = submit(client, csrf, "accrual-5m-0001", "2026-06-15", "2026-06-24")
+        assert five_months.status_code == 201, five_months.text
+        five_body = five_months.json()
+        assert five_body["request"]["status"] == "rejected"
+        five_trace = client.get(f"/api/v1/requests/{five_body['request']['id']}/trace").json()
+        assert five_trace["explanation"] == "FIRST_YEAR_NOT_ELIGIBLE"
+        assert five_trace["facts"]["annual.first_year_eligible"] is False
+        assert five_trace["facts"]["requester.tenure_months"] == 5
+        assert five_trace["facts"]["balance.remaining_amount"] == "0"
+
+        six_months = submit(client, csrf, "accrual-6m-0001", "2026-07-15", "2026-07-29")
+        assert six_months.status_code == 201, six_months.text
+        six_body = six_months.json()
+        assert six_body["request"]["status"] == "rejected"
+        six_trace = client.get(f"/api/v1/requests/{six_body['request']['id']}/trace").json()
+        assert six_trace["explanation"] == "BALANCE_INSUFFICIENT"
+        assert six_trace["facts"]["annual.first_year_eligible"] is True
+        assert six_trace["facts"]["requester.tenure_months"] == 6
+        assert six_trace["facts"]["balance.remaining_amount"] == "14"
+        assert six_trace["facts"]["balance.shortfall_amount"] == "1"
+
+
+def test_annual_accrual_rule_is_effective_dated_and_active(seeded: MigratedDb) -> None:
+    # The 2028 reform is the inactive AC-15 fixture; activate it only inside this test to
+    # prove that the effective date, not the row order, selects the rule.
+    with seeded.engine.begin() as connection:
+        connection.execute(
+            text("UPDATE accrual_rules SET is_active = true WHERE code = 'AR-ANNUAL-2028'")
+        )
+    with SqlUnitOfWorkFactory(seeded.engine)() as uow:
+        absence_type_id = uow.request_read.absence_type_id(ORG_ID, "annual")
+        assert absence_type_id is not None
+        before_2026 = uow.request_read.annual_accrual_rule(
+            ORG_ID, absence_type_id, on_date=date(2025, 12, 31)
+        )
+        in_2026 = uow.request_read.annual_accrual_rule(
+            ORG_ID, absence_type_id, on_date=date(2026, 6, 15)
+        )
+        in_2028 = uow.request_read.annual_accrual_rule(
+            ORG_ID, absence_type_id, on_date=date(2028, 2, 1)
+        )
+
+    assert before_2026 is None
+    assert in_2026 is not None
+    assert in_2026.entitlement_days == 28
+    assert in_2026.first_year_months == 6
+    assert in_2026.prorate_by_fte is False
+    assert in_2028 is not None
+    assert in_2028.entitlement_days == 22

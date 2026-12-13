@@ -13,6 +13,7 @@ from decimal import Decimal
 from enum import StrEnum
 
 from staffloop.domain.absences.absence_type import AbsenceCode, AbsenceType
+from staffloop.domain.absences.accrual import completed_months
 from staffloop.domain.shared.errors import InvariantViolation
 from staffloop.domain.shared.value_objects import Fte
 
@@ -55,13 +56,6 @@ def _decimal(value: object, field_name: str) -> Decimal:
     if not parsed.is_finite():
         raise InvariantViolation("leave.days.invalid", details={"field": field_name})
     return parsed
-
-
-def _months_between(start: date, on: date) -> int:
-    months = (on.year - start.year) * 12 + (on.month - start.month)
-    if on.day < start.day:
-        months -= 1
-    return months
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -158,7 +152,7 @@ class LeaveValidityPolicy:
                 "first_year_after_months", self.annual_first_year_months
             )
         )
-        if _months_between(facts.hire_date, facts.starts_on) < first_year_months:
+        if completed_months(facts.hire_date, facts.starts_on) < first_year_months:
             reasons.append("leave.annual.first_year_six_months")
 
         parts = facts.annual_parts_days or (requested,)

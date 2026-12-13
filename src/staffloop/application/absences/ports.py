@@ -18,6 +18,7 @@ from staffloop.application.ports.identity import AccessDirectory, AccessProfile
 from staffloop.application.ports.platform import AuditLog, EventLog, IdempotencyStore
 from staffloop.domain.absences.absence import Absence
 from staffloop.domain.absences.absence_type import AbsenceType
+from staffloop.domain.absences.accrual import AnnualAccrualRule
 from staffloop.domain.absences.balance import LeaveBalance
 from staffloop.domain.absences.request import Request
 from staffloop.domain.availability.blackout import BlackoutPeriod
@@ -122,6 +123,10 @@ class RequestReadModel(Protocol):
     def balance(
         self, employee_id: UUID, absence_type_id: UUID, period_year: int
     ) -> LeaveBalance | None: ...
+
+    def annual_accrual_rule(
+        self, organization_id: UUID, absence_type_id: UUID, *, on_date: date
+    ) -> AnnualAccrualRule | None: ...
 
     def absences(
         self, employee_id: UUID, *, starts_on: date, ends_on: date

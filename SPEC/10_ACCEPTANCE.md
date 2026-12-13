@@ -207,6 +207,14 @@ Key assertions: balance affects eligibility; FTE/schedule; probation; document r
 clear rejection reasons. The split rule requires at least one part of at least 14 calendar days,
 not every part: 13+15 is valid and 10+10+8 is rejected (Codul muncii art. 115(5)).
 
+**API evidence (T16a / D-56).** The request API reads the active effective-dated
+`accrual_rules` rule; at five completed months an annual request is rejected with
+`FIRST_YEAR_NOT_ELIGIBLE` and a zero accrual balance, at six months it is eligible with
+`14.00` available for the 28-day rule, and a 15-day request is rejected with
+`BALANCE_INSUFFICIENT`. The per-year ledger caps the cumulative calculator at the leave-year
+entitlement; `is_active` keeps the 2028 fixture out of 2026. The remaining AC-13/AC-16
+acceptance rebinding (split, unpaid, maternity, calendar fixtures) is T16b.
+
 ## Non-functional acceptance (Phase 1 DoD)
 
 - `make verify` is green from a clean checkout: lint, typecheck, unit, integration, acceptance,

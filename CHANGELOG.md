@@ -361,6 +361,13 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- Annual accrual gate (T16a, D-56): the request path reads the active effective-dated
+  `accrual_rules` rule and derives `annual.first_year_eligible`, `annual.entitlement_days`
+  and the annual `balance.remaining_amount` from `calculate_annual_accrual`; the per-year
+  ledger caps the cumulative result, so a five-month employee sees `0.00` and a six-month
+  employee `14.00` for the 28-day rule. A 15-day request at six months is rejected with
+  `BALANCE_INSUFFICIENT`; `is_active` keeps the 2028 fixture out of 2026. SPEC/15 §14/§15,
+  SPEC/09 T16 `depends_on [T05, T06]` and SPEC_VERSION `1.8.8` are updated; no migration.
 - Hire decision evidence (T19, D-55): AC-01 fixes the hire evidence as the existing
   hash-chained audit pair `offer.accept` (`entity_type=offer`) / `hire.accepted`
   (`entity_type=candidate`) with the shared `decision_evidence` payload (`offer_no`,

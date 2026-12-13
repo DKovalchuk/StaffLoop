@@ -1583,9 +1583,10 @@ episode days).
 
 - `hire_date`;
 - `as_of` date (usually `request.starts_on` or `last_working_day`);
-- effective policy version: `annual.entitlement_days` (28 v1, 22 v2) and unit;
-- `prorate_by_fte` (false in v1/v2);
-- used and pending annual days from the balance ledger.
+- the active `accrual_rules` row effective on `as_of` (`method=annual_grant`):
+  `days_per_year`, `waiting_period_months`, `prorate_by_fte`; the seed mirrors the policy
+  versions (28 calendar days in 2026, 22 working days in the inactive 2028 fixture);
+- used and pending annual days from the per-year balance ledger.
 
 ### 14.2 Formula (W1 exact)
 
@@ -1593,7 +1594,7 @@ episode days).
 completed_months = full months from hire_date to as_of
 accrued_total = round_half_up(entitlement_days * completed_months / 12, 2)
 available = max(0, accrued_total - used_days - pending_days)
-first_year_eligible = completed_months >= 6
+first_year_eligible = completed_months >= waiting_period_months
 ```
 
 - `completed_months` counts full calendar months; a partial month does not count. The
@@ -1604,8 +1605,12 @@ first_year_eligible = completed_months >= 6
   28-day entitlement. The cumulative formula yields 14.00 at 6 months and 28.00 at 12.
 - `prorate_by_fte=false`: a 0.5 FTE employee accrues 28, not 14. If a later policy sets it
   true, multiply `entitlement_days` by FTE before the formula; flag as a new policy version.
-- `available` is clamped at 0 for `balance.remaining_amount`; the ledger may retain a
-  negative audit value but `balance.shortfall_amount` is non-negative.
+- `available` is clamped at 0; the ledger may retain a negative audit value but
+  `balance.shortfall_amount` is non-negative.
+- The request/balance gate does not replace the per-year ledger with the cumulative result:
+  `balance.remaining_amount = min(available, ledger.available_days)`. The ledger is the
+  leave-year entitlement and applies SPEC/03's 12-completed-month cap; the cumulative
+  `available` below remains the calculator/replay value.
 - Tier-0 does not expire unused annual leave; carryover is `verify: true` (OQ-LEGAL-10)
   because the brief only locks compensation of all unused leave. If W1 adds expiry, the
   ledger applies it as a separate rule.
@@ -1629,6 +1634,8 @@ first_year_eligible = completed_months >= 6
   calendar-day balance.
 - Cutover between bases is not automatic. The AC-15 fixture uses a fresh 2028 ledger; a
   production migration would be a separate administrative decision, not an engine rule.
+- `accrual_rules.is_active=false` keeps the 2028 row out of the 2026 gate; activation is an
+  administrative decision, not an automatic cutover.
 
 ### 14.5 Golden vectors
 
@@ -1664,9 +1671,10 @@ rules decide; the calculators never approve.
 
 ### 15.1 Annual
 
-- `annual.first_year_eligible` = completed months at `starts_on` ≥ 6.
+- `annual.first_year_eligible` = completed months at `starts_on` ≥ the effective rule's
+  `waiting_period_months` (6).
 - `annual.parts_count`, `annual.longest_part_days`, `annual.split_plan_valid` per §14.3.
-- `annual.entitlement_days` from the effective policy (28 or 22).
+- `annual.entitlement_days` from the effective accrual rule (28 or 22).
 - `balance.covers_request` from the annual bucket.
 - The v1 rule 900 auto threshold is `request.charged_amount <= 3` calendar days.
 
