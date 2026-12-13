@@ -27,3 +27,33 @@ class DocumentTranslationNoticeMissing(DocumentRenderError):
 
     def __init__(self) -> None:
         super().__init__("document_translation_notice_missing")
+
+
+class DocumentStorageConflict(ApplicationError):
+    """The same storage key already holds different bytes."""
+
+    def __init__(self) -> None:
+        super().__init__("document_storage_conflict", status=409)
+
+
+class DocumentStorageInvalidKey(ApplicationError):
+    """A storage key is empty, absolute or escapes the document root."""
+
+    def __init__(self) -> None:
+        super().__init__("document_storage_key_invalid", status=500)
+
+
+class DocumentStorageNotFound(ApplicationError):
+    """The requested immutable object does not exist."""
+
+    def __init__(self) -> None:
+        super().__init__("document_not_found", status=404)
+
+
+class DocumentTooLarge(ApplicationError):
+    """The generated file exceeds the 5 MB Tier-0 document limit."""
+
+    def __init__(self, *, size_bytes: int, limit: int) -> None:
+        self.size_bytes = size_bytes
+        self.limit = limit
+        super().__init__("document_too_large", status=413)

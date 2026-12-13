@@ -13,6 +13,7 @@ from staffloop.domain.documents_notifications.document import (
     Document,
     DocumentFamily,
     DocumentStatus,
+    DocumentTemplate,
     OrderType,
 )
 from staffloop.domain.shared.errors import InvariantViolation
@@ -159,3 +160,56 @@ def test_reconstitute_does_not_record_events() -> None:
 
     assert restored.id == doc.id
     assert restored.has_events is False
+
+
+def template(**overrides: object) -> DocumentTemplate:
+    values: dict[str, object] = {
+        "id": TEMPLATE_ID,
+        "organization_id": ORG_ID,
+        "family": DocumentFamily.OFFER,
+        "locale": "ru",
+        "template_version": 1,
+        "storage_key": "templates/documents/offer/ru/v1.docx",
+        "file_name": "offer_ru_v1.docx",
+        "sha256": SHA,
+        "fields": {"candidate.full_name": "string"},
+        "published_at": NOW,
+        "created_at": NOW,
+        "updated_at": NOW,
+    }
+    values.update(overrides)
+    return DocumentTemplate.register(**values)  # type: ignore[arg-type]
+
+
+def test_template_registration_validates_and_retires() -> None:
+    registered = template()
+    assert registered.is_active is True
+
+    registered.retire(now=LATER)
+    assert registered.is_active is False
+    assert registered.retired_at == LATER
+    with pytest.raises(InvariantViolation, match="document_template.sha256.invalid"):
+        template(sha256="bad")
+
+
+def test_template_validation_reconstitute_and_repeated_retire() -> None:
+    registered = template()
+    base = registered.__dict__
+    cases = [
+        ({"family": "offer"}, "document_template.family.invalid"),
+        ({"locale": "de"}, "document_template.locale.invalid"),
+        ({"template_version": 0}, "document_template.version.invalid"),
+        ({"storage_key": "  "}, "document_template.storage.invalid"),
+        ({"fields": []}, "document_template.fields.invalid"),
+        ({"published_at": datetime(2026, 12, 13, 10, 0)}, "published_at.naive"),
+        ({"retired_at": datetime(2026, 12, 13, 10, 0)}, "retired_at.naive"),
+    ]
+    for overrides, code in cases:
+        with pytest.raises(InvariantViolation, match=code):
+            DocumentTemplate.reconstitute(**{**base, **overrides})
+
+    restored = DocumentTemplate.reconstitute(**base)
+    assert restored.id == registered.id
+    registered.retire(now=LATER)
+    with pytest.raises(InvariantViolation, match="document_template.retire.status"):
+        registered.retire(now=LATER)
