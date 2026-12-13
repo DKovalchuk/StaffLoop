@@ -149,6 +149,188 @@ def scalar(engine: object, sql: str, **params: object) -> object:
         return connection.execute(text(sql), params).scalar_one()
 
 
+def test_initiate_resignation_previews_confirms_replays_and_audits(
+    seeded: MigratedDb,
+) -> None:
+    grant_agent_administrator(seeded.engine)
+    correlation = uuid4()
+    with agent_client(seeded) as client:
+        owner_csrf = login(client, OWNER)
+        token = issue_token(
+            client,
+            owner_csrf,
+            user=EMPLOYEE,
+            scopes=["employee"],
+            key="offboarding-resignation-token",
+        )
+        raw = str(token["token"])
+        token_id = UUID(str(token["token_view"]["id"]))
+        with seeded.engine.begin() as connection:
+            connection.execute(
+                text(
+                    "INSERT INTO requests (id, organization_id, request_no, request_type, "
+                    "absence_type_id, subject_employee_id, requested_by_user_id, "
+                    "created_by_user_id, org_unit_id, starts_on, ends_on, unit, days_count, "
+                    "status, current_approver_user_id, submitted_at, created_at, updated_at) "
+                    "SELECT :id, organization_id, 'REQ-2026-0888', 'absence', "
+                    "(SELECT id FROM absence_types WHERE code = 'annual'), e.id, :user, :user, "
+                    "e.org_unit_id, '2026-08-17', '2026-08-18', 'calendar_days', 2, "
+                    "'pending_manager', :manager, '2026-06-10T09:00:00Z', "
+                    "'2026-06-10T09:00:00Z', '2026-06-10T09:00:00Z' "
+                    "FROM employees e WHERE e.person_id = "
+                    "(SELECT person_id FROM users WHERE id = :user)"
+                ),
+                {"id": uuid4(), "user": user_id(EMPLOYEE), "manager": user_id(MANAGER)},
+            )
+        arguments = {
+            "resignation_date": "2026-06-15",
+            "ground": "standard",
+            "reason": "Relocation",
+        }
+        before = {
+            "cases": count(seeded.engine, "offboarding_cases"),
+            "tasks": count(seeded.engine, "lifecycle_tasks"),
+            "requests": count(seeded.engine, "requests"),
+        }
+
+        preview_response = call_tool(
+            client,
+            raw,
+            "initiate_resignation",
+            arguments,
+            dry_run=True,
+            correlation=correlation,
+        )
+        assert preview_response.status_code == 200, preview_response.text
+        preview = preview_response.json()
+        assert preview["status"] == "preview"
+        body = preview["preview"]
+        assert body["notice"]["notice_days"] == 14
+        assert body["last_working_day"] == "2026-06-29"
+        assert body["access_revocation_date"] == "2026-06-29"
+        assert len(body["checklist_preview"]) == 6
+        assert body["pending_requests"] == 1
+        assert count(seeded.engine, "offboarding_cases") == before["cases"]
+        assert count(seeded.engine, "lifecycle_tasks") == before["tasks"]
+        assert count(seeded.engine, "requests") == before["requests"]
+
+        confirmed = call_tool(
+            client,
+            raw,
+            "initiate_resignation",
+            arguments,
+            dry_run=False,
+            key="offboarding-resignation-confirm-0001",
+            preview=preview,
+        )
+        assert confirmed.status_code == 200, confirmed.text
+        applied = confirmed.json()
+        assert applied["status"] == "applied"
+        assert applied["idempotency"]["replayed"] is False
+        result = applied["result"]
+        assert result["status"] == "initiated"
+        assert len(result["task_ids"]) == 6
+        assert result["last_working_day"] == "2026-06-29"
+        assert result["pending_requests"] == 1
+        assert count(seeded.engine, "offboarding_cases") == before["cases"] + 1
+        assert count(seeded.engine, "lifecycle_tasks") == before["tasks"] + 6
+        assert count(seeded.engine, "requests") == before["requests"] + 1
+        employee_status = scalar(
+            seeded.engine,
+            "SELECT status FROM employees WHERE person_id = "
+            "(SELECT person_id FROM users WHERE id = :user)",
+            user=user_id(EMPLOYEE),
+        )
+        assert employee_status == "leaving"
+
+        replay = call_tool(
+            client,
+            raw,
+            "initiate_resignation",
+            arguments,
+            dry_run=False,
+            key="offboarding-resignation-confirm-0001",
+            preview=preview,
+        )
+        assert replay.status_code == 200, replay.text
+        assert replay.json()["idempotency"]["replayed"] is True
+        assert replay.json()["result"]["offboarding_case_id"] == result["offboarding_case_id"]
+        assert count(seeded.engine, "offboarding_cases") == before["cases"] + 1
+
+    with seeded.engine.connect() as connection:
+        rows = (
+            connection.execute(
+                text(
+                    "SELECT actor_type, actor_user_id, on_behalf_of_user_id, correlation_id, "
+                    "action, outcome, after_state FROM audit_logs "
+                    "WHERE agent_token_id = :token AND action LIKE 'agent.initiate_resignation.%' "
+                    "ORDER BY chain_seq"
+                ),
+                {"token": token_id},
+            )
+            .mappings()
+            .all()
+        )
+    assert {row["action"] for row in rows} == {
+        "agent.initiate_resignation.preview",
+        "agent.initiate_resignation.confirm",
+    }
+    assert all(row["actor_type"] == "agent" for row in rows)
+    assert all(row["on_behalf_of_user_id"] == user_id(EMPLOYEE) for row in rows)
+    assert all(row["correlation_id"] == correlation for row in rows)
+    assert all(row["after_state"]["tool"] == "initiate_resignation" for row in rows)
+    assert all(UUID(row["after_state"]["agent_call_id"]) for row in rows)
+    assert len(rows) == 3
+    assert sum(1 for row in rows if row["after_state"].get("replayed") is True) == 1
+    assert scalar(
+        seeded.engine,
+        "SELECT actor_user_id FROM audit_logs WHERE action = 'offboarding.initiate' "
+        "ORDER BY chain_seq DESC LIMIT 1",
+    ) == user_id(EMPLOYEE)
+
+
+def test_initiate_resignation_is_self_only_and_needs_the_employee_scope(
+    seeded: MigratedDb,
+) -> None:
+    grant_agent_administrator(seeded.engine)
+    with agent_client(seeded) as client:
+        owner_csrf = login(client, OWNER)
+        manager = issue_token(
+            client, owner_csrf, user=MANAGER, scopes=["employee"], key="offboarding-self-token"
+        )
+        foreign = call_tool(
+            client,
+            str(manager["token"]),
+            "initiate_resignation",
+            {
+                "employee_id": str(employee_id(EMPLOYEE)),
+                "resignation_date": "2026-06-15",
+                "ground": "standard",
+            },
+            dry_run=True,
+        )
+        assert foreign.status_code == 403
+        assert foreign.json()["code"] == "forbidden"
+
+        candidate = issue_token(
+            client,
+            owner_csrf,
+            user=MANAGER,
+            scopes=["candidate_token"],
+            key="offboarding-candidate-token",
+        )
+        denied = call_tool(
+            client,
+            str(candidate["token"]),
+            "initiate_resignation",
+            {"resignation_date": "2026-06-15", "ground": "standard"},
+            dry_run=True,
+        )
+        assert denied.status_code == 403
+        assert denied.json()["code"] == "scope_insufficient"
+        assert count(seeded.engine, "offboarding_cases") == 1
+
+
 def test_get_offboarding_status_is_scoped(seeded: MigratedDb) -> None:
     grant_agent_administrator(seeded.engine)
     with agent_client(seeded) as client:
