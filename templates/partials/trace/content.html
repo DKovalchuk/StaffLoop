@@ -1,0 +1,15 @@
+{% from "components/icon.html" import icon %}
+{% from "components/ui.html" import request_status %}
+{% include "partials/trace/outcome.html" %}
+
+<div class="trace-grid">
+  {% include "partials/trace/facts.html" %}
+  {% include "partials/trace/rules.html" %}
+</div>
+
+{% include "partials/trace/effects.html" %}
+
+<details class="card raw-card">
+  <summary class="card__title">{{ t("trace.raw.title") }}</summary>
+  <pre class="raw-json"><code>{{ trace_json }}</code></pre>
+</details>

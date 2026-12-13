@@ -1,0 +1,19 @@
+<section id="trace-rules" class="card" aria-labelledby="rules-title">
+  <div class="card__head">
+    <h2 id="rules-title" class="card__title">{{ t("trace.rules.title") }}</h2>
+    <span class="chip chip--neutral">{{ t("trace.rules.count", n=rules | length) }}</span>
+  </div>
+  {% if rules %}
+  <div class="rules">
+    {% for rule in rules %}
+      <div class="rule-row{% if rule.matched %} is-matched{% endif %}">
+        <code>{{ rule.rule_id }}</code>
+        <span>{{ t("trace.rules.priority", n=rule.priority) }}{% if rule.skipped %} · {{ t("trace.rules.skipped") }}{% endif %}</span>
+        <span>{% if rule.matched %}{{ t("trace.rules.matched") }}{% else %}{{ t("trace.rules.not_matched") }}{% endif %}</span>
+      </div>
+    {% endfor %}
+  </div>
+  {% else %}
+    <p class="muted">{{ t("trace.rules.guard") }}</p>
+  {% endif %}
+</section>

@@ -1,0 +1,13 @@
+<section id="trace-effects" class="card" aria-labelledby="effects-title">
+  <div class="card__head">
+    <h2 id="effects-title" class="card__title">{{ t("trace.effects.title") }}</h2>
+  </div>
+  <dl class="result-meta">
+    <div><dt>{{ t("trace.effects.veto") }}</dt><dd>{% if veto.eligible %}{{ t("trace.effects.veto_open", until=fmt.datetime(veto.veto_until)) }}{% else %}{{ t("trace.effects.veto_closed") }}{% endif %}</dd></div>
+    <div><dt>{{ t("trace.effects.approver") }}</dt><dd>{% if selector.current_approver_id %}{{ selector.current_approver_id }}{% else %}—{% endif %} {% if selector.required_role %}({{ t("trace.role." ~ selector.required_role) }}){% endif %}</dd></div>
+    <div><dt>{{ t("trace.effects.requires") }}</dt><dd>{{ t("trace.effects.required_role", role=(t("trace.role." ~ selector.required_role) if selector.required_role and selector.required_role != "none" else t("trace.role.none"))) }}</dd></div>
+    <div><dt>{{ t("trace.effects.balance_remaining") }}</dt><dd>{{ fact_map.get("balance.remaining_amount", "—") }}</dd></div>
+    <div><dt>{{ t("trace.effects.balance_shortfall") }}</dt><dd>{{ fact_map.get("balance.shortfall_amount", "—") }}</dd></div>
+    <div><dt>{{ t("trace.effects.absence") }}</dt><dd>{% if absence %}{{ absence.status }} · {{ fmt.days(absence.days_count or 0) }}{% else %}{{ t("trace.effects.no_absence") }}{% endif %}</dd></div>
+  </dl>
+</section>

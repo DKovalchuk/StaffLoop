@@ -1,0 +1,147 @@
+{% from "components/icon.html" import icon, brand_mark %}
+<!doctype html>
+<html lang="{{ locale }}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>{% block title %}{{ t("nav.cabinet") }}{% endblock %} · StaffLoop</title>
+  <meta name="htmx-config" content='{"includeIndicatorStyles": false}'>
+  <link rel="icon" type="image/svg+xml" href="{{ url_for('static', path='favicon.svg') }}">
+  <link rel="stylesheet" href="{{ url_for('static', path='app.css') }}">
+  <script src="{{ url_for('static', path='app.js') }}" defer></script>
+  <script src="{{ url_for('static', path='vendor/htmx.min.js') }}" defer></script>
+</head>
+<body class="app-body">
+<a class="skip-link" href="#main-content">{{ t("common.skip_to_content") }}</a>
+
+<header id="app-header" class="app-header">
+  <div class="shell shell--header">
+    <a class="brand" href="{{ '/me' if current else '/auth/login' }}" aria-label="StaffLoop">
+      {{ brand_mark() }}
+      <span class="brand__word">StaffLoop</span>
+    </a>
+
+    {% if current and nav_items %}
+    <nav class="nav" aria-label="{{ t('nav.primary') }}">
+      {% for item in nav_items %}
+        <a class="nav__link{% if active == item.href %} is-active{% endif %}" href="{{ item.href }}"
+           {% if active == item.href %}aria-current="page"{% endif %}>
+          {{ icon(item.icon, 17) }}<span>{{ t(item.key) }}</span>
+          {% if item.badge %}<span class="nav__badge">{{ item.badge }}</span>{% endif %}
+        </a>
+      {% endfor %}
+    </nav>
+    {% endif %}
+
+    <div class="header__tools">
+      <form class="locale" method="get" action="{{ current_path }}">
+        {% for key, value in locale_form_params %}
+          <input type="hidden" name="{{ key }}" value="{{ value }}">
+        {% endfor %}
+        <label class="visually-hidden" for="locale-select">{{ t("common.label.language") }}</label>
+        <span class="locale__icon">{{ icon("globe", 16) }}</span>
+        <select id="locale-select" name="lang" class="select select--compact">
+          {% for option in locale_options %}
+            <option value="{{ option.code }}" {% if option.current %}selected{% endif %}>{{ option.label }}</option>
+          {% endfor %}
+        </select>
+        <button class="btn btn--ghost btn--compact" type="submit">
+          <span class="visually-hidden">{{ t("common.action.apply") }}</span>
+          {{ icon("arrow-right", 15) }}
+        </button>
+      </form>
+
+      {% if current %}
+        {% if demo_operator and demo_personas %}
+        <details class="popover demo-switcher">
+          <summary class="popover__summary" aria-label="{{ t('auth.demo_mode') }}">
+            <span class="demo-switcher__dot" aria-hidden="true"></span>
+            <span class="demo-switcher__label">{{ t("common.demo_badge") }}</span>
+            {{ icon("chevron-down", 15) }}
+          </summary>
+          <div class="popover__panel">
+            <p class="popover__title">{{ t("auth.demo_mode") }}</p>
+            <form method="post" action="/auth/login" class="stack">
+              <input type="hidden" name="mode" value="demo">
+              <input type="hidden" name="next" value="{{ current_path }}">
+              <label class="field__label" for="demo-user">{{ t("auth.demo_persona") }}</label>
+              <select id="demo-user" name="user_id" class="select">
+                {% for persona in demo_personas %}
+                  <option value="{{ persona.user_id }}" {% if not persona.active %}disabled{% endif %}>
+                    {{ persona.display_name }} · {{ persona.role_label }}{% if not persona.active %} — {{ t("auth.account_disabled") }}{% endif %}
+                  </option>
+                {% endfor %}
+              </select>
+              <button class="btn btn--secondary btn--small" type="submit">{{ t("auth.demo_switch") }}</button>
+            </form>
+          </div>
+        </details>
+        {% endif %}
+
+        <details class="popover user-menu">
+          <summary class="popover__summary user-menu__summary">
+            <span class="avatar" aria-hidden="true">{{ initials }}</span>
+            <span class="user-menu__text">
+              <span class="user-menu__name">{{ current.profile.display_name }}</span>
+              <span class="user-menu__role">{{ role_label }}</span>
+            </span>
+            {{ icon("chevron-down", 15) }}
+          </summary>
+          <div class="popover__panel user-menu__panel">
+            <p class="popover__title">{{ current.profile.display_name }}</p>
+            <p class="popover__meta">{{ current.profile.email }}</p>
+            {% if role_label %}<p class="popover__meta">{{ role_label }}</p>{% endif %}
+            <form method="post" action="/auth/logout" class="user-menu__logout">
+              <input type="hidden" name="_csrf" value="{{ csrf_token }}">
+              <button class="btn btn--ghost btn--small" type="submit">
+                {{ icon("logout", 16) }}<span>{{ t("common.action.sign_out") }}</span>
+              </button>
+            </form>
+          </div>
+        </details>
+      {% endif %}
+    </div>
+  </div>
+</header>
+
+<div id="banner-stack" class="banner-stack">
+  {% if offline %}
+    <div class="banner banner--offline" role="status">{{ t("offline.banner") }}</div>
+  {% endif %}
+  {% if demo_mode %}
+    <div class="banner banner--demo" role="status">{{ t("demo.banner") }}</div>
+  {% endif %}
+  {% if current and current.profile.delegated_grants %}
+    <div class="banner banner--delegation" role="status">{{ t("delegation.banner") }}</div>
+  {% endif %}
+</div>
+
+<main id="main-content" class="shell shell--main" tabindex="-1">
+  {% block breadcrumb %}{% endblock %}
+  {% block content %}{% endblock %}
+</main>
+
+{% if demo_state and demo_counters %}
+  {% include "partials/demo/bar.html" %}
+{% endif %}
+
+<footer id="app-footer" class="app-footer">
+  <div class="shell shell--footer">
+    <p class="footer__legal">StaffLoop · v{{ app_version }} · {{ environment }}</p>
+    <p class="footer__state">
+      <span class="footer__dot{% if offline %} is-off{% endif %}" aria-hidden="true"></span>
+      {% if offline %}{{ t("footer.offline") }} · {{ t("footer.ai") }}: {{ t("footer.ai_off") }}{% else %}{{ t("footer.ai") }}: {{ t("footer.ai_on") }}{% endif %}
+      <span aria-hidden="true">·</span>
+      <a class="footer__link" href="/version">{{ t("errors.status_page") }}</a>
+    </p>
+  </div>
+</footer>
+
+<div id="toast-region" class="toast-region" aria-live="polite" aria-atomic="false">
+  {% for toast in flash_messages %}
+    <div class="toast toast--{{ toast.kind }}" role="status">{{ toast.text }}</div>
+  {% endfor %}
+</div>
+</body>
+</html>

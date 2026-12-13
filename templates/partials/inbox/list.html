@@ -1,0 +1,11 @@
+{% from "components/ui.html" import empty_state %}
+
+{% if items %}
+  <div class="inbox-list">
+    {% for item in items %}
+      {% include "partials/inbox/item.html" %}
+    {% endfor %}
+  </div>
+{% else %}
+  {{ empty_state(t("manager.inbox.empty"), t("manager.inbox.empty_hint"), icon_name="inbox") }}
+{% endif %}

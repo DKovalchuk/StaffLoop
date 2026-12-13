@@ -1,0 +1,12 @@
+{% if result_alternatives %}
+  <ol class="alternatives">
+    {% for item in result_alternatives %}
+      <li class="alternative">
+        <span class="alternative__rank">#{{ item.rank }}</span>
+        <span class="alternative__dates">{{ fmt.date_range(item.start_on, item.end_on) }}</span>
+        <span class="alternative__meta">{{ fmt.days(item.charged_amount or 0) }}</span>
+        {% if item.reason_label %}<span class="alternative__reason">{{ item.reason_label }}</span>{% endif %}
+      </li>
+    {% endfor %}
+  </ol>
+{% endif %}

@@ -1,0 +1,104 @@
+{% from "components/icon.html" import icon %}
+{% from "components/ui.html" import request_status, empty_state %}
+
+<div class="page-head">
+  <div>
+    <p class="eyebrow">{{ t("requests.title") }}</p>
+    <h1 class="page-title">{{ t("requests.title") }}</h1>
+    <p class="page-lead">{{ t("requests.subtitle") }}</p>
+  </div>
+  <div class="page-actions">
+    <a class="btn btn--ghost" href="/me/calendar">{{ icon("calendar", 17) }}<span>{{ t("nav.calendar") }}</span></a>
+    <a class="btn btn--primary" href="#new">{{ icon("plus", 17) }}<span>{{ t("requests.new") }}</span></a>
+  </div>
+</div>
+
+{% if result %}
+  <section id="request-result" class="card result-card" aria-labelledby="result-title">
+    <div class="card__head">
+      <h2 id="result-title" class="card__title">{{ t("requests.result.title") }}</h2>
+      {{ request_status(result.request.status, t) }}
+    </div>
+    {% if result_reason %}<p class="card__meta">{{ result_reason }}</p>{% endif %}
+    <div class="result-grid">
+      <dl class="result-meta">
+        <div><dt>{{ t("requests.table.id") }}</dt><dd><code>{{ result.request.request_no }}</code></dd></div>
+        <div><dt>{{ t("requests.table.type") }}</dt><dd>{% if result.request.absence_type %}{{ t("absence_type." ~ result.request.absence_type) }}{% else %}{{ t("requests.type.leave") }}{% endif %}</dd></div>
+        <div><dt>{{ t("requests.table.dates") }}</dt><dd>{% if result.request.starts_on and result.request.ends_on %}{{ fmt.date_range(result.request.starts_on, result.request.ends_on) }}{% else %}—{% endif %}</dd></div>
+        <div><dt>{{ t("requests.table.days") }}</dt><dd>{{ fmt.days(result.request.days_count or 0) }}</dd></div>
+      </dl>
+      {% if result.trace and result.trace.alternatives and result.trace.alternatives["items"] %}
+        <div class="result-alternatives">
+          <p class="result-label">{{ t("requests.alternatives.title") }}</p>
+          {% include "partials/requests/alternatives.html" %}
+        </div>
+      {% endif %}
+    </div>
+    {% if result.absence and result.absence.pay_split %}
+      <div class="split">
+        <p class="result-label">{{ t("requests.sick.split") }}</p>
+        <div class="split-grid">
+          <div><span class="split-value">{{ result.absence.pay_split.employer_days }}</span><span class="split-label">{{ t("requests.sick.employer") }}</span></div>
+          <div><span class="split-value">{{ result.absence.pay_split.cnas_days }}</span><span class="split-label">{{ t("requests.sick.cnas") }}</span></div>
+          <div><span class="split-value">{{ result.absence.pay_split.cap_days }}</span><span class="split-label">{{ t("requests.sick.cap") }}</span></div>
+        </div>
+      </div>
+    {% endif %}
+    <div class="result-actions">
+      <a class="btn btn--secondary btn--small" href="/requests/{{ result.request.id }}/trace">{{ t("requests.result.trace") }}</a>
+      <a class="btn btn--ghost btn--small" href="/me/requests">{{ t("requests.result.close") }}</a>
+    </div>
+  </section>
+{% endif %}
+
+<section id="requests-list" class="card" aria-labelledby="list-title">
+  <div class="card__head">
+    <h2 id="list-title" class="card__title">{{ t("requests.list.title") }}</h2>
+    <form class="filters" method="get" action="/me/requests">
+      <label class="visually-hidden" for="filter-status">{{ t("requests.table.status") }}</label>
+      <select id="filter-status" name="status" class="select select--compact">
+        <option value="">{{ t("common.filter.all") }}</option>
+        {% for status in ("pending_manager", "pending_director", "auto_approved", "approved", "rejected", "recorded", "cancelled", "vetoed") %}
+          <option value="{{ status }}" {% if request.query_params.get("status") == status %}selected{% endif %}>{{ t("status.request." ~ status) }}</option>
+        {% endfor %}
+      </select>
+      <label class="visually-hidden" for="filter-type">{{ t("requests.table.type") }}</label>
+      <select id="filter-type" name="absence_type" class="select select--compact">
+        <option value="">{{ t("common.filter.all_types") }}</option>
+        {% for code in leave_types %}
+          <option value="{{ code }}" {% if request.query_params.get("absence_type") == code %}selected{% endif %}>{{ t("absence_type." ~ code) }}</option>
+        {% endfor %}
+      </select>
+      <button class="btn btn--secondary btn--small" type="submit">{{ t("common.action.apply") }}</button>
+    </form>
+  </div>
+  {% include "partials/requests/list.html" %}
+</section>
+
+{% if can_request %}
+<div class="grid grid--aside forms-grid">
+  <section id="new" class="card" aria-labelledby="leave-form-title">
+    <div class="card__head">
+      <h2 id="leave-form-title" class="card__title">{{ t("requests.form.title") }}</h2>
+      {{ icon("calendar", 18) }}
+    </div>
+    {% include "partials/requests/form.html" %}
+  </section>
+
+  <section id="sick" class="card" aria-labelledby="sick-form-title">
+    <div class="card__head">
+      <h2 id="sick-form-title" class="card__title">{{ t("requests.sick.title") }}</h2>
+      {{ icon("file", 18) }}
+    </div>
+    {% include "partials/requests/sick_form.html" %}
+  </section>
+</div>
+{% else %}
+<div class="alert alert--warning" role="status">
+  <span class="alert__icon">{{ icon("user", 18) }}</span>
+  <div>
+    <p class="alert__title">{% if has_employee %}{{ t("requests.no_self_service") }}{% else %}{{ t("requests.no_employee") }}{% endif %}</p>
+    <p class="alert__text">{% if has_employee %}{{ t("requests.no_self_service_hint") }}{% else %}{{ t("requests.no_employee_hint") }}{% endif %}</p>
+  </div>
+</div>
+{% endif %}

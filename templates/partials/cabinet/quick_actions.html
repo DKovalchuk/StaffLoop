@@ -1,0 +1,30 @@
+{% from "components/icon.html" import icon %}
+
+<section id="quick-actions" class="card" aria-labelledby="quick-title">
+  <div class="card__head">
+    <h2 id="quick-title" class="card__title">{{ t("cabinet.quick.title") }}</h2>
+    {{ icon("spark", 18) }}
+  </div>
+
+  <div class="quick-grid">
+    <a class="quick" href="/me/requests#new">
+      <span class="quick__icon">{{ icon("calendar", 20) }}</span>
+      <span class="quick__label">{{ t("cabinet.quick.request_leave") }}</span>
+      {{ icon("arrow-right", 16) }}
+    </a>
+    <a class="quick" href="/me/requests#sick">
+      <span class="quick__icon">{{ icon("file", 20) }}</span>
+      <span class="quick__label">{{ t("cabinet.quick.report_sick") }}</span>
+      {{ icon("arrow-right", 16) }}
+    </a>
+  </div>
+
+  <div class="nl-box">
+    <div class="nl-box__head">
+      {{ icon("spark", 16) }}
+      <span>{{ t("offline.nl_title") }}</span>
+    </div>
+    <p class="nl-box__hint">{{ t("offline.nl_hint") }}</p>
+    <a class="btn btn--secondary btn--small" href="/me/requests#new">{{ t("offline.open_form") }}</a>
+  </div>
+</section>

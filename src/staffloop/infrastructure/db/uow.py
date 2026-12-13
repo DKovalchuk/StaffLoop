@@ -18,9 +18,13 @@ from staffloop.infrastructure.db.repositories.administration import (
 )
 from staffloop.infrastructure.db.repositories.agent_read import SqlAgentRequestReadModel
 from staffloop.infrastructure.db.repositories.agent_token import SqlAgentTokenRepository
+from staffloop.infrastructure.db.repositories.cabinet_read import SqlCabinetReadModel
+from staffloop.infrastructure.db.repositories.calendar_read import SqlCalendarReadModel
 from staffloop.infrastructure.db.repositories.confirm_token import SqlConfirmTokenRepository
 from staffloop.infrastructure.db.repositories.decision_traces import SqlDecisionTraceRepository
 from staffloop.infrastructure.db.repositories.delegation import SqlDelegationRepository
+from staffloop.infrastructure.db.repositories.demo_read import SqlDemoReadModel
+from staffloop.infrastructure.db.repositories.demo_state import SqlDemoStateRepository
 from staffloop.infrastructure.db.repositories.employee import SqlEmployeeRepository
 from staffloop.infrastructure.db.repositories.hiring import (
     SqlCandidateRepository,
@@ -86,6 +90,10 @@ class SqlUnitOfWork:
         self.offboarding = SqlOffboardingRepository(self._session)
         self.notice_rules = SqlNoticeRuleRepository(self._session)
         self.compensation_rules = SqlCompensationRuleRepository(self._session)
+        self.cabinet_read = SqlCabinetReadModel(self._session)
+        self.demo_read = SqlDemoReadModel(self._session)
+        self.calendar_read = SqlCalendarReadModel(self._session)
+        self.demo_state = SqlDemoStateRepository(self._session)
 
     def __enter__(self) -> SqlUnitOfWork:
         return self

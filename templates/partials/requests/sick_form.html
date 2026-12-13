@@ -1,0 +1,51 @@
+{% from "components/icon.html" import icon %}
+
+{% if sick_form_errors %}
+  <div class="alert alert--danger" role="alert" tabindex="-1" data-error-summary id="sick-form-errors">
+    <span class="alert__icon">{{ icon("alert", 18) }}</span>
+    <div>
+      <p class="alert__title">{{ t("requests.form.error_title") }}</p>
+      <ul class="error-list">
+        {% for message in sick_form_errors %}<li>{{ message }}</li>{% endfor %}
+      </ul>
+    </div>
+  </div>
+{% endif %}
+
+<form method="post" action="/me/sick" class="stack"
+      hx-post="/me/sick" hx-target="closest form" hx-swap="outerHTML"
+      hx-headers='{"X-CSRF-Token": "{{ csrf_token }}", "Idempotency-Key": "{{ idempotency_key }}"}'
+      hx-disabled-elt="find button[type=submit]">
+  <input type="hidden" name="_csrf" value="{{ csrf_token }}">
+  <input type="hidden" name="_idempotency_key" value="{{ idempotency_key }}">
+  <div class="field-row">
+    <div class="field">
+      <label class="field__label" for="sick-start">{{ t("requests.form.start_date") }}</label>
+      <input class="input" id="sick-start" name="start_date" type="date" required value="{{ form_values.get('sick_start_date', '') }}"{% if sick_form_errors %} aria-invalid="true" aria-describedby="sick-form-errors"{% endif %}>
+    </div>
+    <div class="field">
+      <label class="field__label" for="sick-end">{{ t("requests.form.end_date") }}</label>
+      <input class="input" id="sick-end" name="end_date" type="date" required value="{{ form_values.get('sick_end_date', '') }}"{% if sick_form_errors %} aria-invalid="true" aria-describedby="sick-form-errors"{% endif %}>
+    </div>
+  </div>
+  <div class="field">
+    <label class="field__label" for="cert-number">{{ t("requests.sick.certificate_number") }}</label>
+    <input class="input" id="cert-number" name="certificate_number" required maxlength="64" value="{{ form_values.get('certificate_number', '') }}"{% if sick_form_errors %} aria-invalid="true" aria-describedby="sick-form-errors"{% endif %}>
+  </div>
+  <div class="field-row">
+    <div class="field">
+      <label class="field__label" for="cert-issued">{{ t("requests.sick.issued_on") }}</label>
+      <input class="input" id="cert-issued" name="issued_on" type="date" required value="{{ form_values.get('issued_on', '') }}">
+    </div>
+    <div class="field">
+      <label class="field__label" for="cert-by">{{ t("requests.sick.issued_by") }}</label>
+      <input class="input" id="cert-by" name="issued_by" maxlength="200" value="{{ form_values.get('issued_by', '') }}">
+    </div>
+  </div>
+  <div class="field">
+    <label class="field__label" for="sick-note">{{ t("requests.sick.note") }}</label>
+    <textarea class="textarea" id="sick-note" name="note" maxlength="1000" rows="2">{{ form_values.get("sick_note", "") }}</textarea>
+  </div>
+  <button class="btn btn--primary" type="submit">{{ t("requests.sick.submit") }}</button>
+  <p class="field__hint">{{ t("requests.sick.hint") }}</p>
+</form>

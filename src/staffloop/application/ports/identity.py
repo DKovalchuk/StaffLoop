@@ -13,6 +13,7 @@ from datetime import date, datetime
 from typing import Protocol
 from uuid import UUID
 
+from staffloop.application.administration.demo_ports import DemoReadModel, DemoStateRepository
 from staffloop.application.agent_tools.ports import (
     AgentRequestReadModel,
     ConfirmTokenRepository,
@@ -328,6 +329,8 @@ class UnitOfWork(Protocol):
     onboarding_tasks: OnboardingTaskRepository
     scheduling: HiringScheduling
     provisioning: HireProvisioning
+    demo_read: DemoReadModel
+    demo_state: DemoStateRepository
 
     def __enter__(self) -> UnitOfWork: ...
 

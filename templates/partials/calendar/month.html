@@ -1,0 +1,42 @@
+<div class="calendar-toolbar">
+  <h2 id="calendar-title" class="calendar-title">{{ month_title }}</h2>
+  <div class="calendar-nav">
+    <a class="btn btn--ghost btn--small" href="?month={{ prev_month }}"
+       hx-get="?month={{ prev_month }}&fragment=calendar.month" hx-target="#calendar" hx-swap="innerHTML"
+       aria-label="{{ t("calendar.prev") }}">←</a>
+    <span class="calendar-count">{{ t("calendar.absence_count", n=calendar.absence_count) }}</span>
+    <a class="btn btn--ghost btn--small" href="?month={{ next_month }}"
+       hx-get="?month={{ next_month }}&fragment=calendar.month" hx-target="#calendar" hx-swap="innerHTML"
+       aria-label="{{ t("calendar.next") }}">→</a>
+  </div>
+</div>
+<div class="calendar-grid">
+  <div class="calendar-weekdays" aria-hidden="true">
+    <span></span>
+    {% for label in calendar.weekday_labels %}<span>{{ label }}</span>{% endfor %}
+  </div>
+  {% for week in calendar.weeks %}
+    <div class="calendar-week">
+      <span class="calendar-weeknumber">{{ week.number }}</span>
+      {% for day in week.days %}
+        <div class="calendar-day{% if not day.in_month %} is-out{% endif %}{% if day.is_weekend %} is-weekend{% endif %}{% if day.is_holiday %} is-holiday{% endif %}{% if day.is_hram %} is-hram{% endif %}{% if day.is_today %} is-today{% endif %}"
+             {% if day.is_today %}aria-current="date"{% endif %}
+             {% if day.is_holiday %}title="{{ t('calendar.legend.holiday') }}"{% elif day.is_hram %}title="{{ t('calendar.legend.hram') }}"{% endif %}>
+          <span class="calendar-day__num">{{ day.day.day }}</span>
+          {% for absence in day.absences %}
+            <span class="calendar-absence calendar-absence--{{ absence.absence_type }}">{{ t("absence_type." ~ absence.absence_type) }}</span>
+          {% endfor %}
+        </div>
+      {% endfor %}
+    </div>
+  {% endfor %}
+</div>
+<div class="calendar-legend">
+  <span><i class="legend-swatch legend-swatch--holiday"></i>{{ t("calendar.legend.holiday") }}</span>
+  <span><i class="legend-swatch legend-swatch--hram"></i>{{ t("calendar.legend.hram") }}</span>
+  <span><i class="legend-swatch legend-swatch--absence"></i>{{ t("calendar.legend.absence") }}</span>
+  <span><i class="legend-swatch legend-swatch--weekend"></i>{{ t("calendar.legend.weekend") }}</span>
+</div>
+{% if calendar.absence_count == 0 %}
+  <p class="muted calendar-empty">{{ t("calendar.empty") }}</p>
+{% endif %}

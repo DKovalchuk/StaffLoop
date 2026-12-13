@@ -14,8 +14,9 @@ from uuid import uuid4
 import structlog
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, RedirectResponse, Response
 from sqlalchemy.exc import SQLAlchemyError
+from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from staffloop.application.ports.identity import (
     ApplicationError,
@@ -34,6 +35,44 @@ from staffloop.domain.shared.errors import (
 
 def request_id_of(request: Request) -> str:
     return getattr(request.state, "request_id", None) or uuid4().hex
+
+
+_API_PREFIXES = ("/api/", "/healthz", "/readyz", "/metrics")
+
+
+def wants_html(request: Request) -> bool:
+    """HTML errors are rendered for browser pages, never for the JSON API or ops probes."""
+    path = request.url.path
+    if path.startswith(_API_PREFIXES):
+        return False
+    accept = request.headers.get("accept", "")
+    if "text/html" in accept:
+        return True
+    return accept in {"", "*/*"}
+
+
+def html_error_response(
+    request: Request, *, code: str, status: int, retry_after: int | None = None
+) -> Response:
+    from staffloop.interfaces.web.errors import html_error
+
+    try:
+        return html_error(request, code=code, status=status, retry_after=retry_after)
+    except Exception:
+        return problem(request, code=code, status=status)
+
+
+def _login_redirect(request: Request) -> Response:
+    from urllib.parse import quote
+
+    target = (
+        f"/auth/login?next={quote(request.url.path)}"
+        if request.method == "GET"
+        else "/auth/login?expired=1"
+    )
+    if request.headers.get("HX-Request") == "true":
+        return Response(status_code=401, headers={"HX-Redirect": target})
+    return RedirectResponse(target, status_code=303)
 
 
 def problem(
@@ -86,8 +125,19 @@ def install_error_handlers(app: FastAPI) -> None:
     """Register the problem-detail handlers on the application."""
 
     @app.exception_handler(DomainError)
-    async def domain_error_handler(request: Request, exc: DomainError) -> JSONResponse:
+    async def domain_error_handler(request: Request, exc: DomainError) -> Response:
         code, status = _status_for(exc)
+        if wants_html(request):
+            if status == 401:
+                return _login_redirect(request)
+            if status == 403 and code in {"authentication_required", "session_expired"}:
+                return _login_redirect(request)
+            return html_error_response(
+                request,
+                code=code,
+                status=status,
+                retry_after=exc.retry_after if isinstance(exc, RateLimited) else None,
+            )
         response = problem(request, code=code, status=status, detail=exc.code)
         if isinstance(exc, RateLimited):
             response.headers["Retry-After"] = str(exc.retry_after)
@@ -95,7 +145,9 @@ def install_error_handlers(app: FastAPI) -> None:
         return response
 
     @app.exception_handler(SQLAlchemyError)
-    async def database_error_handler(request: Request, exc: SQLAlchemyError) -> JSONResponse:
+    async def database_error_handler(request: Request, exc: SQLAlchemyError) -> Response:
+        if wants_html(request):
+            return html_error_response(request, code="internal_error", status=500)
         return problem(
             request,
             code="internal_error",
@@ -104,13 +156,15 @@ def install_error_handlers(app: FastAPI) -> None:
         )
 
     @app.exception_handler(Exception)
-    async def unhandled_error_handler(request: Request, exc: Exception) -> JSONResponse:
+    async def unhandled_error_handler(request: Request, exc: Exception) -> Response:
         structlog.get_logger().exception(
             "unhandled_error",
             request_id=request_id_of(request),
             path=request.url.path,
             error_type=type(exc).__name__,
         )
+        if wants_html(request):
+            return html_error_response(request, code="internal_error", status=500)
         return problem(
             request,
             code="internal_error",
@@ -118,8 +172,22 @@ def install_error_handlers(app: FastAPI) -> None:
             detail="unhandled server error",
         )
 
+    @app.exception_handler(StarletteHTTPException)
+    async def http_error_handler(request: Request, exc: StarletteHTTPException) -> Response:
+        if wants_html(request):
+            return html_error_response(
+                request,
+                code="not_found" if exc.status_code == 404 else "http_error",
+                status=exc.status_code,
+            )
+        return JSONResponse(
+            {"detail": exc.detail},
+            status_code=exc.status_code,
+            headers=dict(getattr(exc, "headers", None) or {}),
+        )
+
     @app.exception_handler(RequestValidationError)
-    async def validation_handler(request: Request, exc: RequestValidationError) -> JSONResponse:
+    async def validation_handler(request: Request, exc: RequestValidationError) -> Response:
         errors = [
             {
                 "pointer": "/" + ".".join(str(part) for part in error.get("loc", ())[1:]),
@@ -128,6 +196,8 @@ def install_error_handlers(app: FastAPI) -> None:
             }
             for error in exc.errors()
         ]
+        if wants_html(request):
+            return html_error_response(request, code="validation_failed", status=422)
         return problem(
             request,
             code="validation_failed",

@@ -1,0 +1,21 @@
+{% from "components/icon.html" import icon %}
+
+<div class="card__head">
+  <p class="card__title">{{ t("manager.inbox.veto_open") }}: {{ counts.veto }}</p>
+  {{ icon("clock", 18) }}
+</div>
+{% set veto_items = items | selectattr("request.status", "equalto", "auto_approved") | list %}
+{% if veto_items %}
+  <ul class="absence-list">
+    {% for item in veto_items %}
+      <li class="absence">
+        <span class="absence__type">{{ item.requester_name or item.requester_email }}</span>
+        <span class="absence__dates">{% if item.request.starts_on and item.request.ends_on %}{{ fmt.date_range(item.request.starts_on, item.request.ends_on) }}{% endif %}</span>
+        <span class="absence__meta">{{ fmt.days(item.request.days_count or 0) }}</span>
+        <a class="link link--quiet" href="/requests/{{ item.request.id }}/trace">{{ t("manager.trace.link") }}</a>
+      </li>
+    {% endfor %}
+  </ul>
+{% else %}
+  <p class="muted">{{ t("manager.inbox.veto_hint") }}</p>
+{% endif %}

@@ -1,0 +1,118 @@
+{% from "components/icon.html" import icon, brand_mark %}
+<!doctype html>
+<html lang="{{ locale }}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>{% block title %}{{ t("auth.title") }}{% endblock %} · StaffLoop</title>
+  <meta name="htmx-config" content='{"includeIndicatorStyles": false}'>
+  <link rel="icon" type="image/svg+xml" href="{{ url_for('static', path='favicon.svg') }}">
+  <link rel="stylesheet" href="{{ url_for('static', path='app.css') }}">
+  <script src="{{ url_for('static', path='app.js') }}" defer></script>
+</head>
+<body class="auth-body">
+<a class="skip-link" href="#main-content">{{ t("common.skip_to_content") }}</a>
+
+<main id="main-content" class="auth-shell">
+  <section class="auth-brand" aria-label="StaffLoop">
+    <a class="brand brand--large" href="/auth/login" aria-label="StaffLoop">
+      {{ brand_mark() }}
+      <span class="brand__word">StaffLoop</span>
+    </a>
+    <h1 class="auth-brand__title">{{ t("auth.heading") }}</h1>
+    <p class="auth-brand__lead">{{ t("auth.subtitle") }}</p>
+    <ul class="auth-points">
+      <li>{{ icon("check", 18) }}<span>{{ t("auth.point.leave") }}</span></li>
+      <li>{{ icon("check", 18) }}<span>{{ t("auth.point.trace") }}</span></li>
+      <li>{{ icon("check", 18) }}<span>{{ t("auth.point.offline") }}</span></li>
+    </ul>
+    <div class="auth-brand__foot">
+      {% if demo_mode %}<div class="banner banner--demo banner--inline" role="status">{{ t("demo.banner") }}</div>{% endif %}
+      {% if offline %}<div class="banner banner--offline banner--inline" role="status">{{ t("offline.banner") }}</div>{% endif %}
+    </div>
+  </section>
+
+  <section class="auth-panel" aria-labelledby="auth-panel-title">
+    <div class="auth-panel__top">
+      <form class="locale" method="get" action="{{ current_path }}">
+        <input type="hidden" name="next" value="{{ next_url }}">
+        <label class="visually-hidden" for="locale-select">{{ t("common.label.language") }}</label>
+        <span class="locale__icon">{{ icon("globe", 16) }}</span>
+        <select id="locale-select" name="lang" class="select select--compact">
+          {% for option in locale_options %}
+            <option value="{{ option.code }}" {% if option.current %}selected{% endif %}>{{ option.label }}</option>
+          {% endfor %}
+        </select>
+        <button class="btn btn--ghost btn--compact" type="submit">
+          <span class="visually-hidden">{{ t("common.action.apply") }}</span>
+          {{ icon("arrow-right", 15) }}
+        </button>
+      </form>
+    </div>
+
+    <div class="auth-card">
+      <h2 id="auth-panel-title" class="auth-card__title">{{ t("auth.sign_in") }}</h2>
+      <p class="auth-card__hint">{{ t("auth.sign_in_help") }}</p>
+
+      {% for toast in flash_messages %}
+        <div class="toast toast--{{ toast.kind }}" role="status">{{ toast.text }}</div>
+      {% endfor %}
+      {% if error %}
+        <div class="alert alert--danger" role="alert">
+          <span class="alert__icon">{{ icon("alert", 18) }}</span>
+          <p class="alert__text">{{ error }}</p>
+        </div>
+      {% endif %}
+
+      <form method="post" action="/auth/login" class="stack" autocomplete="on">
+        <input type="hidden" name="mode" value="password">
+        <input type="hidden" name="next" value="{{ next_url }}">
+        <div class="field">
+          <label class="field__label" for="login-email">{{ t("auth.email") }}</label>
+          <input class="input" id="login-email" name="email" type="email" required
+                 autocomplete="username" placeholder="{{ t('auth.email_placeholder') }}"
+                 value="{{ email }}">
+        </div>
+        <div class="field">
+          <label class="field__label" for="login-password">{{ t("auth.password") }}</label>
+          <input class="input" id="login-password" name="password" type="password" required
+                 autocomplete="current-password" placeholder="{{ t('auth.password_placeholder') }}">
+        </div>
+        <button class="btn btn--primary btn--block" type="submit">{{ t("auth.sign_in") }}</button>
+      </form>
+
+      {% if demo_mode and personas %}
+        <div class="auth-divider"><span>{{ t("auth.demo_mode") }}</span></div>
+        <p class="auth-card__hint">{{ t("auth.demo_hint") }}</p>
+        <ul class="persona-list" aria-label="{{ t('auth.demo_personas') }}">
+          {% for persona in personas %}
+            <li>
+              <form method="post" action="/auth/login">
+                <input type="hidden" name="mode" value="demo">
+                <input type="hidden" name="user_id" value="{{ persona.user_id }}">
+                <input type="hidden" name="next" value="{{ next_url }}">
+                <button class="persona{% if not persona.active %} is-disabled{% endif %}" type="submit"
+                        {% if not persona.active %}disabled{% endif %}>
+                  <span class="persona__name">{{ persona.display_name }}</span>
+                  <span class="persona__meta">
+                    {% if persona.role_label %}{{ persona.role_label }}{% endif %}
+                    {% if not persona.active %}<span class="persona__disabled">{{ t("auth.account_disabled") }}</span>{% endif %}
+                  </span>
+                </button>
+              </form>
+            </li>
+          {% endfor %}
+        </ul>
+      {% endif %}
+    </div>
+
+    <p class="auth-panel__foot">
+      <a class="footer__link" href="/version">{{ t("errors.status_page") }}</a>
+      <span aria-hidden="true">·</span>
+      <span>{{ t("auth.offline_note") }}</span>
+    </p>
+  </section>
+</main>
+</body>
+</html>

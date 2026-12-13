@@ -1,0 +1,84 @@
+{% from "components/icon.html" import icon %}
+{% from "components/ui.html" import request_status %}
+
+<article class="inbox-item" data-testid="inbox-item-{{ item.request.id }}">
+  <div class="inbox-item__head">
+    <div>
+      <p class="inbox-item__who">{{ item.requester_name or item.requester_email or t("manager.inbox.unknown_requester") }}</p>
+      <p class="inbox-item__meta">
+        {% if item.request.absence_type %}{{ t("absence_type." ~ item.request.absence_type) }}{% else %}{{ t("requests.type.leave") }}{% endif %}
+        · {% if item.request.starts_on and item.request.ends_on %}{{ fmt.date_range(item.request.starts_on, item.request.ends_on) }}{% else %}—{% endif %}
+        · {{ fmt.days(item.request.days_count or 0) }}
+      </p>
+    </div>
+    <div class="inbox-item__head">
+      {% if item.delegated_from_name %}<span class="chip chip--info">{{ t("manager.inbox.delegated_from", name=item.delegated_from_name) }}</span>{% endif %}
+      {{ request_status(item.request.status, t) }}
+    </div>
+  </div>
+
+  {% if item.reason_label %}
+    <div class="reason-list">
+      <span class="reason">{{ item.reason_label }}</span>
+      {% if item.trace_id %}<a class="link link--quiet" href="/requests/{{ item.request.id }}/trace">{{ t("manager.trace.link") }}{{ icon("chevron-right", 14) }}</a>{% endif %}
+    </div>
+  {% endif %}
+
+  {% if item.alternatives %}
+    <div class="result-alternatives">
+      <p class="result-label">{{ t("requests.alternatives.title") }}</p>
+      <ol class="alternatives">
+        {% for alternative in item.alternatives %}
+          <li class="alternative">
+            <span class="alternative__rank">#{{ alternative.rank }}</span>
+            <span class="alternative__dates">{{ fmt.date_range(alternative.start_on, alternative.end_on) }}</span>
+            <span class="alternative__meta">{{ fmt.days(alternative.days or 0) }}</span>
+            <span class="alternative__reason">
+              {% if alternative.coverage_ok %}{{ t("manager.alternative.coverage_ok") }}{% else %}{{ t("manager.alternative.coverage_short") }}{% endif %}{% if alternative.coverage_slack is not none %} ({{ fmt.decimal(alternative.coverage_slack) }}){% endif %}
+              {% if alternative.balance_after is not none %} · {{ t("manager.alternative.balance_after") }} {{ fmt.decimal(alternative.balance_after) }}{% endif %}
+              {% if alternative.reason_label %} · {{ alternative.reason_label }}{% endif %}
+            </span>
+          </li>
+        {% endfor %}
+      </ol>
+    </div>
+  {% endif %}
+
+  <form class="decision-form" method="post" action="/manager/requests/{{ item.request.id }}/decide">
+    <input type="hidden" name="_csrf" value="{{ csrf_token }}">
+    <input type="hidden" name="_idempotency_key" value="{{ idempotency_key }}">
+    <input type="hidden" name="expected_version" value="{{ item.request.version }}">
+    <div class="field-row">
+      <div class="field">
+        <label class="field__label" for="decision-{{ item.request.id }}">{{ t("manager.decision.label") }}</label>
+        <select class="select" id="decision-{{ item.request.id }}" name="decision" required>
+          {% if item.request.status == "auto_approved" %}
+            <option value="veto">{{ t("manager.decision.veto") }}</option>
+            <option value="reject">{{ t("manager.decision.reject") }}</option>
+          {% else %}
+            <option value="approve">{{ t("manager.decision.approve") }}</option>
+            <option value="reject">{{ t("manager.decision.reject") }}</option>
+          {% endif %}
+        </select>
+      </div>
+      <div class="field">
+        <label class="field__label" for="comment-{{ item.request.id }}">{{ t("manager.decision.comment") }}</label>
+        <input class="input" id="comment-{{ item.request.id }}" name="comment" maxlength="2000" placeholder="{{ t('manager.decision.comment_hint') }}">
+      </div>
+    </div>
+    {% if item.alternatives %}
+      <fieldset class="field">
+        <legend class="field__label">{{ t("manager.decision.alternative") }}</legend>
+        <div class="alternative-picks">
+          {% for alternative in item.alternatives %}
+            <label class="alternative-pick">
+              <input type="radio" name="alternative_id" value="{{ alternative.id }}">
+              <span>#{{ alternative.rank }} · {{ fmt.date_range(alternative.start_on, alternative.end_on) }}</span>
+            </label>
+          {% endfor %}
+        </div>
+      </fieldset>
+    {% endif %}
+    <button class="btn btn--primary btn--small" type="submit">{{ t("manager.decision.submit") }}</button>
+  </form>
+</article>

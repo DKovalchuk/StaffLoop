@@ -59,6 +59,27 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   weekend/holiday walk-back, art. 85(2) `notice_rule_missing`, withdrawal deadline),
   compensation vectors, every allowed/forbidden case transition, API integration,
   migration 0006, seed-spec alignment, AC-05 and the offboarding half of AC-06 acceptance.
+- UI shell (T07): the server-rendered Jinja2 shell, role-aware navigation, locale switcher,
+  demo role switcher, demo panel and offline/delegation banners; P01 sign-in (password and
+  demo personas, disabled HR visible but not selectable), P02 cabinet (identity, balances,
+  upcoming absences, request summary, quick actions, document empty state), P03 request list
+  with leave and sick forms and a server-verdict result panel, P04/P06 calendars (month grid,
+  holidays/hram legend, team heatmap and below-coverage text), P05 manager inbox with
+  reasons, delegated-from badge and ranked alternatives, P15 trace viewer, P16 automation/
+  human ledger and demo clock/reset/user-toggle controls. HTML mutations enforce CSRF and
+  idempotency; the page set exposes HTMX fragment endpoints for lists, calendars, the inbox,
+  the trace and the demo panel, with month navigation enhanced by HTMX and a plain-link
+  fallback.
+- i18n runtime (T07): `ru`/`ro`/`en` catalogs with Babel plural categories, date/number/money
+  formatting, strict missing-key mode and catalog lint (parity, placeholders, plural
+  categories, key grammar, glossary locks). The T07 page set renders in all three locales
+  under `STRICT_I18N=1`.
+- Demo virtual clock (T07): a `DemoClock` reads the seeded `demo_state` instant with a system
+  fallback, so clock changes affect cabinet, requests, calendars and the trace without a
+  restart.
+- UI deviation recorded for the lead: the repository has no Node build, so T07 ships a local
+  design-token stylesheet with daisyUI-like semantic classes instead of a generated Tailwind
+  bundle; no CDN, fonts or runtime build are added.
 - Requests and approvals (T06): the `Request` aggregate owns the canonical Tier-0 state
   machine (submitted, auto-approved, pending manager/director, needs-doc, recorded, approved,
   rejected, materialized, closed, cancelled, vetoed), including `attach_document`, `escalate`

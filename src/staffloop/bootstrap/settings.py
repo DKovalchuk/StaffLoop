@@ -28,6 +28,8 @@ class Settings(BaseSettings):
     database_url: str = "postgresql+psycopg://staffloop:staffloop@localhost:5432/staffloop"
     demo_mode: bool = True
     offline: bool = False
+    default_locale: Literal["ru", "ro", "en"] = "ru"
+    strict_i18n: bool = False
     log_level: str = "INFO"
     business_timezone: str = "Europe/Chisinau"
 

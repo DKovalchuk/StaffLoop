@@ -1,0 +1,18 @@
+<section id="trace-facts" class="card" aria-labelledby="facts-title">
+  <div class="card__head">
+    <h2 id="facts-title" class="card__title">{{ t("trace.facts.title") }}</h2>
+    <span class="chip chip--neutral">{{ t("trace.facts.count", n=facts | length) }}</span>
+  </div>
+  <p class="field__hint">{{ t("trace.facts.technical_note") }}</p>
+  <div class="table-wrap facts-scroll">
+    <table class="table facts-table">
+      <caption class="visually-hidden">{{ t("trace.facts.title") }}</caption>
+      <thead><tr><th scope="col">{{ t("trace.facts.name") }}</th><th scope="col">{{ t("trace.facts.value") }}</th><th scope="col">{{ t("trace.facts.unit") }}</th><th scope="col">{{ t("trace.facts.source") }}</th></tr></thead>
+      <tbody>
+        {% for fact in facts %}
+          <tr><td><code>{{ fact.fact }}</code></td><td>{{ fact.value }}</td><td>{{ fact.unit or "—" }}</td><td class="muted">{{ fact.source or "—" }}</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>

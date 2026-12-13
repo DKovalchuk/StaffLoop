@@ -1,0 +1,8 @@
+{% extends "layout/app.html" %}
+{% block title %}{{ t("calendar.team_title") }}{% endblock %}
+{% block content %}
+  {% include "partials/calendar/page_head.html" %}
+  <section id="calendar" class="card" aria-labelledby="calendar-title">
+    {% include "partials/calendar/team_month.html" %}
+  </section>
+{% endblock %}

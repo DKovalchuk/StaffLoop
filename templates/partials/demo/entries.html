@@ -1,0 +1,31 @@
+{% from "components/ui.html" import empty_state %}
+<section class="card" aria-labelledby="ledger-title">
+  <div class="card__head">
+    <h2 id="ledger-title" class="card__title">{{ t("demo.ledger.entries_title") }}</h2>
+    {% if ledger.entries and ledger.entries[0].request_id %}
+      <a class="link link--quiet" href="/requests/{{ ledger.entries[0].request_id }}/trace">{{ t("demo.ledger.latest_trace") }}</a>
+    {% endif %}
+  </div>
+  {% if ledger.entries %}
+    <div class="table-wrap">
+      <table class="table">
+        <caption class="visually-hidden">{{ t("demo.ledger.entries_title") }}</caption>
+        <thead><tr><th scope="col">{{ t("demo.ledger.entry.at") }}</th><th scope="col">{{ t("demo.ledger.entry.flow") }}</th><th scope="col">{{ t("demo.ledger.entry.actor") }}</th><th scope="col">{{ t("demo.ledger.entry.action") }}</th><th scope="col">{{ t("demo.ledger.entry.outcome") }}</th><th scope="col">{{ t("demo.ledger.entry.request") }}</th></tr></thead>
+        <tbody>
+          {% for entry in ledger.entries %}
+            <tr>
+              <td>{{ fmt.datetime(entry.at) }}</td>
+              <td>{% set flow_key = "audit.flow." ~ entry.flow %}{% if has_key(flow_key) %}{{ t(flow_key) }}{% else %}<code>{{ entry.flow }}</code>{% endif %}</td>
+              <td>{% if entry.actor_type == "machine" %}<span class="chip chip--info">{{ t("demo.ledger.actor.machine") }}</span>{% else %}<span class="chip chip--neutral">{{ t("demo.ledger.actor.human") }}</span>{% endif %}</td>
+              <td>{% set action_key = "audit.action." ~ entry.action %}{% if has_key(action_key) %}{{ t(action_key) }}{% else %}<code>{{ entry.action }}</code>{% endif %}</td>
+              <td>{% set outcome_key = "audit.outcome." ~ entry.outcome %}{% if has_key(outcome_key) %}{{ t(outcome_key) }}{% else %}{{ entry.outcome }}{% endif %}</td>
+              <td>{% if entry.request_id %}<a class="link link--quiet" href="/requests/{{ entry.request_id }}/trace">{{ t("manager.trace.link") }}</a>{% else %}—{% endif %}</td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% else %}
+    {{ empty_state(t("demo.ledger.empty"), icon_name="activity") }}
+  {% endif %}
+</section>

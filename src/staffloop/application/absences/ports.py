@@ -13,6 +13,7 @@ from decimal import Decimal
 from typing import Protocol
 from uuid import UUID
 
+from staffloop.application.absences.cabinet_ports import CabinetReadModel, CalendarReadModel
 from staffloop.application.ports.identity import AccessDirectory, AccessProfile
 from staffloop.application.ports.platform import AuditLog, EventLog, IdempotencyStore
 from staffloop.domain.absences.absence import Absence
@@ -188,6 +189,14 @@ class RequestRepository(Protocol):
         self, user_id: UUID, *, statuses: Sequence[str] | None = None
     ) -> tuple[Request, ...]: ...
 
+    def list_for_veto(
+        self,
+        organization_id: UUID,
+        *,
+        org_unit_ids: Sequence[UUID],
+        now: datetime,
+    ) -> tuple[Request, ...]: ...
+
 
 class DecisionTraceRepository(Protocol):
     def add(
@@ -263,6 +272,8 @@ class RequestUnitOfWork(Protocol):
     balances: BalanceRepository
     absence_types: AbsenceTypeRepository
     request_read: RequestReadModel
+    cabinet_read: CabinetReadModel
+    calendar_read: CalendarReadModel
     audit: AuditLog
     events: EventLog
     idempotency: IdempotencyStore
