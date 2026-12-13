@@ -349,6 +349,46 @@ class Request(AggregateRoot[UUID]):
         )
         return request
 
+    @classmethod
+    def submit_resignation(
+        cls,
+        *,
+        request_id: UUID,
+        organization_id: UUID,
+        request_no: str,
+        subject_employee_id: UUID,
+        requested_by_user_id: UUID,
+        created_by_user_id: UUID,
+        org_unit_id: UUID,
+        now: datetime,
+        reason: str | None = None,
+    ) -> Request:
+        """Create the resignation inbox row; notice/last day live on the offboarding case."""
+        _require_aware(now, "request.now.naive")
+        request = cls(
+            id=request_id,
+            organization_id=organization_id,
+            request_no=request_no,
+            request_type=RequestType.RESIGNATION,
+            subject_employee_id=subject_employee_id,
+            requested_by_user_id=requested_by_user_id,
+            created_by_user_id=created_by_user_id,
+            org_unit_id=org_unit_id,
+            status=RequestStatus.SUBMITTED,
+            reason=reason,
+            submitted_at=now,
+            created_at=now,
+            updated_at=now,
+        )
+        request._record(
+            "request.submitted",
+            now,
+            actor_id=requested_by_user_id,
+            actor_type="user",
+            request_type=RequestType.RESIGNATION.value,
+        )
+        return request
+
     def apply_outcome(
         self,
         status: RequestStatus,

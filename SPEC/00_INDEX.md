@@ -8,12 +8,12 @@ tracked by T16; T05 policy engine is conditionally complete at the domain bounda
 API-bound evidence is tracked by T16; T08 hiring is complete at the application/API boundary
 (AC-01) with T17 (hiring UI), T18 (seed alignment) and T19 (hire decision evidence) as owned
 follow-ups; T06 request/approval/outbox is complete at the request/API boundary (AC-02/03/04/
-09/14) with T16 re-verifying the API-bound leave evidence; the T09 offboarding domain,
-notice/compensation calculators and schema v6 are merged, with the application/API slice in
-progress; T11a adds the agent-token/admin API and schema v7; T11a–T11c are merged and T11e adds
-the LLM/offline/resilience layer; T11d remains, with the T09/T10-dependent tools owned by
-T20/T21 and the final AC-07/AC-12 evidence by T22; T23–T25 add the cross-project correlation/tracing rollout defined in
-SPEC/20; business flows follow T05+.
+09/14) with T16 re-verifying the API-bound leave evidence; T09 offboarding is complete at the
+application/API boundary (AC-05, offboarding half of AC-06) with T07 owning the UI path and
+T10 the termination documents; T11a adds the agent-token/admin API and schema v7; T11a–T11c are
+merged and T11e adds the LLM/offline/resilience layer; T11d remains, with the T09/T10-dependent
+tools owned by T20/T21 and the final AC-07/AC-12 evidence by T22; T23–T25 add the cross-project
+correlation/tracing rollout defined in SPEC/20; business flows follow T05+.
 **Normative language:** English. Human summaries may be Russian.
 **Source of truth:** this `SPEC/` tree. Code must conform; deviations require a spec patch
 or ADR.

@@ -47,6 +47,7 @@ from staffloop.interfaces.api import (
     assist,
     auth,
     hiring,
+    offboarding,
     requests,
 )
 from staffloop.interfaces.api.errors import install_error_handlers
@@ -137,6 +138,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(requests.router)
     app.include_router(agent_tools_api.router)
     app.include_router(assist.router)
+    app.include_router(offboarding.router)
     install_error_handlers(app)
 
     @app.middleware("http")

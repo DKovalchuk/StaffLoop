@@ -713,6 +713,12 @@ x-error-codes:
   - code: offboarding_exists
     status: 409
     meaning: An active offboarding case already exists for this employee.
+  - code: notice_rule_missing
+    status: 422
+    meaning: No configured notice rule covers the request; the engine never guesses a duration.
+  - code: withdrawal_closed
+    status: 409
+    meaning: The seven-day resignation withdrawal window has closed.
   - code: task_already_done
     status: 409
     meaning: The task is already done under a different key.
@@ -2405,7 +2411,7 @@ paths:
       security:
         - sessionCookie: []
       x-rbac:
-        roles: [hr, manager, director, accountant]
+        roles: [employee, hr, manager, director, accountant]
         abac: assigned_task_owner_only
       x-csrf: required
       x-idempotency: required
@@ -3496,7 +3502,7 @@ components:
       enum: [draft, sent, accepted, declined, expired]
     OffboardingStatus:
       type: string
-      enum: [initiated, notice_running, handover, settled, terminated, archived]
+      enum: [initiated, notice_running, handover, settled, terminated, archived, cancelled]
     LifecycleTaskStatus:
       type: string
       enum: [pending, in_progress, done, blocked]
@@ -4477,7 +4483,7 @@ components:
           format: uuid
         trigger:
           type: string
-          enum: [resignation, mutual, fixed_term_end, probation_fail]
+          enum: [resignation, mutual, fixed_term_end, probation_fail, dismissal]
         status:
           $ref: '#/components/schemas/OffboardingStatus'
         notice:
