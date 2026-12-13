@@ -13,7 +13,7 @@ from typing import Protocol
 from uuid import UUID, uuid4
 
 import structlog
-from structlog.contextvars import bound_contextvars
+from structlog.contextvars import bind_contextvars, unbind_contextvars
 
 from staffloop.application.absences.ports import RequestUnitOfWork, RequestUnitOfWorkFactory
 from staffloop.core.clock import Clock
@@ -80,65 +80,66 @@ class DispatchOutbox:
             dead = 0
             for event in events:
                 handler = self._handlers.get(event.event_type)
-                with bound_contextvars(
+                bind_contextvars(
                     job_run_id=str(job_run_id),
                     correlation_id=_header_value(event, "correlation_id"),
                     causation_id=_header_value(event, "causation_id"),
-                ):
-                    try:
-                        if handler is None:
-                            if event.event_type.startswith(
-                                ("request.", "absence.", "approval.", "decision.")
-                            ):
-                                handler = _noop
-                            else:
-                                raise DispatchError("outbox.handler_missing", transient=False)
-                        handler(uow, event)
-                    except DispatchError as error:
-                        if error.transient:
-                            event.record_failure(
-                                now=now,
-                                error=error.detail,
-                                error_code=error.code,
-                            )
+                )
+                try:
+                    if handler is None:
+                        if event.event_type.startswith(
+                            ("request.", "absence.", "approval.", "decision.")
+                        ):
+                            handler = _noop
                         else:
-                            event.record_permanent_failure(
-                                now=now,
-                                error=error.detail,
-                                error_code=error.code,
-                            )
-                        failed += 1
-                        if event.status is OutboxStatus.DEAD:
-                            dead += 1
-                            uow.outbox.add_dead_letter(
-                                DeadLetterEvent.from_outbox(
-                                    event,
-                                    letter_id=uuid4(),
-                                    now=now,
-                                    error_code=error.code,
-                                )
-                            )
-                    except Exception as error:  # noqa: BLE001 - handler isolation
+                            raise DispatchError("outbox.handler_missing", transient=False)
+                    handler(uow, event)
+                except DispatchError as error:
+                    if error.transient:
                         event.record_failure(
                             now=now,
-                            error=f"{type(error).__name__}: {error}",
-                            error_code="outbox.handler_error",
+                            error=error.detail,
+                            error_code=error.code,
                         )
-                        failed += 1
-                        if event.status is OutboxStatus.DEAD:
-                            dead += 1
-                            uow.outbox.add_dead_letter(
-                                DeadLetterEvent.from_outbox(
-                                    event,
-                                    letter_id=uuid4(),
-                                    now=now,
-                                    error_code="outbox.handler_error",
-                                )
-                            )
                     else:
-                        event.mark_published(now=now)
-                        published += 1
+                        event.record_permanent_failure(
+                            now=now,
+                            error=error.detail,
+                            error_code=error.code,
+                        )
+                    failed += 1
+                    if event.status is OutboxStatus.DEAD:
+                        dead += 1
+                        uow.outbox.add_dead_letter(
+                            DeadLetterEvent.from_outbox(
+                                event,
+                                letter_id=uuid4(),
+                                now=now,
+                                error_code=error.code,
+                            )
+                        )
+                except Exception as error:  # noqa: BLE001 - handler isolation
+                    event.record_failure(
+                        now=now,
+                        error=f"{type(error).__name__}: {error}",
+                        error_code="outbox.handler_error",
+                    )
+                    failed += 1
+                    if event.status is OutboxStatus.DEAD:
+                        dead += 1
+                        uow.outbox.add_dead_letter(
+                            DeadLetterEvent.from_outbox(
+                                event,
+                                letter_id=uuid4(),
+                                now=now,
+                                error_code="outbox.handler_error",
+                            )
+                        )
+                else:
+                    event.mark_published(now=now)
+                    published += 1
                 uow.outbox.save(event)
+                unbind_contextvars("job_run_id", "correlation_id", "causation_id")
             uow.commit()
             structlog.get_logger(__name__).info(
                 "outbox.dispatch",

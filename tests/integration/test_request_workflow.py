@@ -667,3 +667,48 @@ def test_dispatcher_binds_the_event_correlation_and_a_job_run_id(
     assert report.published >= 1
     assert captured["correlation_id"] == str(correlation_id)
     assert captured["job_run_id"]
+
+
+def test_dispatcher_records_transient_and_unexpected_handler_failures(
+    seeded: MigratedDb,
+) -> None:
+    from staffloop.application.platform.dispatch_outbox import DispatchError, DispatchOutbox
+    from staffloop.infrastructure.db.uow import SqlUnitOfWorkFactory
+    from staffloop.infrastructure.notifications.email import StubEmailSender
+
+    with seeded.engine.begin() as connection:
+        for event_type, max_attempts in (("test.transient", 4), ("test.generic", 1)):
+            connection.execute(
+                text(
+                    "INSERT INTO outbox_events "
+                    "(id, organization_id, aggregate_type, aggregate_id, event_type, payload, "
+                    " headers, status, available_at, attempts, max_attempts, created_at, "
+                    " updated_at) VALUES (gen_random_uuid(), :org, 'test', gen_random_uuid(), "
+                    " :event_type, '{}', "
+                    "jsonb_build_object('correlation_id', 'test-correlation'), "
+                    " 'pending', :now, 0, :attempts, :now, :now)"
+                ),
+                {
+                    "org": "01000000-0000-4000-8000-000000000001",
+                    "event_type": event_type,
+                    "attempts": max_attempts,
+                    "now": DEMO,
+                },
+            )
+
+    def transient(uow: object, event: object) -> None:
+        raise DispatchError("test_transient", transient=True)
+
+    def unexpected(uow: object, event: object) -> None:
+        raise RuntimeError("boom")
+
+    dispatcher = DispatchOutbox(
+        SqlUnitOfWorkFactory(seeded.engine),
+        clock=FixedClock(DEMO),
+        email_sender=StubEmailSender(),
+        handlers={"test.transient": transient, "test.generic": unexpected},
+    )
+    report = dispatcher.execute()
+
+    assert report.failed == 2
+    assert report.dead_lettered == 1
