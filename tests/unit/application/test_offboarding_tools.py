@@ -8,6 +8,8 @@ import pytest
 from pydantic import ValidationError
 
 from staffloop.application.agent_tools.offboarding_tools import (
+    CompleteTaskInput,
+    CompleteTaskTool,
     GetOffboardingStatusInput,
     GetOffboardingStatusTool,
     InitiateResignationInput,
@@ -50,6 +52,24 @@ def test_initiate_resignation_accepts_the_spec_schema() -> None:
     assert model.employee_id is None
 
 
+def test_complete_task_evidence_shape_is_enforced() -> None:
+    base = {
+        "offboarding_case_id": str(uuid4()),
+        "task_id": str(uuid4()),
+        "expected_version": 0,
+    }
+    with pytest.raises(ValidationError):
+        CompleteTaskInput.model_validate({**base, "evidence": {"kind": "note"}})
+    with pytest.raises(ValidationError):
+        CompleteTaskInput.model_validate({**base, "evidence": {"kind": "document"}})
+    with pytest.raises(ValidationError):
+        CompleteTaskInput.model_validate(
+            {**base, "evidence": {"kind": "note", "note": "done", "extra": True}}
+        )
+    accepted = CompleteTaskInput.model_validate({**base, "evidence": {"kind": "signature"}})
+    assert accepted.evidence.document_id is None
+
+
 def test_get_offboarding_status_requires_exactly_one_selector() -> None:
     with pytest.raises(ValidationError):
         GetOffboardingStatusInput.model_validate({})
@@ -63,6 +83,7 @@ def test_get_offboarding_status_requires_exactly_one_selector() -> None:
 
 def test_offboarding_tool_scopes_and_rate_limits_match_spec_12() -> None:
     assert InitiateResignationTool.scope_groups == (frozenset({"employee"}),)
+    assert CompleteTaskTool.scope_groups == (frozenset({"task_owner"}),)
     assert GetOffboardingStatusTool.scope_groups == (
         frozenset({"employee"}),
         frozenset({"hr"}),
@@ -70,6 +91,8 @@ def test_offboarding_tool_scopes_and_rate_limits_match_spec_12() -> None:
         frozenset({"task_owner"}),
     )
     assert InitiateResignationTool.rate_limit == (10, 60)
+    assert CompleteTaskTool.rate_limit == (60, 60)
     assert GetOffboardingStatusTool.rate_limit == (60, 60)
     assert InitiateResignationTool.two_phase is True
+    assert CompleteTaskTool.two_phase is True
     assert GetOffboardingStatusTool.two_phase is False

@@ -23,6 +23,7 @@ from staffloop.application.agent_tools.contracts import (
     validation_error,
 )
 from staffloop.application.offboarding import (
+    CompleteOffboardingTask,
     ReadMyOffboardingCase,
     ReadOffboardingBoard,
     SubmitResignation,
@@ -62,6 +63,35 @@ class InitiateResignationInput(BaseModel):
         ):
             raise ValueError("requested_last_working_day must not be before resignation_date")
         return self
+
+
+class TaskEvidenceInput(BaseModel):
+    """SPEC/12 evidence object; the shape mirrors the human API route."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    kind: Literal["note", "document", "signature"]
+    document_id: UUID | None = None
+    note: str | None = Field(default=None, max_length=2000)
+
+    @model_validator(mode="after")
+    def _evidence_shape(self) -> TaskEvidenceInput:
+        if self.kind == "note" and not (self.note or "").strip():
+            raise ValueError("note is required when evidence.kind=note")
+        if self.kind == "document" and self.document_id is None:
+            raise ValueError("document_id is required when evidence.kind=document")
+        return self
+
+
+class CompleteTaskInput(BaseModel):
+    """SPEC/12 input_schema for complete_task."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    offboarding_case_id: UUID
+    task_id: UUID
+    evidence: TaskEvidenceInput
+    expected_version: int = Field(ge=0)
 
 
 class GetOffboardingStatusInput(BaseModel):
@@ -175,6 +205,66 @@ class InitiateResignationTool(_MutationTool):
 
     def _calendars_for(self, year: int) -> Mapping[int, HolidayCalendar]:
         return {year: self._calendars(year)}
+
+
+class CompleteTaskTool(_MutationTool):
+    """Two-phase completion of one checklist task assigned to the token subject."""
+
+    name = "complete_task"
+    version = "1.0"
+    scope_groups = (frozenset({"task_owner"}),)
+    rate_limit = (60, 60)
+
+    def __init__(self, uow_factory: OffboardingUnitOfWorkFactory, *, clock: Clock) -> None:
+        self._complete = CompleteOffboardingTask(uow_factory, clock=clock)
+
+    def validate(self, arguments: Mapping[str, Any]) -> CompleteTaskInput:
+        try:
+            return CompleteTaskInput.model_validate(dict(arguments))
+        except ValidationError as error:
+            raise validation_error("complete_task arguments") from error
+
+    def preview(self, context: ToolContext, arguments: CompleteTaskInput) -> ToolPreview:
+        payload = self._complete.preview(
+            actor_user_id=context.principal.profile.user_id,
+            case_id=arguments.offboarding_case_id,
+            task_id=arguments.task_id,
+            expected_version=arguments.expected_version,
+            evidence_document_id=arguments.evidence.document_id,
+        )
+        return ToolPreview(preview=payload, preview_hash=preview_digest(preview=payload))
+
+    def execute(self, context: ToolContext, arguments: CompleteTaskInput) -> ToolOutcome:
+        result = self._complete.execute(
+            actor_user_id=context.principal.profile.user_id,
+            case_id=arguments.offboarding_case_id,
+            task_id=arguments.task_id,
+            evidence_kind=arguments.evidence.kind,
+            evidence_note=arguments.evidence.note,
+            evidence_document_id=arguments.evidence.document_id,
+            expected_version=arguments.expected_version,
+            idempotency_key=derived_idempotency_key(context, self.name) or "",
+            request_hash=sha256_hex(arguments.model_dump(mode="json")),
+            method="POST",
+            path=f"/api/v1/agent/tools/{self.name}",
+            request_id=context.request_id,
+        )
+        body = result.body
+        task = cast(_JSON, body["task"])
+        case = cast(_JSON, body["offboarding_case"])
+        return ToolOutcome(
+            result={
+                "task_id": task["id"],
+                "task_status": "done",
+                "offboarding_case_id": case["id"],
+                "case_status": case["status"],
+                "remaining_tasks": body["remaining_tasks"],
+                "completed_at": task["completed_at"],
+            },
+            entity_type="lifecycle_task",
+            entity_id=UUID(str(task["id"])),
+            replayed=result.replayed,
+        )
 
 
 class GetOffboardingStatusTool(AgentTool):

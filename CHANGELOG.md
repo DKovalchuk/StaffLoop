@@ -8,7 +8,11 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
-- Offboarding (T09): the resignation response and case view now report the actual number of pending non-resignation requests instead of a hardcoded `0`.
+- Offboarding (T09): the resignation response and case view now report the actual number of
+  pending non-resignation requests instead of a hardcoded `0`.
+- Offboarding (T10): `CompleteOffboardingTask` now checks that a document evidence id exists
+  and is readable by the caller (HR/director or the subject employee), matching the document
+  download policy; a missing/foreign document is 404 and an unauthorized one is 403.
 
 ### Added
 
@@ -18,6 +22,9 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Offboarding agent tool (T20b): `initiate_resignation` previews the server-computed notice,
   last working day, access-revocation date, unused-leave compensation and checklist through
   `SubmitResignation`, then confirms the case/checklist/`leaving` transition exactly once.
+- Offboarding agent tool (T20c): `complete_task` completes only the task assigned to the token
+  subject, re-checks the expected version, blocked state and evidence document access on both
+  phases, and cannot revoke access before the T09 date-X processor.
 - Documents end to end (T10): deterministic DOCX rendering, `Document` aggregate and gap-free
   numbering, 12 templates and registry, immutable `var/documents` storage, authorized download,
   employee dossier ZIP with manifest/audit, pontaj/borderou CSV exports, and offer/CIM documents

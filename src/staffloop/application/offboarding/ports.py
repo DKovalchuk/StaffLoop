@@ -14,6 +14,7 @@ from typing import Protocol
 from uuid import UUID
 
 from staffloop.application.absences.ports import RequestReadModel
+from staffloop.application.documents.generation import DocumentRepository
 from staffloop.application.ports.hiring import EmployeeRepository
 from staffloop.application.ports.identity import (
     AccessDirectory,
@@ -120,6 +121,7 @@ class OffboardingUnitOfWork(Protocol):
     compensation_rules: CompensationRuleRepository
     agent_tokens: AgentTokenRepository
     employees: EmployeeRepository
+    documents: DocumentRepository
     requests: RequestRepository
     balances: BalanceRepository
     users: UserRepository
