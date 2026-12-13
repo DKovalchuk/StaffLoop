@@ -1,0 +1,46 @@
+{% extends "layout/app.html" %}
+{% from "components/icon.html" import icon %}
+{% from "components/ws.html" import mock_badge, page_head, person_card with context %}
+{% block title %}{{ t("directory.title") }}{% endblock %}
+{% block content %}
+{% include "partials/workspace/mock_banner.html" %}
+{{ page_head(t("directory.eyebrow"), t("directory.title"), t("directory.subtitle")) }}
+
+<form class="card filters filters--wide" method="get" action="/directory" role="search">
+  <div class="field field--grow">
+    <label class="field__label" for="directory-q">{{ t("directory.search") }}</label>
+    <input class="input" id="directory-q" name="q" type="search" value="{{ query }}" placeholder="{{ t('directory.search_placeholder') }}">
+  </div>
+  <div class="field">
+    <label class="field__label" for="directory-unit">{{ t("directory.unit") }}</label>
+    <select class="select" id="directory-unit" name="unit">
+      <option value="">{{ t("common.filter.all_short") }}</option>
+      {% for unit_key in units %}<option value="{{ unit_key }}" {% if selected_unit == unit_key %}selected{% endif %}>{{ t(unit_key) }}</option>{% endfor %}
+    </select>
+  </div>
+  <div class="field">
+    <label class="field__label" for="directory-role">{{ t("directory.role") }}</label>
+    <select class="select" id="directory-role" name="role">
+      <option value="">{{ t("common.filter.all_short") }}</option>
+      {% for value, label in role_options %}<option value="{{ value }}" {% if selected_role == value %}selected{% endif %}>{{ label }}</option>{% endfor %}
+    </select>
+  </div>
+  <button class="btn btn--secondary btn--small" type="submit">{{ icon("search", 15) }} {{ t("common.action.search") }}</button>
+</form>
+
+<div class="list-head">
+  <h2 class="card__title">{{ t("directory.found") }} · {{ people | length }}</h2>
+  <span class="muted">{{ total }} {{ t("mock.employees") }}</span>
+</div>
+
+{% if people %}
+  <div class="people-grid">
+    {% for person in people %}{{ person_card(person) }}{% endfor %}
+  </div>
+{% else %}
+  <div class="empty-state card">
+    <p>{{ t("directory.empty") }}</p>
+    <a class="link" href="/directory">{{ t("common.action.reset") }}</a>
+  </div>
+{% endif %}
+{% endblock %}

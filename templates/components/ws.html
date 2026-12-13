@@ -1,0 +1,76 @@
+{% from "components/icon.html" import icon %}
+
+{% macro mock_badge() -%}
+<span class="chip chip--mock" title="{{ t('mock.hint') }}">{{ icon("spark", 12) }}{{ t("mock.badge") }}</span>
+{%- endmacro %}
+
+{% macro mock_button(label, icon_name="spark", class_name="btn btn--secondary btn--small") -%}
+<button class="{{ class_name }}" type="button" disabled title="{{ t('mock.disabled') }}">
+  {{ icon(icon_name, 15) }}<span>{{ label }}</span>{{ mock_badge() }}
+</button>
+{%- endmacro %}
+
+{% macro page_head(eyebrow, title, lead, mock=true) -%}
+<div class="page-head ws-head">
+  <div>
+    <p class="eyebrow">{{ eyebrow }}</p>
+    <h1 class="page-title">{{ title }}</h1>
+    <p class="page-lead">{{ lead }}</p>
+  </div>
+  {% if mock %}{{ mock_badge() }}{% endif %}
+</div>
+{%- endmacro %}
+
+{% macro avatar(person, size="md") -%}
+<span class="avatar avatar--{{ size }} avatar--ws" aria-hidden="true">{{ person.name[0] }}{{ person.name.split(" ")[-1][0] }}</span>
+{%- endmacro %}
+
+{% macro person_card(person) -%}
+<article class="person-card" data-mock="true">
+  <a class="person-card__main" href="/directory/{{ person.slug }}">
+    {{ avatar(person, "lg") }}
+    <span class="person-card__body">
+      <span class="person-card__name">{{ person.name }}</span>
+      <span class="person-card__role">{{ t(person.title_key) }}</span>
+      <span class="person-card__unit">{{ t(person.unit_key) }}</span>
+    </span>
+  </a>
+  <div class="person-card__foot">
+    <span class="status-dot status-dot--{{ person.status_tone }}">{{ t(person.status_key) }}</span>
+    {{ mock_badge() }}
+  </div>
+</article>
+{%- endmacro %}
+
+{% macro event_card(event) -%}
+<article class="event-card" data-mock="true">
+  <div class="event-card__date">
+    <span>{{ event.date.day }}</span>
+    <small>{{ fmt.month_year(event.date).split(" ")[0] }}</small>
+  </div>
+  <div class="event-card__body">
+    <p class="event-card__title">{{ t(event.title_key) }}</p>
+    <p class="event-card__meta">{{ event.time }} · {{ t(event.place_key) }} · {{ event.attendees }} {{ t("mock.people") }}</p>
+    <p class="event-card__desc">{{ t(event.description_key) }}</p>
+  </div>
+  {{ mock_badge() }}
+</article>
+{%- endmacro %}
+
+{% macro stat(label, value, hint="", tone="") -%}
+<div class="ws-stat{% if tone %} ws-stat--{{ tone }}{% endif %}">
+  <p class="ws-stat__value">{{ value }}</p>
+  <p class="ws-stat__label">{{ label }}</p>
+  {% if hint %}<p class="ws-stat__hint">{{ hint }}</p>{% endif %}
+</div>
+{%- endmacro %}
+
+{% macro contact_item(icon_name, label, value, href="") -%}
+<div class="contact-row">
+  <span class="contact-row__icon">{{ icon(icon_name, 16) }}</span>
+  <span class="contact-row__body">
+    <span class="contact-row__label">{{ label }}</span>
+    {% if href %}<a class="contact-row__value" href="{{ href }}">{{ value }}</a>{% else %}<span class="contact-row__value">{{ value }}</span>{% endif %}
+  </span>
+</div>
+{%- endmacro %}

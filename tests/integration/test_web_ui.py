@@ -95,7 +95,7 @@ def test_demo_login_sets_httponly_session_and_redirects(seeded: MigratedDb) -> N
         cabinet = client.get("/me")
     assert cabinet.status_code == 200
     assert "Cristina Borta" in cabinet.text
-    assert "Кабинет" in cabinet.text
+    assert "Обзор" in cabinet.text
 
 
 def test_cabinet_renders_balances_and_empty_upcoming_state(seeded: MigratedDb) -> None:
@@ -773,3 +773,135 @@ def test_demo_clock_change_keeps_the_operator_signed_in(seeded: MigratedDb) -> N
         assert response.status_code == 303
         assert client.get("/me").status_code == 200
         assert client.get("/demo/ledger").status_code == 200
+
+
+def test_locale_switch_persists_on_the_user_and_renders_romanian(seeded: MigratedDb) -> None:
+    from sqlalchemy import text
+
+    with web_client(seeded) as client:
+        login(client, EMPLOYEE)
+        csrf = csrf_token(client)
+        response = client.post(
+            "/ui/locale",
+            data={"locale": "ro", "_csrf": csrf},
+            follow_redirects=False,
+        )
+        assert response.status_code == 204
+        assert "sl_locale=ro" in response.headers["set-cookie"]
+        page = client.get("/me")
+        assert page.status_code == 200
+        assert 'lang="ro"' in page.text
+        assert "Cabinet" in page.text
+    with seeded.engine.connect() as connection:
+        locale = connection.execute(
+            text("SELECT preferred_locale FROM users WHERE id = :user"),
+            {"user": user_id(EMPLOYEE)},
+        ).scalar_one()
+        audit = connection.execute(
+            text("SELECT count(*) FROM audit_logs WHERE action = 'user.locale_changed'")
+        ).scalar_one()
+    assert locale == "ro"
+    assert audit == 1
+
+
+def test_locale_switch_allows_anonymous_cookie_only(seeded: MigratedDb) -> None:
+    with web_client(seeded) as client:
+        response = client.post("/ui/locale", data={"locale": "en"})
+        assert response.status_code == 204
+        page = client.get("/auth/login")
+    assert 'lang="en"' in page.text
+    assert "Sign in" in page.text
+
+
+def test_locale_switch_rejects_unknown_locale_and_missing_csrf(seeded: MigratedDb) -> None:
+    with web_client(seeded) as client:
+        invalid = client.post("/ui/locale", data={"locale": "de"})
+        assert invalid.status_code == 422
+        login(client, EMPLOYEE)
+        missing = client.post("/ui/locale", data={"locale": "ro"})
+        assert missing.status_code == 403
+        assert "csrf" in missing.text.lower() or "Форма устарела" in missing.text
+
+
+def test_workspace_pages_render_mock_sections_for_an_employee(seeded: MigratedDb) -> None:
+    with web_client(seeded) as client:
+        login(client, EMPLOYEE)
+        profile = client.get("/me/profile")
+        directory = client.get("/directory?q=Olga")
+        payroll = client.get("/me/payroll")
+        growth = client.get("/me/growth")
+        schedule = client.get("/me/schedule")
+        events = client.get("/company/events?kind=people")
+    assert profile.status_code == 200
+    assert "Мой профиль" in profile.text
+    assert "cristina.borta@example.invalid" in profile.text
+    assert "banner--mock" in profile.text
+    assert directory.status_code == 200
+    assert "Olga Bejan" in directory.text
+    assert "Victor Spinei" not in directory.text
+    assert payroll.status_code == 200 and "Расчётные листы" in payroll.text
+    assert growth.status_code == 200 and "План развития" in growth.text
+    assert schedule.status_code == 200 and "Моё расписание" in schedule.text
+    assert events.status_code == 200 and "Wellbeing" in events.text
+    assert "quarterly townhall" not in events.text
+
+
+def test_directory_person_is_404_for_an_unknown_slug(seeded: MigratedDb) -> None:
+    with web_client(seeded) as client:
+        login(client, EMPLOYEE)
+        response = client.get("/directory/nobody")
+    assert response.status_code == 404
+
+
+def test_role_desks_enforce_roles_and_render_for_allowed_users(seeded: MigratedDb) -> None:
+    with web_client(seeded) as client:
+        login(client, EMPLOYEE)
+        assert client.get("/manager/team").status_code == 403
+        assert client.get("/hr/workspace").status_code == 403
+        assert client.get("/finance/overview").status_code == 403
+        assert client.get("/company/overview").status_code == 403
+        login(client, 4)
+        team = client.get("/manager/team")
+        assert team.status_code == 200
+        assert "Моя команда" in team.text
+        assert "Открыть входящие" in team.text
+        login(client, 1)
+        assert client.get("/company/overview").status_code == 200
+        assert client.get("/hr/workspace").status_code == 200
+        assert client.get("/finance/overview").status_code == 200
+        login(client, 12)
+        finance = client.get("/finance/overview")
+        assert finance.status_code == 200
+        assert "Финансовый обзор" in finance.text
+
+
+def test_overview_has_grouped_sidebar_and_mock_banner(seeded: MigratedDb) -> None:
+    with web_client(seeded) as client:
+        login(client, EMPLOYEE)
+        response = client.get("/me")
+    assert response.status_code == 200
+    assert "Рабочее пространство" in response.text
+    assert "Развитие и оплата" in response.text
+    assert "banner--mock" in response.text
+    assert response.text.count('id="requests-summary"') == 1
+    assert response.text.count('id="upcoming"') == 1
+
+
+def test_personal_calendar_day_fragment_exposes_reason(seeded: MigratedDb) -> None:
+    with web_client(seeded) as client:
+        login(client, 8)
+        response = client.get("/me/calendar?month=2026-06&day=2026-06-15&fragment=calendar.day")
+    assert response.status_code == 200
+    assert "calendar-day-panel" not in response.text
+    assert "Больничный" in response.text
+    assert "Выбранный день" in response.text
+
+
+def test_personal_calendar_has_full_holiday_label(seeded: MigratedDb) -> None:
+    with web_client(seeded) as client:
+        login(client, 3)
+        response = client.get("/me/calendar")
+    assert response.status_code == 200
+    assert "Международный день защиты детей" in response.text
+    assert "calendar-event--holiday" in response.text
+    assert "Ежегодный отпуск" in response.text

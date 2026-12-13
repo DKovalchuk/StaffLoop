@@ -36,48 +36,73 @@ class NavItem:
     key: str
     href: str
     icon: str
+    group: str
     badge: str | None = None
 
 
-_NAV_DEFS: tuple[tuple[str, str, str, frozenset[str], bool], ...] = (
-    ("nav.cabinet", "/me", "home", ALL_AUTHENTICATED, True),
-    ("nav.requests", "/me/requests", "file", EMPLOYEE_ROLES, True),
-    ("nav.calendar", "/me/calendar", "calendar", EMPLOYEE_ROLES, True),
-    ("nav.inbox", "/manager/inbox", "inbox", MANAGER_ROLES, True),
-    ("nav.team_calendar", "/manager/team-calendar", "users", MANAGER_ROLES, True),
-    ("nav.exceptions", "/director/exceptions", "alert", frozenset({"director", "owner"}), False),
-    ("nav.hiring", "/hr/requisitions", "briefcase", HR_ROLES, False),
-    ("nav.offboarding", "/hr/offboarding", "exit", HR_ROLES, False),
-    ("nav.company_calendar", "/calendar/company", "building", EMPLOYEE_ROLES, False),
+ALL_ROLES = ALL_AUTHENTICATED
+_NAV_DEFS: tuple[tuple[str, str, str, frozenset[str], str], ...] = (
+    ("nav.overview", "/me", "grid", ALL_ROLES, "nav.group.workspace"),
+    ("nav.profile", "/me/profile", "user", ALL_ROLES, "nav.group.workspace"),
+    ("nav.directory", "/directory", "users", ALL_ROLES, "nav.group.workspace"),
+    ("nav.requests", "/me/requests", "file", EMPLOYEE_ROLES, "nav.group.workspace"),
+    ("nav.calendar", "/me/calendar", "calendar", EMPLOYEE_ROLES, "nav.group.workspace"),
+    ("nav.schedule", "/me/schedule", "clock", EMPLOYEE_ROLES, "nav.group.workspace"),
+    ("nav.inbox", "/manager/inbox", "inbox", MANAGER_ROLES, "nav.group.team"),
+    ("nav.team", "/manager/team", "users", MANAGER_ROLES, "nav.group.team"),
+    ("nav.team_calendar", "/manager/team-calendar", "calendar", MANAGER_ROLES, "nav.group.team"),
+    ("nav.growth", "/me/growth", "growth", EMPLOYEE_ROLES, "nav.group.growth"),
+    ("nav.payroll", "/me/payroll", "wallet", EMPLOYEE_ROLES, "nav.group.growth"),
+    ("nav.events", "/company/events", "star", ALL_ROLES, "nav.group.company"),
     (
-        "nav.exports",
-        "/exports/pontaj",
-        "download",
-        frozenset({"accountant", "hr", "director"}),
-        False,
+        "nav.company_overview",
+        "/company/overview",
+        "chart",
+        frozenset({"director", "owner"}),
+        "nav.group.company",
     ),
-    ("nav.policies", "/admin/policies", "shield", frozenset({"hr", "director", "owner"}), False),
-    ("nav.audit", "/admin/audit/verify", "check", frozenset({"owner"}), False),
-    ("nav.demo_ledger", "/demo/ledger", "activity", OPERATOR_ROLES, True),
+    ("nav.hr_workspace", "/hr/workspace", "briefcase", HR_ROLES, "nav.group.company"),
+    (
+        "nav.finance",
+        "/finance/overview",
+        "chart",
+        frozenset({"accountant", "director"}),
+        "nav.group.company",
+    ),
+    ("nav.demo_ledger", "/demo/ledger", "activity", OPERATOR_ROLES, "nav.group.system"),
 )
 
 
 def nav_for(profile: AccessProfile) -> tuple[NavItem, ...]:
     roles = set(profile.role_codes)
-    items: list[NavItem] = []
-    for key, href, icon, allowed, implemented in _NAV_DEFS:
-        if implemented and roles & allowed:
-            items.append(NavItem(key=key, href=href, icon=icon))
-    return tuple(items)
+    return tuple(
+        NavItem(key=key, href=href, icon=icon, group=group)
+        for key, href, icon, allowed, group in _NAV_DEFS
+        if roles & allowed
+    )
+
+
+def nav_groups_for(profile: AccessProfile | None) -> tuple[dict[str, object], ...]:
+    if profile is None:
+        return ()
+    groups: list[dict[str, object]] = []
+    by_group: dict[str, list[NavItem]] = {}
+    for item in nav_for(profile):
+        by_group.setdefault(item.group, []).append(item)
+    for key, items in by_group.items():
+        groups.append({"key": key, "items": tuple(items)})
+    return tuple(groups)
 
 
 def active_nav(path: str) -> str:
     if path == "/me":
         return "/me"
-    for _, href, _, _, _ in _NAV_DEFS:
-        if href != "/me" and (path == href or path.startswith(href.rstrip("/") + "/")):
-            return href
-    return ""
+    matches = [
+        href
+        for _, href, _, _, _ in _NAV_DEFS
+        if href != "/me" and (path == href or path.startswith(href.rstrip("/") + "/"))
+    ]
+    return max(matches, key=len) if matches else ""
 
 
 def role_label(profile: AccessProfile, ui: UiContext) -> str:
@@ -183,6 +208,7 @@ def shell_context(
         "current": current,
         "profile": profile,
         "nav_items": nav_for(profile) if profile is not None else (),
+        "nav_groups": nav_groups_for(profile),
         "active": active,
         "role_label": role_label(profile, ui) if profile is not None else "",
         "initials": initials(profile.display_name) if profile is not None else "",

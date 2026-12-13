@@ -7,10 +7,11 @@ from datetime import date
 from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse, Response
 
-from staffloop.application.absences.pages import ReadMyCalendar, ReadTeamCalendar
+from staffloop.application.absences.pages import CalendarView, ReadMyCalendar, ReadTeamCalendar
 from staffloop.application.identity.authenticate import SessionContext
 from staffloop.application.ports.identity import ApplicationError
 from staffloop.domain.identity_access.access import AuthorizationDenied
+from staffloop.interfaces.web.calendar_labels import holiday_labels
 from staffloop.interfaces.web.layout import render_page
 from staffloop.interfaces.web.pages import ClockDep, PoliciesDep, RequiredDep, UowDep, _ui
 from staffloop.interfaces.web.render import UiContext, render
@@ -18,7 +19,10 @@ from staffloop.interfaces.web.render import UiContext, render
 router = APIRouter(tags=["web"], include_in_schema=False)
 
 SELF_SERVICE_ROLES = frozenset({"employee", "manager", "director", "hr", "accountant"})
-_FRAGMENTS = {"calendar.month": "partials/calendar/month.html"}
+_FRAGMENTS = {
+    "calendar.month": "partials/calendar/month.html",
+    "calendar.day": "partials/calendar/day_panel.html",
+}
 _TEAM_FRAGMENTS = {"team-calendar.month": "partials/calendar/team_month.html"}
 
 
@@ -47,12 +51,40 @@ def _base_context(
 ) -> dict[str, object]:
     return {
         "month_title": ui.fmt.month_year(date(year, month, 1)),
+        "holiday_labels": holiday_labels(year, ui.locale),
         "month_param": f"{year:04d}-{month:02d}",
         "prev_month": _shift(year, month, -1),
         "next_month": _shift(year, month, 1),
         "today": request.app.state.clock.now().date(),
         "csrf_token": current.csrf_token,
     }
+
+
+def _selected_day(
+    request: Request,
+    calendar: CalendarView,
+    labels: dict[date, str],
+) -> dict[str, object] | None:
+    raw = request.query_params.get("day")
+    if not raw:
+        return None
+    try:
+        selected = date.fromisoformat(raw)
+    except ValueError:
+        raise ApplicationError("invalid_day", status=422) from None
+    for week in calendar.weeks:
+        for day in week.days:
+            if day.day == selected and day.in_month:
+                return {
+                    "day": selected,
+                    "is_holiday": day.is_holiday,
+                    "is_hram": day.is_hram,
+                    "is_weekend": day.is_weekend,
+                    "is_today": day.is_today,
+                    "holiday_name": labels.get(selected),
+                    "absences": day.absences,
+                }
+    raise ApplicationError("invalid_day", status=422)
 
 
 @router.get("/me/calendar", name="my_calendar", response_class=HTMLResponse)
@@ -79,6 +111,8 @@ def my_calendar(
     )
     context = _base_context(request, ui, current, year, month)
     context["calendar"] = calendar
+    labels = holiday_labels(year, ui.locale)
+    context["selected_day"] = _selected_day(request, calendar, labels)
     if fragment is not None:
         from staffloop.interfaces.web.layout import shell_context
 

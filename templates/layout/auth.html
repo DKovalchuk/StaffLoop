@@ -4,10 +4,12 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="color-scheme" content="light">
+  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" content="#fffdfa">
   <title>{% block title %}{{ t("auth.title") }}{% endblock %} · StaffLoop</title>
   <meta name="htmx-config" content='{"includeIndicatorStyles": false}'>
   <link rel="icon" type="image/svg+xml" href="{{ url_for('static', path='favicon.svg') }}">
+  <script src="{{ url_for('static', path='theme.js') }}"></script>
   <link rel="stylesheet" href="{{ url_for('static', path='app.css') }}">
   <script src="{{ url_for('static', path='app.js') }}" defer></script>
 </head>
@@ -35,7 +37,14 @@
 
   <section class="auth-panel" aria-labelledby="auth-panel-title">
     <div class="auth-panel__top">
-      <form class="locale" method="get" action="{{ current_path }}">
+      <button class="icon-btn theme-toggle" type="button" data-theme-toggle
+              aria-label="{{ t('common.theme.to_dark') }}" aria-pressed="false"
+              data-label-dark="{{ t('common.theme.to_dark') }}"
+              data-label-light="{{ t('common.theme.to_light') }}">
+        <span class="theme-toggle__sun">{{ icon("sun", 18) }}</span>
+        <span class="theme-toggle__moon">{{ icon("moon", 18) }}</span>
+      </button>
+      <form class="locale" method="get" action="{{ current_path }}" data-locale-form>
         <input type="hidden" name="next" value="{{ next_url }}">
         <label class="visually-hidden" for="locale-select">{{ t("common.label.language") }}</label>
         <span class="locale__icon">{{ icon("globe", 16) }}</span>
@@ -44,7 +53,7 @@
             <option value="{{ option.code }}" {% if option.current %}selected{% endif %}>{{ option.label }}</option>
           {% endfor %}
         </select>
-        <button class="btn btn--ghost btn--compact" type="submit">
+        <button class="btn btn--ghost btn--compact locale__submit" type="submit">
           <span class="visually-hidden">{{ t("common.action.apply") }}</span>
           {{ icon("arrow-right", 15) }}
         </button>

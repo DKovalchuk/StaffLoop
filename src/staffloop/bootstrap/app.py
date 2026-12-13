@@ -62,9 +62,11 @@ from staffloop.interfaces.web.calendar_pages import router as calendar_pages_rou
 from staffloop.interfaces.web.demo_pages import router as demo_pages_router
 from staffloop.interfaces.web.manager_pages import router as manager_pages_router
 from staffloop.interfaces.web.pages import router as web_router
+from staffloop.interfaces.web.preferences_pages import router as preferences_router
 from staffloop.interfaces.web.render import STATIC_DIR
 from staffloop.interfaces.web.request_pages import router as request_pages_router
 from staffloop.interfaces.web.trace_pages import router as trace_pages_router
+from staffloop.interfaces.web.workspace_pages import router as workspace_router
 
 _REQUEST_ID = re.compile(r"^[A-Za-z0-9._:-]{8,128}$")
 
@@ -175,6 +177,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(assist.router)
     app.include_router(offboarding.router)
     app.include_router(web_router)
+    app.include_router(preferences_router)
+    app.include_router(workspace_router)
     app.include_router(request_pages_router)
     app.include_router(calendar_pages_router)
     app.include_router(manager_pages_router)

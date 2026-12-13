@@ -1,13 +1,15 @@
+{% from "components/icon.html" import icon %}
 <div class="calendar-toolbar">
   <h2 id="calendar-title" class="calendar-title">{{ month_title }}</h2>
   <div class="calendar-nav">
     <a class="btn btn--ghost btn--small" href="?month={{ prev_month }}"
        hx-get="?month={{ prev_month }}&fragment=calendar.month" hx-target="#calendar" hx-swap="innerHTML"
-       aria-label="{{ t("calendar.prev") }}">←</a>
+       aria-label="{{ t("calendar.prev") }}">{{ icon("chevron-left", 15) }}</a>
+    <a class="btn btn--ghost btn--small" href="?month={{ today.strftime('%Y-%m') }}">{{ t("calendar.today") }}</a>
     <span class="calendar-count">{{ t("calendar.absence_count", n=calendar.absence_count) }}</span>
     <a class="btn btn--ghost btn--small" href="?month={{ next_month }}"
        hx-get="?month={{ next_month }}&fragment=calendar.month" hx-target="#calendar" hx-swap="innerHTML"
-       aria-label="{{ t("calendar.next") }}">→</a>
+       aria-label="{{ t("calendar.next") }}">{{ icon("chevron-right", 15) }}</a>
   </div>
 </div>
 <div class="calendar-grid">
@@ -19,13 +21,33 @@
     <div class="calendar-week">
       <span class="calendar-weeknumber">{{ week.number }}</span>
       {% for day in week.days %}
+        {% set labels = [] %}
+        {% if day.is_holiday %}{% set _ = labels.append(holiday_labels.get(day.day) or t("calendar.legend.holiday")) %}{% endif %}
+        {% if day.is_hram %}{% set _ = labels.append(t("calendar.legend.hram")) %}{% endif %}
+        {% for absence in day.absences %}{% set _ = labels.append(t("absence_type." ~ absence.absence_type)) %}{% endfor %}
+        {% set day_label = fmt.date_long(day.day) %}{% if labels %} {% set day_label = day_label ~ " · " ~ labels | join(" · ") %}{% endif %}
         <div class="calendar-day{% if not day.in_month %} is-out{% endif %}{% if day.is_weekend %} is-weekend{% endif %}{% if day.is_holiday %} is-holiday{% endif %}{% if day.is_hram %} is-hram{% endif %}{% if day.is_today %} is-today{% endif %}"
-             {% if day.is_today %}aria-current="date"{% endif %}
-             {% if day.is_holiday %}title="{{ t('calendar.legend.holiday') }}"{% elif day.is_hram %}title="{{ t('calendar.legend.hram') }}"{% endif %}>
-          <span class="calendar-day__num">{{ day.day.day }}</span>
-          {% for absence in day.absences %}
-            <span class="calendar-absence calendar-absence--{{ absence.absence_type }}">{{ t("absence_type." ~ absence.absence_type) }}</span>
-          {% endfor %}
+             {% if day.is_today %}aria-current="date"{% endif %} title="{{ day_label }}">
+          <a class="calendar-day__hit" data-calendar-day href="?month={{ month_param }}&day={{ day.day.isoformat() }}"
+             hx-get="?month={{ month_param }}&day={{ day.day.isoformat() }}&fragment=calendar.day"
+             hx-target="#calendar-day-panel" hx-swap="innerHTML"
+             aria-label="{{ day_label }}">
+            <span class="calendar-day__num">{{ day.day.day }}</span>
+            {% if day.is_today %}<span class="calendar-day__today">{{ t("calendar.today_short") }}</span>{% endif %}
+          </a>
+          <div class="calendar-events">
+            {% if day.is_holiday %}
+              <span class="calendar-event calendar-event--holiday" title="{{ holiday_labels.get(day.day) or t('calendar.legend.holiday') }}">{{ holiday_labels.get(day.day) or t("calendar.legend.holiday") }}</span>
+            {% elif day.is_hram %}
+              <span class="calendar-event calendar-event--hram" title="{{ t('calendar.legend.hram') }}">{{ t("calendar.legend.hram") }}</span>
+            {% endif %}
+            {% if day.is_weekend and not day.is_holiday and not day.is_hram %}
+              <span class="calendar-event calendar-event--weekend">{{ t("calendar.legend.weekend") }}</span>
+            {% endif %}
+            {% for absence in day.absences %}
+              <span class="calendar-event calendar-event--{{ absence.absence_type }}" title="{{ t('absence_type.' ~ absence.absence_type) }} · {{ t('status.absence.' ~ absence.status) }}">{{ t("absence_type." ~ absence.absence_type) }}</span>
+            {% endfor %}
+          </div>
         </div>
       {% endfor %}
     </div>
@@ -34,9 +56,17 @@
 <div class="calendar-legend">
   <span><i class="legend-swatch legend-swatch--holiday"></i>{{ t("calendar.legend.holiday") }}</span>
   <span><i class="legend-swatch legend-swatch--hram"></i>{{ t("calendar.legend.hram") }}</span>
-  <span><i class="legend-swatch legend-swatch--absence"></i>{{ t("calendar.legend.absence") }}</span>
   <span><i class="legend-swatch legend-swatch--weekend"></i>{{ t("calendar.legend.weekend") }}</span>
+  <span><i class="legend-swatch legend-swatch--annual"></i>{{ t("calendar.legend.annual") }}</span>
+  <span><i class="legend-swatch legend-swatch--sick"></i>{{ t("calendar.legend.sick") }}</span>
+  <span><i class="legend-swatch legend-swatch--unpaid"></i>{{ t("calendar.legend.unpaid") }}</span>
+  <span><i class="legend-swatch legend-swatch--parental"></i>{{ t("calendar.legend.parental") }}</span>
+  <span><i class="legend-swatch legend-swatch--time_off"></i>{{ t("calendar.legend.time_off") }}</span>
+  <span><i class="legend-swatch legend-swatch--maternity"></i>{{ t("calendar.legend.maternity") }}</span>
 </div>
 {% if calendar.absence_count == 0 %}
   <p class="muted calendar-empty">{{ t("calendar.empty") }}</p>
 {% endif %}
+<div id="calendar-day-panel" class="calendar-day-panel" aria-live="polite">
+  {% include "partials/calendar/day_panel.html" %}
+</div>

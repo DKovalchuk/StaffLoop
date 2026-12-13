@@ -1,0 +1,111 @@
+{% extends "layout/app.html" %}
+{% from "components/icon.html" import icon %}
+{% from "components/ws.html" import avatar, contact_item, mock_badge, mock_button, page_head with context %}
+{% block title %}{{ t("profile.title") }}{% endblock %}
+{% block content %}
+{% include "partials/workspace/mock_banner.html" %}
+{{ page_head(t("profile.eyebrow"), t("profile.title"), t("profile.subtitle")) }}
+
+<section class="profile-hero card" aria-labelledby="profile-name">
+  <div class="profile-hero__identity">
+    {{ avatar(person, "xl") }}
+    <div>
+      <p class="eyebrow">{{ t(person.unit_key) }}</p>
+      <h2 id="profile-name" class="profile-hero__name">{{ person.name }}</h2>
+      <p class="profile-hero__role">{{ t(person.title_key) }}</p>
+      <p class="profile-hero__meta">{{ t("profile.at_company_since") }} {{ fmt.date_long(person.start_date) }}</p>
+      <div class="chips-row">
+        <span class="status-dot status-dot--{{ person.status_tone }}">{{ t(person.status_key) }}</span>
+        {{ mock_badge() }}
+      </div>
+    </div>
+  </div>
+  <div class="profile-hero__actions">
+    <a class="btn btn--primary btn--small" href="mailto:{{ person.email }}">{{ icon("mail", 15) }} {{ t("profile.write_email") }}</a>
+    <a class="btn btn--secondary btn--small" href="tel:{{ person.phone }}">{{ icon("phone", 15) }} {{ t("profile.call") }}</a>
+    {{ mock_button(t("profile.edit"), "user") }}
+  </div>
+</section>
+
+<div class="ws-grid ws-grid--two">
+  <section class="card" aria-labelledby="about-title">
+    <div class="card__head"><h2 id="about-title" class="card__title">{{ t("profile.about") }}</h2>{{ icon("user", 18) }}</div>
+    <p class="muted">{{ t(person.bio_key) }}</p>
+    <h3 class="ws-subtitle">{{ t("profile.skills") }}</h3>
+    <ul class="chips-row">
+      {% for skill in person.skills %}<li class="chip chip--neutral">{{ skill }}</li>{% endfor %}
+    </ul>
+    <h3 class="ws-subtitle">{{ t("profile.projects") }}</h3>
+    <ul class="ws-list">
+      {% for project in person.projects %}<li>{{ icon("star", 14) }} {{ project }}</li>{% endfor %}
+    </ul>
+  </section>
+
+  <section class="card" aria-labelledby="contacts-title">
+    <div class="card__head"><h2 id="contacts-title" class="card__title">{{ t("profile.contacts") }}</h2>{{ mock_badge() }}</div>
+    {{ contact_item("mail", t("profile.email"), person.email, "mailto:" ~ person.email) }}
+    {{ contact_item("phone", t("profile.phone"), person.phone, "tel:" ~ person.phone) }}
+    {{ contact_item("message", t("profile.telegram"), person.telegram) }}
+    {{ contact_item("message", t("profile.matrix"), person.matrix) }}
+    {{ contact_item("pin", t("profile.location"), person.city) }}
+    <div class="card__foot">
+      {{ mock_button(t("profile.message_demo"), "message") }}
+      {{ mock_button(t("profile.book_demo"), "calendar") }}
+    </div>
+  </section>
+</div>
+
+<div class="ws-grid ws-grid--two">
+  <section class="card" aria-labelledby="employment-title">
+    <div class="card__head"><h2 id="employment-title" class="card__title">{{ t("profile.employment") }}</h2>{{ mock_badge() }}</div>
+    <dl class="def-list">
+      <div><dt>{{ t("profile.unit") }}</dt><dd>{{ t(person.unit_key) }}</dd></div>
+      <div><dt>{{ t("profile.manager") }}</dt><dd>{% if manager %}<a href="/directory/{{ manager.slug }}">{{ manager.name }}</a>{% else %}—{% endif %}</dd></div>
+      <div><dt>{{ t("profile.started") }}</dt><dd>{{ fmt.date_long(person.start_date) }}</dd></div>
+      <div><dt>{{ t("profile.birthday") }}</dt><dd>{{ fmt.day_month(person.birthday) }}</dd></div>
+      <div><dt>{{ t("profile.timezone") }}</dt><dd>Europe/Chisinau</dd></div>
+      <div><dt>{{ t("profile.contract") }}</dt><dd>{{ t("profile.contract_value") }}</dd></div>
+    </dl>
+  </section>
+
+  <section class="card" aria-labelledby="team-title">
+    <div class="card__head"><h2 id="team-title" class="card__title">{{ t("profile.team") }}</h2>{{ icon("users", 18) }}</div>
+    <ul class="mini-people">
+      {% for colleague in team[:5] %}
+        <li><a class="mini-person" href="/directory/{{ colleague.slug }}">{{ avatar(colleague, "sm") }}<span>{{ colleague.name }}<small>{{ t(colleague.title_key) }}</small></span></a></li>
+      {% endfor %}
+    </ul>
+    <a class="link" href="/directory">{{ t("profile.all_people") }} {{ icon("arrow-right", 14) }}</a>
+  </section>
+</div>
+
+<section class="card" aria-labelledby="comp-title">
+  <div class="card__head"><h2 id="comp-title" class="card__title">{{ t("profile.comp") }}</h2>{{ mock_badge() }}</div>
+  <div class="ws-grid ws-grid--two">
+    <div>
+      {% if can_view_comp %}
+        <p class="ws-stat__value">{{ fmt.money(person.salary) }}</p>
+        <p class="muted">{{ t("profile.gross_month") }}</p>
+      {% else %}
+        <p class="ws-stat__value">{{ person.salary_band }}</p>
+        <p class="muted">{{ t("profile.band_only") }}</p>
+      {% endif %}
+    </div>
+    <div>
+      <p class="ws-stat__value">{{ person.bonus_pct }}%</p>
+      <p class="muted">{{ t("profile.bonus_target") }}</p>
+    </div>
+  </div>
+  <p class="field__hint">{{ t("profile.comp_hint") }}</p>
+</section>
+
+<section class="card" aria-labelledby="docs-title">
+  <div class="card__head"><h2 id="docs-title" class="card__title">{{ t("profile.documents") }}</h2>{{ mock_badge() }}</div>
+  <ul class="doc-list">
+    <li>{{ icon("document", 16) }}<span>{{ t("profile.doc.contract") }}</span><span class="muted">{{ t("profile.signed") }}</span></li>
+    <li>{{ icon("document", 16) }}<span>{{ t("profile.doc.policy") }}</span><span class="muted">{{ t("profile.signed") }}</span></li>
+    <li>{{ icon("document", 16) }}<span>{{ t("profile.doc.tax") }}</span><span class="muted">{{ t("profile.pending") }}</span></li>
+  </ul>
+  {{ mock_button(t("profile.download"), "download") }}
+</section>
+{% endblock %}

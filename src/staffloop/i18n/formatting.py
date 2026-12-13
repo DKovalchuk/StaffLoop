@@ -63,6 +63,12 @@ class Formatters:
         parsed = _coerce_date(value)
         return babel_format_date(parsed, format=LONG_DATE, locale=self.babel_locale)
 
+    def day_month(self, value: date | DateTime | str | None) -> str:
+        if value is None:
+            return ""
+        parsed = _coerce_date(value)
+        return babel_format_date(parsed, format="d MMMM", locale=self.babel_locale)
+
     def month_year(self, value: date | DateTime | str | None) -> str:
         if value is None:
             return ""

@@ -38,6 +38,14 @@ from staffloop.interfaces.api.deps import (
     user_agent,
 )
 from staffloop.interfaces.web.layout import render_login, render_page
+from staffloop.interfaces.web.mock_data import (
+    GOALS,
+    SCHEDULE,
+    manager_of,
+    person_for_profile,
+    team_for,
+    upcoming_events,
+)
 from staffloop.interfaces.web.render import UiContext, render, resolve_ui
 
 router = APIRouter(tags=["web"], include_in_schema=False)
@@ -341,7 +349,17 @@ def cabinet_page(
         actor_user_id=current.profile.user_id,
         request_id=request.state.request_id,
     )
-    page_context: dict[str, object] = {"cabinet": view, "today": clock.now().date()}
+    mock_person = person_for_profile(current.profile)
+    page_context: dict[str, object] = {
+        "cabinet": view,
+        "today": clock.now().date(),
+        "mock_person": mock_person,
+        "manager": manager_of(mock_person),
+        "team": team_for(mock_person),
+        "events": upcoming_events(),
+        "schedule": SCHEDULE,
+        "goals": GOALS,
+    }
     if fragment is not None:
         return render(
             request,

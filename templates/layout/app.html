@@ -4,10 +4,12 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="color-scheme" content="light">
+  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" content="#fffdfa">
   <title>{% block title %}{{ t("nav.cabinet") }}{% endblock %} · StaffLoop</title>
   <meta name="htmx-config" content='{"includeIndicatorStyles": false}'>
   <link rel="icon" type="image/svg+xml" href="{{ url_for('static', path='favicon.svg') }}">
+  <script src="{{ url_for('static', path='theme.js') }}"></script>
   <link rel="stylesheet" href="{{ url_for('static', path='app.css') }}">
   <script src="{{ url_for('static', path='app.js') }}" defer></script>
   <script src="{{ url_for('static', path='vendor/htmx.min.js') }}" defer></script>
@@ -22,23 +24,20 @@
       <span class="brand__word">StaffLoop</span>
     </a>
 
-    {% if current and nav_items %}
-    <nav class="nav" aria-label="{{ t('nav.primary') }}">
-      {% for item in nav_items %}
-        <a class="nav__link{% if active == item.href %} is-active{% endif %}" href="{{ item.href }}"
-           {% if active == item.href %}aria-current="page"{% endif %}>
-          {{ icon(item.icon, 17) }}<span>{{ t(item.key) }}</span>
-          {% if item.badge %}<span class="nav__badge">{{ item.badge }}</span>{% endif %}
-        </a>
-      {% endfor %}
-    </nav>
-    {% endif %}
-
     <div class="header__tools">
-      <form class="locale" method="get" action="{{ current_path }}">
+      <button class="icon-btn theme-toggle" type="button" data-theme-toggle
+              aria-label="{{ t('common.theme.to_dark') }}" aria-pressed="false"
+              data-label-dark="{{ t('common.theme.to_dark') }}"
+              data-label-light="{{ t('common.theme.to_light') }}">
+        <span class="theme-toggle__sun">{{ icon("sun", 18) }}</span>
+        <span class="theme-toggle__moon">{{ icon("moon", 18) }}</span>
+      </button>
+
+      <form class="locale" method="get" action="{{ current_path }}" data-locale-form>
         {% for key, value in locale_form_params %}
           <input type="hidden" name="{{ key }}" value="{{ value }}">
         {% endfor %}
+        <input type="hidden" name="_csrf" value="{{ csrf_token }}">
         <label class="visually-hidden" for="locale-select">{{ t("common.label.language") }}</label>
         <span class="locale__icon">{{ icon("globe", 16) }}</span>
         <select id="locale-select" name="lang" class="select select--compact">
@@ -46,7 +45,7 @@
             <option value="{{ option.code }}" {% if option.current %}selected{% endif %}>{{ option.label }}</option>
           {% endfor %}
         </select>
-        <button class="btn btn--ghost btn--compact" type="submit">
+        <button class="btn btn--ghost btn--compact locale__submit" type="submit">
           <span class="visually-hidden">{{ t("common.action.apply") }}</span>
           {{ icon("arrow-right", 15) }}
         </button>
@@ -117,10 +116,31 @@
   {% endif %}
 </div>
 
-<main id="main-content" class="shell shell--main" tabindex="-1">
-  {% block breadcrumb %}{% endblock %}
-  {% block content %}{% endblock %}
-</main>
+<div class="shell app-layout">
+  {% if current and nav_groups %}
+  <aside class="app-sidebar" aria-label="{{ t('nav.sidebar') }}">
+    <nav class="sidebar" aria-label="{{ t('nav.primary') }}">
+      {% for group in nav_groups %}
+        <div class="sidebar__group">
+          <p class="sidebar__label">{{ t(group["key"]) }}</p>
+          {% for item in group["items"] %}
+            <a class="sidebar__link{% if active == item.href %} is-active{% endif %}" href="{{ item.href }}"
+               {% if active == item.href %}aria-current="page"{% endif %}>
+              {{ icon(item.icon, 18) }}<span>{{ t(item.key) }}</span>
+              {% if item.badge %}<span class="nav__badge">{{ item.badge }}</span>{% endif %}
+            </a>
+          {% endfor %}
+        </div>
+      {% endfor %}
+    </nav>
+  </aside>
+  {% endif %}
+
+  <main id="main-content" class="app-main" tabindex="-1">
+    {% block breadcrumb %}{% endblock %}
+    {% block content %}{% endblock %}
+  </main>
+</div>
 
 {% if demo_state and demo_counters %}
   {% include "partials/demo/bar.html" %}

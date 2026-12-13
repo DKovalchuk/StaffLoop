@@ -77,10 +77,24 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Demo virtual clock (T07): a `DemoClock` reads the seeded `demo_state` instant with a system
   fallback, so clock changes affect cabinet, requests, calendars and the trace without a
   restart.
-- Browser e2e pack (T07): 95 Playwright tests covering auth/shell, cabinet, requests, both
-  calendars, manager inbox, trace, demo ledger/clock/reset, ru/ro/en, accessibility,
-  responsive/mobile, HTMX/no-JS and the 403/404/422/429 contracts. `make e2e-prepare` migrates
-  and seeds the demo; CI seeds before the suite and uploads screenshots/traces on failure.
+- Browser e2e pack (T07): 133 Playwright tests covering auth/shell, rich workspace, profile,
+  directory/employee detail, payroll, growth, schedule, company events, team/HR/finance/
+  company desks, requests, both calendars, manager inbox, trace, demo ledger/clock/reset,
+  ru/ro/en, language persistence, light/dark theme, accessibility, responsive/mobile,
+  HTMX/no-JS and the 403/404/422/429 contracts. `make e2e-prepare` migrates and seeds the
+  demo; CI seeds before the suite and uploads screenshots/traces on failure.
+- Rich demo workspace (T07b): UI-only mock modules for people/contacts, profiles, compensation
+  and payslips, growth goals/reviews/learning, weekly schedules, company events/announcements/
+  birthdays and role-specific manager, HR, finance and company desks. Every mock card carries
+  a demo chip; mutating actions are disabled and never reach the backend.
+- Instant language switch and persistence (T07b): changing the locale immediately reloads the
+  page in the selected language, stores the preference in `users.preferred_locale` for
+  authenticated users and in `localStorage` for the browser, and keeps the no-JS GET fallback.
+- Dark theme (T07b): a pre-paint theme script, persisted `staffloop.theme`, a header/login
+  toggle with `aria-pressed`, and a paired dark token palette for all workspace surfaces.
+- Calendar UX (T07b): localized holiday names and absence-type labels in day cells, distinct
+  colors and a full legend, focusable day links with arrow-key navigation, a day-detail panel
+  with the reason and a "create request" action, and a Today shortcut.
 - UI deviation recorded for the lead: the repository has no Node build, so T07 ships a local
   design-token stylesheet with daisyUI-like semantic classes instead of a generated Tailwind
   bundle; no CDN, fonts or runtime build are added.
