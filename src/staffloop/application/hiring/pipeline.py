@@ -24,6 +24,8 @@ from staffloop.application.hiring.views import (
     cv_parse_view,
     interview_view,
     page_meta,
+    requisition_board_view,
+    requisition_form_options_view,
     requisition_view,
     scorecard_view,
 )
@@ -188,6 +190,7 @@ class ListRequisitions(HiringUseCase):
         page: int,
         page_size: int,
         request_id: str | None = None,
+        include_board: bool = False,
     ) -> dict[str, Any]:
         now = self._now()
         with self._uow_factory() as uow:
@@ -206,6 +209,31 @@ class ListRequisitions(HiringUseCase):
                 page_size=page_size,
             )
             counts = uow.requisitions.filled_counts([item.id for item in items])
+            board: dict[str, Any] | None = None
+            if include_board:
+                options = uow.requisitions.form_options(organization_id=actor.organization_id)
+                candidate_counts = uow.requisitions.candidate_counts([item.id for item in items])
+                unit_names = {item.value: item.label for item in options.org_units}
+                position_names = {item.value: item.label for item in options.positions}
+                board = {
+                    "items": [
+                        requisition_board_view(
+                            item,
+                            now=now,
+                            org_unit_name=unit_names.get(str(item.org_unit_id), ""),
+                            position_name=(
+                                position_names.get(str(item.position_id))
+                                if item.position_id is not None
+                                else None
+                            ),
+                            filled_count=counts.get(item.id, 0),
+                            candidate_count=candidate_counts.get(item.id, 0),
+                        )
+                        for item in items
+                    ],
+                    "meta": page_meta(page=page, page_size=page_size, total=total),
+                    "options": requisition_form_options_view(options),
+                }
             self._audit(
                 uow,
                 profile=actor,
@@ -216,6 +244,8 @@ class ListRequisitions(HiringUseCase):
                 request_id=request_id,
             )
             uow.commit()
+            if board is not None:
+                return board
             return {
                 "items": [
                     requisition_view(item, filled_count=counts.get(item.id, 0)) for item in items

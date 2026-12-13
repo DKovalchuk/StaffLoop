@@ -7,9 +7,11 @@ are strings with two decimals, as the canonical ``Money`` schema requires.
 from __future__ import annotations
 
 from collections.abc import Mapping
+from datetime import datetime
 from typing import Any
 from uuid import UUID
 
+from staffloop.application.ports.hiring import RequisitionFormOptions
 from staffloop.domain.documents_notifications.document import Document
 from staffloop.domain.hiring.candidate import (
     Candidate,
@@ -53,6 +55,50 @@ def requisition_view(requisition: Requisition, *, filled_count: int) -> dict[str
         view["salary_min"] = money(requisition.salary_min.amount, requisition.salary_min.currency)
         view["salary_max"] = money(requisition.salary_max.amount, requisition.salary_max.currency)
     return view
+
+
+def requisition_status(requisition: Requisition) -> str:
+    """Derive the P08a row status from the aggregate timestamps (SPEC/02 Requisition).
+
+    The aggregate has no status enum: ``draft`` means not opened, ``open`` means opened and
+    not closed, and a closed requisition is ``filled`` only when a hire closed it.
+    """
+    if requisition.opened_at is None:
+        return "draft"
+    if requisition.closed_at is None:
+        return "open"
+    return "filled" if requisition.filled_at is not None else "closed"
+
+
+def requisition_board_view(
+    requisition: Requisition,
+    *,
+    now: datetime,
+    org_unit_name: str,
+    position_name: str | None,
+    filled_count: int,
+    candidate_count: int,
+) -> dict[str, Any]:
+    """The API view plus the P08a table facts that are not part of the JSON contract."""
+    view = requisition_view(requisition, filled_count=filled_count)
+    view.update(
+        {
+            "org_unit_name": org_unit_name,
+            "position_name": position_name,
+            "status": requisition_status(requisition),
+            "age_days": max(0, (now.date() - requisition.created_at.date()).days),
+            "candidate_count": candidate_count,
+        }
+    )
+    return view
+
+
+def requisition_form_options_view(options: RequisitionFormOptions) -> dict[str, Any]:
+    return {
+        "org_units": [{"value": item.value, "label": item.label} for item in options.org_units],
+        "positions": [{"value": item.value, "label": item.label} for item in options.positions],
+        "managers": [{"value": item.value, "label": item.label} for item in options.managers],
+    }
 
 
 def cv_profile_view(profile: CvProfile | None) -> dict[str, Any] | None:

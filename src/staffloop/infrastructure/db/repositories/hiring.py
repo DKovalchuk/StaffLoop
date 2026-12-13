@@ -17,10 +17,12 @@ import sqlalchemy as sa
 from sqlalchemy.engine import CursorResult
 from sqlalchemy.orm import Session
 
+from staffloop.application.ports.hiring import HiringOption, RequisitionFormOptions
 from staffloop.domain.hiring.candidate import Candidate
 from staffloop.domain.hiring.offer import Offer
 from staffloop.domain.hiring.onboarding import OnboardingTask
 from staffloop.domain.hiring.requisition import Requisition
+from staffloop.domain.people.employee import EmployeeStatus
 from staffloop.domain.shared.errors import ConcurrencyConflict
 from staffloop.domain.shared.value_objects import DateRange
 from staffloop.infrastructure.db.mappers.hiring import (
@@ -129,6 +131,56 @@ class SqlRequisitionRepository:
             .group_by(candidates.c.requisition_id)
         ).all()
         return {row[0]: int(row[1]) for row in rows}
+
+    def candidate_counts(self, requisition_ids: list[UUID]) -> dict[UUID, int]:
+        if not requisition_ids:
+            return {}
+        rows = self._session.execute(
+            sa.select(candidates.c.requisition_id, sa.func.count())
+            .where(candidates.c.requisition_id.in_(requisition_ids))
+            .group_by(candidates.c.requisition_id)
+        ).all()
+        return {row[0]: int(row[1]) for row in rows}
+
+    def form_options(self, *, organization_id: UUID) -> RequisitionFormOptions:
+        """Read the F-08 select choices; ordering is stable so the HTML is deterministic."""
+        unit_rows = self._session.execute(
+            sa.select(org_units.c.id, org_units.c.name)
+            .where(
+                org_units.c.organization_id == organization_id,
+                org_units.c.is_active.is_(True),
+            )
+            .order_by(org_units.c.name)
+        ).all()
+        position_rows = self._session.execute(
+            sa.select(positions.c.id, positions.c.title)
+            .where(
+                positions.c.organization_id == organization_id,
+                positions.c.is_active.is_(True),
+            )
+            .order_by(positions.c.title)
+        ).all()
+        manager_rows = self._session.execute(
+            sa.select(employees.c.id, people.c.first_name, people.c.last_name)
+            .join(people, people.c.id == employees.c.person_id)
+            .where(
+                employees.c.organization_id == organization_id,
+                employees.c.status.in_(
+                    (EmployeeStatus.ACTIVE.value, EmployeeStatus.ON_LEAVE.value)
+                ),
+            )
+            .order_by(people.c.last_name, people.c.first_name)
+        ).all()
+        return RequisitionFormOptions(
+            org_units=tuple(HiringOption(value=str(row.id), label=row.name) for row in unit_rows),
+            positions=tuple(
+                HiringOption(value=str(row.id), label=row.title) for row in position_rows
+            ),
+            managers=tuple(
+                HiringOption(value=str(row.id), label=f"{row.first_name} {row.last_name}")
+                for row in manager_rows
+            ),
+        )
 
     def next_code(self, *, organization_id: UUID, year: int) -> str:
         count = self._session.execute(
