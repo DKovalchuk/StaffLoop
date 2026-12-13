@@ -15,6 +15,7 @@ from hashlib import sha256
 from xml.etree import ElementTree
 
 import docxtpl
+from defusedxml import ElementTree as SafeElementTree
 from jinja2 import StrictUndefined
 from jinja2.sandbox import SandboxedEnvironment
 
@@ -94,7 +95,7 @@ def _normalize_core_times(content: bytes, generated_at: datetime) -> bytes:
     ElementTree.register_namespace("dcterms", _DCTERMS)
     ElementTree.register_namespace("dcmitype", "http://purl.org/dc/dcmitype/")
     ElementTree.register_namespace("xsi", _XSI)
-    root = ElementTree.fromstring(content)
+    root = SafeElementTree.fromstring(content)
     stamp = generated_at.astimezone(UTC).replace(microsecond=0).strftime("%Y-%m-%dT%H:%M:%SZ")
     for name in ("created", "modified"):
         element = root.find(f"{{{_DCTERMS}}}{name}")
