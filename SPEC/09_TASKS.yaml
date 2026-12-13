@@ -1,4 +1,4 @@
-spec_version: "1.8.9"
+spec_version: "1.8.11"
 status: phase_1_backlog
 notes: >
   Ordered backlog for Phase 1. One task = one branch/PR. Every task must satisfy the
@@ -324,9 +324,10 @@ tasks:
       `balance.remaining_amount`/`covers_request` gate. The per-year ledger caps the
       cumulative calculator (`min(accrual.available, balance.available_days)`) per SPEC/03's
       12-month cap; `is_active` keeps the 2028 fixture out of 2026. Tests pin the 5/6-month
-      boundary through the request API. Slice B (T16b) remains: AC-13/AC-16 acceptance
-      rebinding, AC-02/AC-03 API evidence, the T04 checkpoint and the conditional-note
-      removal.
+      boundary through the request API. Delivered: T16b d1 (AC-02/03, PR #114) and d2
+      (AC-13/16, PR #118) bind the acceptance scenarios to the request API; the T04
+      feature-checkpoint is `docs/checkpoints/F-T04-availability-2026-12-14.md`; the
+      conditional T04/T05/T06 notes are removed. No migration.
 
   - id: T17
     title: hiring_ui_p08_accept_page

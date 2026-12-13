@@ -62,9 +62,9 @@ resignation и P09 offboarding board.
 | T01 | Scaffold, uv, app factory, DDD layout, compose, Makefile, CI, coverage | **Готово** | PR #1 |
 | T02 | Домен, schema v2, mappers, Alembic, seed `2.2.0`, clock, audit/outbox | **Готово** | PR #9, #11, #15–#28 |
 | T03 | Auth/session, RBAC/ABAC, SoD, delegation, admin API, idempotency | **Готово** | PR #33–#35 |
-| T04 | Availability, schedules, holidays, accrual, coverage, blackout | **Условно** | PR #29–#32; T16a: accrual gate; T16b: AC-02/03/13/16 API rebinding |
-| T05 | Policy engine, AST, versions, trace, replay, veto, alternatives | **Условно** | PR #37; API-bound evidence — T16 |
-| T06 | Requests/approvals, reservations, outbox/DLQ, notifications, sick | **Условно** | PR #40–#42, #44; AC-02/03/16 — T16 |
+| T04 | Availability, schedules, holidays, accrual, coverage, blackout | **Готово** | PR #29–#32; API evidence T16a/T16b; F-T04 checkpoint |
+| T05 | Policy engine, AST, versions, trace, replay, veto, alternatives | **Готово** | PR #37; API-bound evidence T16; F-T04 checkpoint |
+| T06 | Requests/approvals, reservations, outbox/DLQ, notifications, sick | **Готово** | PR #40–#42, #44; AC-02/03/16 API evidence T16 |
 | T07 | UI shell, cabinet, requests, calendars, inbox, trace, ledger | **Готово** | PR #55; T07b — #57; e2e-пак — #58 |
 | T08 | Hiring: requisition → candidate → slots → scorecards → offer → hire | **Готово на API/домене** | PR #39; UI — T17, evidence — T19 |
 | T09 | Offboarding, notice/compensation, checklist, date-X revocation, P03/P09 | **Готово** | PR #45, #47, #53, #54; документы — T10 |
@@ -74,7 +74,7 @@ resignation и P09 offboarding board.
 | T13 | Observability, prod harness, backup/restore, runbook | **Частично** | `/healthz`, `/readyz`, `/metrics`, `/version`, compose.prod+migrate, backup/restore, audit-chain tests есть; нет JSON-конфигурации structlog и отдельного checkpoint |
 | T14 | E2E, security, SBOM, release, README, AGENT_RUN | **Частично** | 133 e2e-теста (#58), SBOM/security/release workflows есть; нет e2e на hire/offboarding, rate limit на accept offer, финальных README/README.ru/AGENT_RUN |
 | T15 | Видео ≤120 с, субтитры, озвучка | **Не начато** | — |
-| T16 | Rebinding AC-02/03/13/16 на API-границу, accrual gate | **В работе (A1)** | T16a: accrual-гейт и 5/6-месячный API-тест; T16b: AC-02/03/13/16 acceptance rebinding и T04 checkpoint |
+| T16 | Rebinding AC-02/03/13/16 на API-границу, accrual gate | **Готово** | T16a accrual + T16b AC-02/03/13/16 API evidence (PR #113, #114, #118); F-T04 checkpoint |
 | T17 | UI найма P08 + P13 | **Не начато** | Нет маршрутов/шаблонов hiring; `/hr/workspace` — демо-панель |
 | T18 | Seed: Technology unit + Backend Developer position | **Готово** | PR #67: `TECH` + `POS-014`, seed `2.3.0`; AC-01 привязан к seeded ids |
 | T19 | Hire decision evidence (AC-01) | **Не начато** | Трактовка не зафиксирована в SPEC/10 или ADR |
@@ -112,7 +112,7 @@ resignation и P09 offboarding board.
 2. **T14 финальный e2e.** Нет Playwright-сценариев hire и offboarding, нет rate limit
    10/мин на accept offer, README/README.ru/PROJECT и `AGENT_RUN.md` не финальные.
 3. **T15 видео.** Нет записи, субтитров и озвучки.
-4. **T16.** AC-02/03/13/16 всё ещё проверяются на доменном уровне, а не на API.
+4. **T16 закрыт.** AC-02/03/13/16 проверяются на API; evidence — F-T04 checkpoint.
 5. **T12/T13/T20–T22.** Открытые хвосты i18n, JSON-логов и agent-tools; сквозная
    корреляция T23–T25 закрыта и влита в `main`.
 
@@ -191,7 +191,7 @@ T12/T13/T14 реальный остаток ближе к **18–20 agent-hours*
 | 7 | `DomainEvent` не несёт `correlation_id`/`causation_id`, event adapter их не пишет | нет join audit↔event | закрыто T24 (PR #85) |
 | 8 | AC-01 evidence (T19) не зафиксирован | AC-01 и e2e найма не воспроизводимы | T19 |
 | 9 | `docs/checkpoints/F-t10-documents-2026-12-13.md` утверждает, что стек не влит | устаревший статус после мержа #60–#84 | post-merge note в checkpoint |
-| 10 | T16 (accrual gate + AC-13/16 rebinding) не влезает в один PR ≤400 строк | срез A и срез B идут отдельными PR | T16a/T16b |
+| 10 | T16 (accrual gate + AC-13/16 rebinding) не влезает в один PR ≤400 строк | закрыто: T16a и T16b влиты отдельными PR | T16a/T16b |
 
 ## Контрольные точки
 
@@ -199,7 +199,7 @@ T12/T13/T14 реальный остаток ближе к **18–20 agent-hours*
 |---|---|---|
 | CP0 | **пройдена** 2026-12-11 | spec_lint зелёный, все AC имеют feature/task |
 | CP1 | **пройдена** фактически | T01/T02: каркас, домен, миграции, seed, clock, CI |
-| CP2 | **пройдена** фактически | T04–T06 влиты; T16a: accrual gate; AC-02/03/13/16 API rebinding — T16b |
+| CP2 | **пройдена** | T04–T06 влиты; T16 API evidence зелёная (F-T04 checkpoint) |
 | CP3 | **пройдена** | T08/T09/T10 готовы: документы, dossier, экспорты, offer/CIM (AC-11) |
 | CP4 | **частично** | T11 9/15 tools; T12/T13 частично |
 | CP5 | **не пройдена** | T14: e2e hire/offboarding, rate limit, README/AGENT_RUN, `make verify-full` |

@@ -1,16 +1,16 @@
 # StaffLoop — Specification Index
 
-**SPEC_VERSION:** 1.8.10 (Phase 1, 2026-12-14)
+**SPEC_VERSION:** 1.8.11 (Phase 1, 2026-12-14)
 **Status:** Phase 1 active — T01 scaffold, T02 (domain, schema v2, audit chain, virtual clock,
 demo seed through hiring), T03 (authentication, sessions, RBAC/ABAC, SoD, delegation, admin
-API) and the T04 availability engine are merged; T04's AC-02/AC-03 acceptance verification is
-tracked by T16; T05 policy engine is conditionally complete at the domain boundary and its
-API-bound evidence is tracked by T16; T08 hiring is complete at the application/API boundary
+API) and the T04 availability engine are complete; T04's AC-02/AC-03/AC-13/AC-16 acceptance
+evidence is verified at the API boundary by T16 (F-T04 checkpoint); T05 policy engine is
+complete at the domain and API boundaries (T16); T08 hiring is complete at the application/API boundary
 (AC-01) with T17 (hiring UI) as the owned follow-up and T19 recording the AC-01 hire-evidence
 interpretation (D-55); T18 seeds
 the Technology unit and the Backend Developer position used by the AC-01 acceptance; T06
-request/approval/outbox is complete at the request/API boundary (AC-02/03/04/09/14) with T16
-re-verifying the API-bound leave evidence; T09 offboarding is complete at the
+request/approval/outbox is complete at the request/API boundary (AC-02/03/04/09/14) and T16
+re-verifies the API-bound leave evidence (F-T04 checkpoint); T09 offboarding is complete at the
 application/API boundary (AC-05, offboarding half of AC-06) with T07 owning the UI path and
 T10 the termination documents; T11a adds the agent-token/admin API and schema v7; T21a adds the one-time payroll export-token store and schema v8; T11a–T11c are
 merged and T11e adds the LLM/offline/resilience layer; T11d remains, with the T09/T10-dependent

@@ -387,6 +387,12 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   The blind scorecard forms (F-12) are the next slice.
 ### Changed
 
+- Leave acceptance evidence (T16b): AC-02/AC-03 and AC-13/AC-16 acceptance scenarios now run
+  at the request API boundary (auto-approve/trace/veto/balance and ranked alternatives;
+  holidays/hram/transfer; split, unpaid 120/121, maternity, time-off quota and balance
+  consumption). The conditional T04/T05/T06 completion notes are removed and the feature
+  evidence is recorded in `docs/checkpoints/F-T04-availability-2026-12-14.md`. SPEC_VERSION
+  `1.8.11`; no migration.
 - i18n (T12): `tests/unit/test_i18n_usage.py` statically scans Jinja `t("...")` and
   Python `translator.t("...")` calls and fails when a literal key is missing from any of the
   three catalogs; dynamic keys are explicit allowlists with their producers documented, and a
