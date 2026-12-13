@@ -23,7 +23,7 @@
 
 Оценка: ~14 agent-hours; 5–6 часов wall clock при 5–6 параллельных агентах.
 **CP0:** завершён 2026-12-11; пакет запушен в приватный репозиторий.
-**Phase 1:** T01–T05 влиты.
+**Phase 1:** T01–T06, T08 влиты.
 T02 закрыт: схема v2 (identity/RBAC/справочники), домен people/absences/administration,
 аудит и виртуальные часы, полный demo seed (employment, leave, requests, absences,
 hiring) версии `2.2.0`.
@@ -41,6 +41,10 @@ API-мутации, транзакционный outbox с retry/DLQ и загл
 trace-запись и полная seed-регенерация трасс — T07/T16.
 T08 влит; T17–T19 заведены как его follow-up: UI найма, выравнивание сида под AC-01 и
 evidence найма.
+T11 (AI layer, tool API, offline, circuit breaker/retry, evals) стартовал и разбит на
+вертикальные срезы T11a–T11e; инструменты, которым нужны offboarding (T09) и экспорт/
+документы (T10), вынесены в T20/T21, финальный AC-07/AC-12 evidence — T22. До T20/T21/T22
+T11 остаётся «условно готов».
 
 ## Phase 1 — реализация Tier-0
 
@@ -56,7 +60,7 @@ evidence найма.
 | T08 | Hiring track: заявки, кандидаты, интервью, слепые scorecards, оффер, приём → сотрудник — **готово** (API/домен; UI — T17, сид — T18, evidence — T19) | T04 | 3,5 ч |
 | T09 | Offboarding, revocation, HR-disabled anchor | T06 | 3,5 ч |
 | T10 | DOCX, dossier ZIP, pontaj/borderou | T08, T09 | 3 ч |
-| T11 | AI layer, tool API, offline, circuit breaker/retry, evals | T06 | 4 ч |
+| T11 | AI layer, tool API, offline, circuit breaker/retry, evals — **в работе**, срезы T11a–T11e; T09/T10-зависимые инструменты — T20/T21, финальный evidence — T22 | T06 | 12 ч |
 | T12 | i18n complete, glossary, plural lint | T07 | 2,5 ч |
 | T13 | Observability, prod harness, backup/restore, runbook | T06 | 3 ч |
 | T14 | E2E, security, SBOM, release, README, AGENT_RUN | T10–T13 | 3,5 ч |
@@ -65,10 +69,24 @@ evidence найма.
 | T17 | UI найма (P08 + страница приёма оффера P13) | T07, T08, T10 | 3 ч |
 | T18 | Выравнивание сида под AC-01: Technology unit + Backend Developer position | T08 | 0,5 ч |
 | T19 | Hire decision evidence: зафиксировать трактовку AC-01 и реализовать выбранный вариант | T08 | 1 ч |
+| T20 | Agent tools offboarding: `initiate_resignation`, `complete_task`, `get_offboarding_status` | T09, T11 | 2 ч |
+| T21 | Agent tool payroll export: `export_payroll`, one-time download token, offer/CIM document fields | T10, T11 | 1,5 ч |
+| T22 | Agent tools acceptance evidence: AC-07/AC-12 на API-boundary, T11 checkpoint | T11, T20, T21 | 1 ч |
 
-Итого ~57.5 agent-hours. Критический путь:
+Итого ~70 agent-hours. Критический путь:
 `T01 → T02 → T04 → T05 → T06 → T09 → T14 → T15` ≈ **30,5 ч**.
-Параллельно: T07, T08, T10, T11, T12, T13; T16 — после T05, T06 и T14.
+Параллельно: T07, T08, T10, T11, T12, T13; T16 — после T05, T06 и T14;
+T20/T21 — после T09/T10 и T11; T22 — после T11, T20, T21.
+
+### T11 slices (one branch/PR each)
+
+| Срез | Что входит | Зависит от |
+|---|---|---|
+| T11a | Agent-token lifecycle: выпуск/отзыв токена, `sl_agent_<id>.<secret>`, SHA-256 at rest, bearer authentication, scope intersection, отзыв при disable/offboarding | T03, T06 |
+| T11b | Tool gateway `POST /api/v1/agent/tools/{tool}`: envelope, confirm-token store, two-phase, idempotency, audit `agent on_behalf_of`, rate limits, четыре read-only tool (`check_availability`, `get_balance`, `list_requests`, `suggest_alternatives`) | T11a, T04, T05 |
+| T11c | Leave/sick mutation tools: `propose_leave`, `decide_request`, `report_sick` с preview/dry-run и повторной валидацией фактов | T11b, T06 |
+| T11d | Hiring mutation tools: `schedule_interview`, `submit_scorecard`, `make_offer`, `accept_offer`; offer/CIM-поля ждут T10 | T11b, T08, T10 |
+| T11e | LLM: OpenAI-compatible adapter, structured outputs, offline guard, retry/circuit breaker/timeout/bulkhead, NL intake, explanations, golden set evals | T11b |
 
 ### Решения Phase 1 по открытым вопросам
 
@@ -80,8 +98,10 @@ evidence найма.
   §3.2/§14.6).
 - **Outbox/DLQ.** T03 пишет доменные события в транзакции; dispatcher, retry и DLQ — T06.
   Это не блокирует T03: событие и аудит уже атомарны.
-- **Agent tokens.** Схема и scope-модель готовы (T02/T03); проверка токенов, two-phase и
-  rate limits — T11 (SPEC/12, SPEC/13 §10).
+- **Agent tokens.** Схема и scope-модель готовы (T02/T03); проверка токенов, two-phase,
+  rate limits и tool gateway — T11a/T11b. Открытые вопросы T11 (выпуск токена, таблица
+  confirm-token, извлечение preview из use case, уровень audit, транспорт NL-intake)
+  зафиксированы в `docs/DECISIONS.md` Q-13…Q-21 и должны быть решены до T11a/T11b.
 - **Login rate limiting.** Сейчас process-local limiter (5/мин/IP, 10/ч/аккаунт, demo
   switcher исключён). Общий store для multi-worker — T14 hardening; контракт 429 уже есть.
 - **AC-02/AC-03/AC-13/AC-16.** Acceptance-проверка после T05/T06/T14 — T16; T04 остаётся

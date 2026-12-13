@@ -189,6 +189,16 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   tests, Docker dev/prod compose skeletons, Makefile, CI workflows, pre-commit and
   commitizen configuration.
 
+### Changed
+
+- Backlog and roadmap: T11 is split into vertical slices T11a–T11e (token lifecycle, tool
+  gateway/two-phase/read-only tools, leave/sick tools, hiring tools, LLM/offline/evals)
+  because the original 4 h estimate cannot fit the 400-line PR rule. The tools that need
+  T09/T10 are owned by T20 (offboarding tools) and T21 (payroll export and offer/CIM
+  document fields); T22 re-verifies AC-07/AC-12 at the agent-tool API boundary. T11 stays
+  conditionally complete until T20/T21/T22. Open questions Q-13–Q-21 record the design
+  decisions the lead must resolve before T11a/T11b. SPEC_VERSION `1.6.2`.
+
 ### Security
 
 - Private repository; no secrets committed; offline demo remains the default.
