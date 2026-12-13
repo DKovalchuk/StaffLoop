@@ -2,18 +2,26 @@
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import date, datetime
+from decimal import Decimal
 from uuid import UUID
 from zoneinfo import ZoneInfo
 
 import pytest
+import sqlalchemy as sa
 from fastapi.testclient import TestClient
 
+from staffloop.application.hiring.offers import CreateOffer
+from staffloop.application.hiring.pipeline import SubmitScorecard
 from staffloop.bootstrap.app import create_app
+from staffloop.bootstrap.seed import hiring as hiring_seed
 from staffloop.bootstrap.seed import seed_all
 from staffloop.bootstrap.seed.personas import user_id
 from staffloop.bootstrap.settings import Settings
 from staffloop.core.clock import FixedClock
+from staffloop.domain.hiring.candidate import Recommendation
+from staffloop.infrastructure.db.tables.platform import events
+from staffloop.infrastructure.db.uow import SqlUnitOfWorkFactory
 from tests.integration.support import MigratedDb
 
 pytestmark = pytest.mark.integration
@@ -23,6 +31,8 @@ TECH_UNIT_ID = UUID("02000000-0000-4000-8000-000000000005")
 POSITION_ID = UUID("03000000-0000-4000-8000-000000000014")
 INTERVIEWER_EMPLOYEE_1 = UUID("06000000-0000-4000-8000-000000000004")
 INTERVIEWER_EMPLOYEE_2 = UUID("06000000-0000-4000-8000-000000000005")
+INTERVIEWER_USER_1 = UUID("05000000-0000-4000-8000-000000000004")
+WORK_SCHEDULE_ID = UUID("08000000-0000-4000-8000-000000000001")
 
 
 @pytest.fixture
@@ -284,3 +294,145 @@ def test_hiring_api_unknown_offer_token_is_401(seeded: MigratedDb) -> None:
         )
         assert response.status_code == 401
         assert response.json()["code"] == "offer_token_invalid"
+
+
+def test_hiring_api_accept_records_decision_evidence(seeded: MigratedDb) -> None:
+    """AC-01 hire evidence is the hash-chained audit pair plus domain events (D-55).
+
+    Characterisation test: the T08 use case already wrote this evidence; T19 fixes the
+    interpretation in the specification and pins it at the integration boundary.
+    """
+    uow_factory = SqlUnitOfWorkFactory(seeded.engine)
+    clock = FixedClock(DEMO)
+    candidate_id = hiring_seed.candidate_id(1)
+    interview_id = hiring_seed.interview_id(1)
+
+    # Given the seeded candidate in the interview stage with one blind scorecard, the second
+    # interviewer closes the interview into decision; the pipeline does not reject.
+    scorecard = SubmitScorecard(uow_factory, clock=clock).execute(
+        actor_user_id=INTERVIEWER_USER_1,
+        interview_id=interview_id,
+        candidate_id=candidate_id,
+        interviewer_user_id=INTERVIEWER_USER_1,
+        recommendation=Recommendation.NO_HIRE,
+        ratings={"dossier_accuracy": 3, "autonomy": 3},
+        summary="Good dossier discipline; limited autonomy.",
+        strengths=None,
+        concerns="Needs close supervision.",
+        idempotency_key="hire-evidence-scorecard-0001",
+        request_hash="a" * 64,
+        method="POST",
+        path="/api/v1/hr/scorecards",
+    )
+    assert scorecard.body["dissent_detected"] is True
+
+    offer = CreateOffer(uow_factory, clock=clock).execute(
+        actor_user_id=user_id(1),
+        candidate_id=candidate_id,
+        requisition_id=hiring_seed.REQUISITION_ID,
+        position_id=POSITION_ID,
+        start_date=date(2026, 7, 6),
+        salary=Decimal("15000"),
+        currency="MDL",
+        probation_months=3,
+        work_schedule_id=WORK_SCHEDULE_ID,
+        end_date=date(2027, 1, 6),
+        expires_at=datetime(2026, 7, 1, 17, 0, tzinfo=ZoneInfo("Europe/Chisinau")),
+        send=True,
+        idempotency_key="hire-evidence-offer-0001",
+        request_hash="b" * 64,
+        method="POST",
+        path="/api/v1/hr/offers",
+    )
+    offer_id = UUID(offer.body["id"])
+    assert offer.token is not None
+
+    # The API does not re-expose the raw token, so the offer is minted through the use case
+    # and accepted through the public API endpoint.
+    accept_path = f"/api/v1/offers/{offer.token}/accept"
+    accept_payload = {"full_name": "Alexandru Ursu", "consent": True, "locale": "ro"}
+    accept_headers = {"Idempotency-Key": "hire-evidence-accept-0001"}
+    with hiring_client(seeded) as client:
+        acceptance = client.post(accept_path, json=accept_payload, headers=accept_headers)
+        assert acceptance.status_code == 201, acceptance.text
+        accepted = acceptance.json()
+        employee_id = UUID(accepted["employee"]["id"])
+        contract_id = UUID(accepted["contract_id"])
+        assert accepted["offer_status"] == "accepted"
+        assert accepted["candidate_status"] == "hired"
+
+        # Replaying the same acceptance must not append a second evidence pair.
+        replay = client.post(accept_path, json=accept_payload, headers=accept_headers)
+        assert replay.status_code == 201, replay.text
+        assert replay.headers.get("Idempotency-Replayed") == "true"
+        assert replay.json()["employee"]["id"] == str(employee_id)
+
+    # The evidence pair is two append-only audit rows linked by the same hash chain. The
+    # idempotent replay above has already run, so the pair must still be exactly one row each.
+    with uow_factory() as uow:
+        entries = uow.audit.read_all()
+        chain = uow.audit.verify()
+    assert chain.ok, chain.reason
+    assert chain.checked == len(entries)
+
+    offer_entries = [
+        entry
+        for entry in entries
+        if entry.record.action == "offer.accept"
+        and entry.record.entity_type == "offer"
+        and entry.record.entity_id == offer_id
+    ]
+    hire_entries = [
+        entry
+        for entry in entries
+        if entry.record.action == "hire.accepted"
+        and entry.record.entity_type == "candidate"
+        and entry.record.entity_id == candidate_id
+    ]
+    assert len(offer_entries) == 1
+    assert len(hire_entries) == 1
+    assert hire_entries[0].chain_seq == offer_entries[0].chain_seq + 1
+    assert hire_entries[0].prev_hash == offer_entries[0].entry_hash
+    evidence = offer_entries[0].record.after_state or {}
+    assert evidence == hire_entries[0].record.after_state
+    assert set(evidence) == {
+        "offer_no",
+        "candidate_id",
+        "employee_id",
+        "contract_id",
+        "scorecards",
+        "dissent_detected",
+    }
+    assert evidence["offer_no"] == offer.body["offer_no"]
+    assert evidence["candidate_id"] == str(candidate_id)
+    assert evidence["employee_id"] == str(employee_id)
+    assert evidence["contract_id"] == str(contract_id)
+    assert set(evidence["scorecards"]) == {"hire", "no_hire"}
+    assert evidence["dissent_detected"] is True
+    assert offer_entries[0].record.actor_type == "system"
+    assert hire_entries[0].record.actor_type == "system"
+
+    # Offer, candidate and employee domain events are published with the hire.
+    with seeded.engine.connect() as connection:
+        offer_events = set(
+            connection.execute(
+                sa.select(events.c.event_type).where(events.c.aggregate_id == offer_id)
+            ).scalars()
+        )
+        candidate_events = set(
+            connection.execute(
+                sa.select(events.c.event_type).where(events.c.aggregate_id == candidate_id)
+            ).scalars()
+        )
+        employee_events = set(
+            connection.execute(
+                sa.select(events.c.event_type).where(events.c.aggregate_id == employee_id)
+            ).scalars()
+        )
+    assert offer_events == {"offer.created", "offer.sent", "offer.accepted"}
+    assert {
+        "candidate.offer_sent",
+        "candidate.offer_accepted",
+        "candidate.hired",
+    } <= candidate_events
+    assert employee_events == {"employee.hired"}

@@ -301,6 +301,12 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- Hire decision evidence (T19, D-55): AC-01 fixes the hire evidence as the existing
+  hash-chained audit pair `offer.accept` (`entity_type=offer`) / `hire.accepted`
+  (`entity_type=candidate`) with the shared `decision_evidence` payload (`offer_no`,
+  `candidate_id`, `employee_id`, `contract_id`, `scorecards[]`, `dissent_detected`) plus the
+  offer/candidate/employee domain events. Hiring has no policy `DecisionTrace` because the
+  policy engine is absence-only, and no table, API or migration is added. SPEC_VERSION `1.8.5`.
 - Correlation agent/LLM rollout (T25): agent preview, confirm and read audit rows now carry
   `correlation_id` and a per-call `agent_call_id`; a confirm uses the correlation stored in
   its single-use token, so preview/replay/consumed/expired calls keep the preview correlation.
