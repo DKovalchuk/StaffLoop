@@ -358,6 +358,11 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   session). The form validates server-side, checks CSRF and the idempotency key, calls
   `CreateCandidate` directly and redirects to a localized success flash; the board's empty
   columns link to the form. The read model exposes the open requisitions for the select.
+- Hiring CV profile (T17 slice C): a candidate card opens the CV profile panel with the parser
+  citations as page chips or an explicit manual marker, the offline notice instead of
+  "Parse CV", the F-10 manual form (current role, years, skills, notes) backed by the new
+  `AttachManualProfile` use case, and the degraded parse path. The panel is read-only once the
+  candidate leaves screening.
 
 ### Changed
 
