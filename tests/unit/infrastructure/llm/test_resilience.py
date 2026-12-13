@@ -5,6 +5,7 @@ from __future__ import annotations
 from uuid import uuid4
 
 import pytest
+from structlog.testing import capture_logs
 
 from staffloop.application.ports.llm import (
     LlmInvalidOutput,
@@ -128,3 +129,37 @@ def test_invalid_output_is_not_retried() -> None:
     with pytest.raises(LlmInvalidOutput):
         llm.complete(request())
     assert inner.calls == 1
+
+
+def test_log_llm_levels_carry_correlation_without_prompts_by_default() -> None:
+    correlation_id = uuid4()
+
+    def completion() -> LlmResult:
+        return LlmResult(payload={"ok": True}, provider="fake", model="m")
+
+    request = LlmRequest(
+        operation="nl_intake",
+        system_prompt="secret-system",
+        user_prompt="secret-user",
+        response_schema={"type": "object"},
+        request_id="llm-request-0001",
+        correlation_id=correlation_id,
+    )
+    with capture_logs() as logs:
+        ResilientLlm(FakeInner([completion()]), log_llm=0).complete(request)
+    assert [entry for entry in logs if entry["event"].startswith("llm.")] == []
+
+    with capture_logs() as logs:
+        ResilientLlm(FakeInner([completion()]), log_llm=1).complete(request)
+    call = next(entry for entry in logs if entry["event"] == "llm.call")
+    assert call["correlation_id"] == str(correlation_id)
+    assert call["request_id"] == "llm-request-0001"
+    assert "secret-system" not in str(call)
+    assert "secret-user" not in str(call)
+
+    with capture_logs() as logs:
+        ResilientLlm(FakeInner([completion()]), log_llm=2).complete(request)
+    prompt = next(entry for entry in logs if entry["event"] == "llm.prompt")
+    assert prompt["user_prompt"] == "secret-user"
+    assert prompt["correlation_id"] == str(correlation_id)
+    assert any(entry["event"] == "llm.completion" for entry in logs)

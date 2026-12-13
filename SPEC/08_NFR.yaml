@@ -138,7 +138,7 @@ observability:
   logs:
     format: json
     library: structlog
-    fields: [timestamp, level, version, request_id, trace_id, actor_id, action, outcome, duration_ms, error_code]
+    fields: [timestamp, level, version, request_id, correlation_id, trace_id, actor_id, action, outcome, duration_ms, error_code]
     pii: forbidden
     llm_prompts: LOG_LLM=0_by_default
   audit:

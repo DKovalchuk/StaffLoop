@@ -119,6 +119,19 @@ class ConfirmTokenService:
             uow.commit()
             return token
 
+    def lookup(self, *, raw_token: str, organization_id: UUID) -> ConfirmToken | None:
+        """Read a token by raw value without claiming it, for correlation lookup."""
+        try:
+            parse_confirm_token(raw_token)
+        except InvariantViolation:
+            return None
+        token_hash = confirm_token_hash(raw_token)
+        with self._uow_factory() as uow:
+            token = uow.confirm_tokens.find_by_hash(token_hash)
+        if token is None or token.organization_id != organization_id:
+            return None
+        return token
+
     def release(self, *, token_id: UUID) -> None:
         now = self._clock.now()
         with self._uow_factory() as uow:

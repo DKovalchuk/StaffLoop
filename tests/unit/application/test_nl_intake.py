@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 from datetime import datetime
 from pathlib import Path
+from uuid import uuid4
 from zoneinfo import ZoneInfo
 
 import pytest
@@ -71,3 +72,12 @@ def test_invalid_dates_degrade_to_the_form() -> None:
 def test_empty_text_is_rejected() -> None:
     with pytest.raises(ApplicationError):
         DraftLeaveFromText(FakeLlm(), clock=DEMO).execute(text="   ", locale="en")
+
+
+def test_correlation_id_is_forwarded_to_the_llm_request() -> None:
+    correlation_id = uuid4()
+    llm = FakeLlm(payload={})
+    DraftLeaveFromText(llm, clock=DEMO).execute(
+        text="leave", locale="en", correlation_id=correlation_id
+    )
+    assert llm.requests[0].correlation_id == correlation_id

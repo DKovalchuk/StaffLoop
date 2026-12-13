@@ -830,3 +830,159 @@ def test_generic_two_phase_protocol_replay_and_consumption(seeded: MigratedDb) -
         )
         assert consumed.status_code == 409
         assert consumed.json()["code"] == "confirm_token_consumed"
+
+
+def test_preview_and_confirm_share_correlation_with_distinct_agent_calls(
+    seeded: MigratedDb,
+) -> None:
+    grant_agent_administrator(seeded.engine)
+    correlation_id = uuid4()
+    with agent_client(seeded) as client:
+        owner_csrf = login(client, OWNER)
+        token = issue_token(
+            client, owner_csrf, user=EMPLOYEE, scopes=["employee"], key="agent-correlation-token"
+        )
+        token_id = UUID(str(token["token_view"]["id"]))
+        headers = {"Authorization": f"Bearer {token['token']}"}
+        arguments = {
+            "absence_type": "annual",
+            "start_date": "2026-09-07",
+            "end_date": "2026-09-09",
+            "reason": "agent correlation test",
+        }
+        dry = client.post(
+            "/api/v1/agent/tools/propose_leave",
+            json={"arguments": arguments, "dry_run": True},
+            headers={
+                **headers,
+                "X-Request-ID": "agent-preview-request-0001",
+                "X-Correlation-ID": str(correlation_id),
+            },
+        )
+        assert dry.status_code == 200, dry.text
+        preview = dry.json()
+        confirm = client.post(
+            "/api/v1/agent/tools/propose_leave",
+            json={
+                "arguments": arguments,
+                "dry_run": False,
+                "confirm_token": preview["confirm_token"],
+                "preview_hash": preview["preview_hash"],
+            },
+            headers={**headers, "Idempotency-Key": "agent-correlation-confirm-0001"},
+        )
+        assert confirm.status_code == 200, confirm.text
+        replay = client.post(
+            "/api/v1/agent/tools/propose_leave",
+            json={
+                "arguments": arguments,
+                "dry_run": False,
+                "confirm_token": preview["confirm_token"],
+                "preview_hash": preview["preview_hash"],
+            },
+            headers={**headers, "Idempotency-Key": "agent-correlation-confirm-0001"},
+        )
+        assert replay.status_code == 200, replay.text
+        consumed = client.post(
+            "/api/v1/agent/tools/propose_leave",
+            json={
+                "arguments": arguments,
+                "dry_run": False,
+                "confirm_token": preview["confirm_token"],
+                "preview_hash": preview["preview_hash"],
+            },
+            headers={**headers, "Idempotency-Key": "agent-correlation-confirm-0002"},
+        )
+        assert consumed.status_code == 409
+        assert consumed.json()["code"] == "confirm_token_consumed"
+
+    with seeded.engine.connect() as connection:
+        rows = (
+            connection.execute(
+                text(
+                    "SELECT action, correlation_id, error_code, after_state FROM audit_logs "
+                    "WHERE agent_token_id = :token AND action LIKE 'agent.propose_leave.%' "
+                    "ORDER BY chain_seq"
+                ),
+                {"token": token_id},
+            )
+            .mappings()
+            .all()
+        )
+    assert len(rows) == 4
+    assert {row["correlation_id"] for row in rows} == {correlation_id}
+    assert {row["action"] for row in rows} == {
+        "agent.propose_leave.preview",
+        "agent.propose_leave.confirm",
+    }
+    call_ids = {row["after_state"]["agent_call_id"] for row in rows}
+    assert len(call_ids) == 4
+    assert all(UUID(call_id) for call_id in call_ids)
+    assert all(row["after_state"]["tool"] == "propose_leave" for row in rows)
+    assert next(row for row in rows if row["error_code"])["error_code"] == (
+        "confirm_token_consumed"
+    )
+
+
+def test_expired_confirm_audit_keeps_the_preview_correlation(
+    seeded: MigratedDb,
+) -> None:
+    grant_agent_administrator(seeded.engine)
+    correlation_id = uuid4()
+    with agent_client(seeded) as client:
+        owner_csrf = login(client, OWNER)
+        token = issue_token(
+            client, owner_csrf, user=EMPLOYEE, scopes=["employee"], key="agent-expired-token"
+        )
+        token_id = UUID(str(token["token_view"]["id"]))
+        arguments = {
+            "absence_type": "annual",
+            "start_date": "2026-09-07",
+            "end_date": "2026-09-09",
+            "reason": "expired confirmation test",
+        }
+        preview_hash = sha256_hex({"preview": "expired"})
+        issued = ConfirmTokenService(
+            SqlUnitOfWorkFactory(seeded.engine),
+            clock=FixedClock(DEMO - timedelta(seconds=601)),
+        ).issue(
+            organization_id=ORG_ID,
+            tool="propose_leave",
+            arguments_hash=sha256_hex(arguments),
+            preview_hash=preview_hash,
+            agent_token_id=token_id,
+            subject_user_id=user_id(EMPLOYEE),
+            correlation_id=correlation_id,
+        )
+        response = client.post(
+            "/api/v1/agent/tools/propose_leave",
+            json={
+                "arguments": arguments,
+                "dry_run": False,
+                "confirm_token": issued.raw,
+                "preview_hash": f"sha256:{preview_hash}",
+            },
+            headers={
+                "Authorization": f"Bearer {token['token']}",
+                "Idempotency-Key": "agent-expired-confirm-0001",
+            },
+        )
+        assert response.status_code == 410
+        assert response.json()["code"] == "confirm_token_expired"
+
+    with seeded.engine.connect() as connection:
+        row = (
+            connection.execute(
+                text(
+                    "SELECT correlation_id, error_code, after_state FROM audit_logs "
+                    "WHERE agent_token_id = :token "
+                    "AND action = 'agent.propose_leave.confirm' ORDER BY chain_seq DESC LIMIT 1"
+                ),
+                {"token": token_id},
+            )
+            .mappings()
+            .one()
+        )
+    assert row["correlation_id"] == correlation_id
+    assert row["error_code"] == "confirm_token_expired"
+    assert UUID(row["after_state"]["agent_call_id"])

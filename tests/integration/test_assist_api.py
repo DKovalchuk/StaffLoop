@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import datetime
+from uuid import uuid4
 from zoneinfo import ZoneInfo
 
 import pytest
@@ -65,13 +66,16 @@ def request_count(engine: object) -> int:
 
 def test_offline_assist_returns_the_form_fallback(seeded: MigratedDb) -> None:
     before = request_count(seeded.engine)
+    correlation_id = uuid4()
     with assist_client(seeded) as client:
         login(client, EMPLOYEE)
         response = client.post(
             "/api/v1/me/requests/assist",
             json={"text": "I want annual leave from 10 to 12 August 2026.", "locale": "en"},
+            headers={"X-Correlation-ID": str(correlation_id)},
         )
         assert response.status_code == 200, response.text
+        assert response.headers["X-Correlation-ID"] == str(correlation_id)
         body = response.json()
         assert body["degraded"] is True
         assert body["form_hint"] == "structured_form"
@@ -86,7 +90,7 @@ def test_offline_assist_returns_the_form_fallback(seeded: MigratedDb) -> None:
         audit = (
             connection.execute(
                 text(
-                    "SELECT action, outcome, after_state FROM audit_logs "
+                    "SELECT action, outcome, after_state, correlation_id FROM audit_logs "
                     "WHERE action = 'ai.nl_intake' ORDER BY chain_seq DESC LIMIT 1"
                 )
             )
@@ -94,6 +98,7 @@ def test_offline_assist_returns_the_form_fallback(seeded: MigratedDb) -> None:
             .one()
         )
     assert audit["outcome"] == "success"
+    assert audit["correlation_id"] == correlation_id
     assert audit["after_state"]["degraded"] is True
 
 

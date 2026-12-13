@@ -280,6 +280,9 @@ audit_model:
     - entity_type
     - entity_id
     - request_id
+    - request_id_header
+    - correlation_id
+    - agent_call_id
     - trace_id
     - outcome
     - error_code

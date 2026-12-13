@@ -11,6 +11,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import date
 from typing import Literal
+from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 
@@ -101,6 +102,7 @@ class DraftLeaveFromText:
         text: str,
         locale: str = "ru",
         request_id: str | None = None,
+        correlation_id: UUID | None = None,
     ) -> DraftOutcome:
         normalized = text.strip()
         if not normalized:
@@ -115,6 +117,7 @@ class DraftLeaveFromText:
             response_schema=NL_RESPONSE_SCHEMA,
             locale=locale,
             request_id=request_id,
+            correlation_id=correlation_id,
             max_output_tokens=512,
         )
         try:
