@@ -2328,7 +2328,7 @@ def test_seed_reuses_existing_document_and_absence_ids(migrated_db: MigratedDb) 
                     "572903e7c8f1616787654a78a06e0ed18d05788e4b556f5d1c1429bb21179e35"
                 ),
                 status="draft",
-                doc_number="ORD-2026-041",
+                doc_number="ORD-2026-0041",
                 employee_id=existing_employee,
                 request_id=existing_request,
             )
@@ -2359,7 +2359,7 @@ def test_seed_reuses_existing_document_and_absence_ids(migrated_db: MigratedDb) 
         document = connection.execute(
             text(
                 "SELECT id, template_id, sha256, storage_key FROM documents "
-                "WHERE doc_number = 'ORD-2026-041'"
+                "WHERE doc_number = 'ORD-2026-0041'"
             )
         ).one()
         absence = connection.execute(
@@ -2373,7 +2373,7 @@ def test_seed_reuses_existing_document_and_absence_ids(migrated_db: MigratedDb) 
     assert document.id == existing_document
     assert document.template_id == existing_template
     assert document.sha256 == "0273610eccb320884bbb950fe8b141a8065b5d4267103d46657e30efdd8b22b8"
-    assert document.storage_key == "var/documents/2026/ORD-2026-041-ro.docx"
+    assert document.storage_key == "var/documents/2026/ORD-2026-0041-ro.docx"
     assert absence.id == existing_absence
     assert absence.document_id == existing_document
     assert absence.status == "active"

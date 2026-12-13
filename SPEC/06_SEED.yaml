@@ -3359,7 +3359,7 @@ seed:
     submitted_at: '2026-03-10T09:00:00+03:00'
     decided_at: '2026-03-11T10:00:00+03:00'
     materialized_at: '2026-03-11T10:05:00+03:00'
-    decision_note: Approved by director order ORD-2026-041.
+    decision_note: Approved by director order ORD-2026-0041.
   - id: 14000000-0000-4000-8000-000000000007
     organization_id: 01000000-0000-4000-8000-000000000001
     request_no: REQ-2026-0007
@@ -3515,7 +3515,7 @@ seed:
     updated_at: '2026-06-01T00:00:00Z'
     version: 0
     decided_at: '2026-03-11T10:00:00+03:00'
-    comment: Approved by employer order ORD-2026-041.
+    comment: Approved by employer order ORD-2026-0041.
   document_templates:
   - id: 20000000-0000-4000-8000-000000000001
     organization_id: 01000000-0000-4000-8000-000000000001
@@ -3790,12 +3790,12 @@ seed:
     template_version: 1
     template_sha256: 572903e7c8f1616787654a78a06e0ed18d05788e4b556f5d1c1429bb21179e35
     status: generated
-    doc_number: ORD-2026-041
+    doc_number: ORD-2026-0041
     issued_on: '2026-03-31'
     employee_id: 06000000-0000-4000-8000-000000000002
     request_id: 14000000-0000-4000-8000-000000000006
-    file_name: ORD-2026-041-ro.docx
-    storage_key: var/documents/2026/ORD-2026-041-ro.docx
+    file_name: ORD-2026-0041-ro.docx
+    storage_key: var/documents/2026/ORD-2026-0041-ro.docx
     mime_type: application/vnd.openxmlformats-officedocument.wordprocessingml.document
     size_bytes: 48213
     sha256: 0273610eccb320884bbb950fe8b141a8065b5d4267103d46657e30efdd8b22b8
