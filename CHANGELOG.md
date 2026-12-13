@@ -353,6 +353,11 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   content; a candidate whose requisition is closed renders read-only with the reason. The read
   model extends `ListCandidates` without changing the `/api/v1/hr/candidates` JSON response.
   F-09 candidate creation and the CV profile land in the follow-up T17 slices.
+- Hiring candidate creation (T17 slice B2): F-09 on `/hr/candidates` with first name, last
+  name, email, source, an open requisition and an optional phone (the locale comes from the
+  session). The form validates server-side, checks CSRF and the idempotency key, calls
+  `CreateCandidate` directly and redirects to a localized success flash; the board's empty
+  columns link to the form. The read model exposes the open requisitions for the select.
 
 ### Changed
 
