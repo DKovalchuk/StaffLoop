@@ -8,6 +8,7 @@ live in the domain so that the application, the renderer and the tests cannot dr
 from __future__ import annotations
 
 import re
+from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import date, datetime
 from enum import StrEnum
@@ -266,3 +267,88 @@ class Document(AggregateRoot[UUID]):
                 payload={"doc_number": self.doc_number, "reason": reason},
             )
         )
+
+
+@dataclass(eq=False, kw_only=True)
+class DocumentTemplate(AggregateRoot[UUID]):
+    """One versioned, locale-specific reviewed template (SPEC/16 §2)."""
+
+    organization_id: UUID
+    family: DocumentFamily
+    locale: str
+    template_version: int
+    storage_key: str
+    file_name: str
+    sha256: str
+    fields: Mapping[str, object]
+    published_at: datetime
+    created_at: datetime
+    updated_at: datetime
+    is_active: bool = True
+    retired_at: datetime | None = None
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.family, DocumentFamily):
+            raise InvariantViolation("document_template.family.invalid")
+        if self.locale not in DOCUMENT_LOCALES:
+            raise InvariantViolation("document_template.locale.invalid")
+        if not isinstance(self.template_version, int) or self.template_version < 1:
+            raise InvariantViolation("document_template.version.invalid")
+        _require_hash(self.sha256, "document_template.sha256.invalid")
+        if not self.storage_key.strip() or not self.file_name.strip():
+            raise InvariantViolation("document_template.storage.invalid")
+        if not isinstance(self.fields, Mapping):
+            raise InvariantViolation("document_template.fields.invalid")
+        for value, code in (
+            (self.published_at, "document_template.published_at.naive"),
+            (self.created_at, "document_template.created_at.naive"),
+            (self.updated_at, "document_template.updated_at.naive"),
+        ):
+            _require_aware(value, code)
+        if self.retired_at is not None:
+            _require_aware(self.retired_at, "document_template.retired_at.naive")
+
+    @classmethod
+    def register(
+        cls,
+        *,
+        id: UUID,
+        organization_id: UUID,
+        family: DocumentFamily,
+        locale: str,
+        template_version: int,
+        storage_key: str,
+        file_name: str,
+        sha256: str,
+        fields: Mapping[str, object],
+        published_at: datetime,
+        created_at: datetime,
+        updated_at: datetime,
+    ) -> DocumentTemplate:
+        return cls(
+            id=id,
+            organization_id=organization_id,
+            family=family,
+            locale=locale,
+            template_version=template_version,
+            storage_key=storage_key,
+            file_name=file_name,
+            sha256=sha256,
+            fields=dict(fields),
+            published_at=published_at,
+            created_at=created_at,
+            updated_at=updated_at,
+        )
+
+    @classmethod
+    def reconstitute(cls, **fields: object) -> DocumentTemplate:
+        fields.pop("_events", None)
+        return cls(**fields)  # type: ignore[arg-type]
+
+    def retire(self, *, now: datetime) -> None:
+        if not self.is_active:
+            raise InvariantViolation("document_template.retire.status")
+        self.is_active = False
+        self.retired_at = now
+        self.updated_at = now
+        self.version += 1
