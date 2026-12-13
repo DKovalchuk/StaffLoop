@@ -240,6 +240,17 @@ def candidate_board_view(
         "scorecard_state": state,
         "scorecards_done": submitted,
         "scorecards_total": total,
+        "interview_id": str(latest.id) if latest is not None else None,
+        "interview_scheduled_at": (
+            latest.scheduled_at.isoformat()
+            if latest is not None and latest.scheduled_at is not None
+            else None
+        ),
+        "interview_mode": latest.mode.value if latest is not None else None,
+        "interview_duration_minutes": (latest.duration_minutes if latest is not None else 0),
+        "interview_interviewer_ids": (
+            [str(item) for item in latest.interviewer_employee_ids] if latest is not None else []
+        ),
         "profile": cv_profile_view(candidate.cv_profile),
     }
 

@@ -406,6 +406,12 @@ class ListCandidates(HiringUseCase):
                             for summary in summaries.values()
                             if summary.is_open
                         ],
+                        "interviewers": [
+                            {"value": option.value, "label": option.label}
+                            for option in uow.candidates.interviewer_options(
+                                organization_id=actor.organization_id
+                            )
+                        ],
                     }
                 self._audit(
                     uow,

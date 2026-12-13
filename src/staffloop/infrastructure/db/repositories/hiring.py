@@ -347,6 +347,23 @@ class SqlCandidateRepository:
         ).all()
         return {row[0]: int(row[1]) for row in rows}
 
+    def interviewer_options(self, *, organization_id: UUID) -> tuple[HiringOption, ...]:
+        rows = self._session.execute(
+            sa.select(employees.c.id, people.c.first_name, people.c.last_name)
+            .join(people, people.c.id == employees.c.person_id)
+            .where(
+                employees.c.organization_id == organization_id,
+                employees.c.status.in_(
+                    (EmployeeStatus.ACTIVE.value, EmployeeStatus.ON_LEAVE.value)
+                ),
+            )
+            .order_by(people.c.last_name, people.c.first_name)
+        ).all()
+        return tuple(
+            HiringOption(value=str(row.id), label=f"{row.first_name} {row.last_name}")
+            for row in rows
+        )
+
     def add(self, candidate: Candidate) -> None:
         self._session.execute(sa.insert(candidates).values(**candidate_to_row(candidate)))
         for interview in candidate.interviews:
