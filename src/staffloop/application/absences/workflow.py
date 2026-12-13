@@ -1307,7 +1307,6 @@ class RecordSickLeave(_WorkflowUseCase):
             )
             return result
 
-
     def preview(
         self,
         *,
@@ -1371,6 +1370,7 @@ class RecordSickLeave(_WorkflowUseCase):
             payload["facts_hash"] = trace.facts.facts_hash
             payload["policy_version"] = trace.policy_version
             return payload
+
 
 class DecideRequest(_WorkflowUseCase):
     """Approve, reject or veto one request with SoD and subtree checks."""
@@ -1800,8 +1800,7 @@ def leave_preview_payload(assembled: Any, trace: Any) -> dict[str, object]:
             "alternatives": trace.alternatives.to_payload()["items"],
             "warnings": [],
             "required_documents": sorted(
-                str(item)
-                for item in _iterable(assembled.snapshot.value("document.missing_types"))
+                str(item) for item in _iterable(assembled.snapshot.value("document.missing_types"))
             ),
         },
         "balance_after": float(balance_after),

@@ -28,9 +28,7 @@ from staffloop.application.ports.identity import ApplicationError, UnitOfWorkFac
 from staffloop.core.clock import Clock
 from staffloop.domain.absences.absence_type import AbsenceUnit
 
-LeaveCode = Literal[
-    "annual", "unpaid", "maternity", "parental_paid", "parental_unpaid", "time_off"
-]
+LeaveCode = Literal["annual", "unpaid", "maternity", "parental_paid", "parental_unpaid", "time_off"]
 
 
 class ProposeLeaveInput(BaseModel):
@@ -117,9 +115,7 @@ class _LeaveTool(AgentTool):
             raise ApplicationError("forbidden", status=403)
 
     @staticmethod
-    def _preview(
-        payload: dict[str, object], *, warnings: tuple[str, ...] = ()
-    ) -> ToolPreview:
+    def _preview(payload: dict[str, object], *, warnings: tuple[str, ...] = ()) -> ToolPreview:
         facts_hash = payload.pop("facts_hash", None)
         policy_version = payload.pop("policy_version", None)
         trace = payload.pop("trace", None)
@@ -365,4 +361,3 @@ def _next_actions(status: str) -> list[str]:
         "needs_doc": ["upload_document"],
         "rejected": ["review_reasons"],
     }.get(status, [])
-
