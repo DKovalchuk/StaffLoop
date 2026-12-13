@@ -111,10 +111,15 @@ class BuildPayrollExport:
         period_month: date,
         kind: ExportKind,
         calendar: HolidayCalendar,
+        org_unit_id: UUID | None = None,
     ) -> PayrollExport:
         period = borderou_period(period_month)
         with self._uow_factory() as uow:
-            rows = uow.payroll_read.rows(organization_id=organization_id, period_month=period)
+            rows = uow.payroll_read.rows(
+                organization_id=organization_id,
+                period_month=period,
+                org_unit_id=org_unit_id,
+            )
         if kind is ExportKind.BORDEROU:
             lines = [_borderou_line(row) for row in rows]
             header: Sequence[str] = BORDEROU_HEADER
