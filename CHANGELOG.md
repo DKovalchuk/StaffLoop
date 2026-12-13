@@ -8,6 +8,12 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Documents end to end (T10): deterministic DOCX rendering, `Document` aggregate and gap-free
+  numbering, 12 templates and registry, immutable `var/documents` storage, authorized download,
+  employee dossier ZIP with manifest/audit, pontaj/borderou CSV exports, and offer/CIM documents
+  in the hiring responses. AC-11 acceptance covers all four families × three locales, the
+  translation notice and the dossier manifest. The seeded `ORD-2026-0041` artifact file and the
+  idempotency replay body remain follow-ups.
 - Documents (T10): 12 DOCX templates (offer/cim/ordin/adeverinta × ro/ru/en) with the
   field-map contract, deterministic ZIP packaging, a manifest with artifact SHA-256 values and
   `make documents-hash`. The seeded `ordin`/`ro` template hash now matches the real artifact;
