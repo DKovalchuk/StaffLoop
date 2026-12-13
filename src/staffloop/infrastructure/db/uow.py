@@ -41,6 +41,7 @@ from staffloop.infrastructure.db.repositories.offboarding import (
     SqlNoticeRuleRepository,
     SqlOffboardingRepository,
 )
+from staffloop.infrastructure.db.repositories.offboarding_read import SqlOffboardingReadModel
 from staffloop.infrastructure.db.repositories.outbox import SqlOutboxRepository
 from staffloop.infrastructure.db.repositories.payroll import SqlPayrollRepository
 from staffloop.infrastructure.db.repositories.reference import SqlReferenceRepository
@@ -88,6 +89,7 @@ class SqlUnitOfWork:
         self.absence_types = SqlAbsenceTypeRepository(self._session)
         self.request_read = SqlRequestReadModel(self._session)
         self.offboarding = SqlOffboardingRepository(self._session)
+        self.offboarding_read = SqlOffboardingReadModel(self._session)
         self.notice_rules = SqlNoticeRuleRepository(self._session)
         self.compensation_rules = SqlCompensationRuleRepository(self._session)
         self.cabinet_read = SqlCabinetReadModel(self._session)

@@ -1,0 +1,74 @@
+{% from "components/icon.html" import icon %}
+{% from "components/ui.html" import offboarding_status %}
+
+<section class="card offboarding-case" id="offboarding-case" data-testid="offboarding-case">
+  <div class="card__head">
+    <div>
+      <p class="eyebrow">{{ t("offboarding.case.title") }}</p>
+      <h2 class="card__title">{{ selected.employee_name or selected.employee_id }}</h2>
+    </div>
+    {{ offboarding_status(selected.status, t) }}
+  </div>
+
+  <ol class="case-timeline" aria-label="{{ t('offboarding.case.timeline') }}">
+    {% for step in selected.timeline %}
+      <li class="case-timeline__step is-{{ step.state }}">
+        <span class="case-timeline__dot" aria-hidden="true"></span>
+        <span>{{ t("offboarding.status." ~ step.status) }}</span>
+      </li>
+    {% endfor %}
+  </ol>
+
+  <dl class="case-facts">
+    <div><dt>{{ t("offboarding.table.trigger") }}</dt><dd>{{ t("offboarding.trigger." ~ selected.trigger) }}</dd></div>
+    <div><dt>{{ t("offboarding.table.notice_start") }}</dt><dd>{{ fmt.date_long(selected.notice_start_date) }}</dd></div>
+    <div><dt>{{ t("offboarding.case.last_working_day") }}</dt><dd>{{ fmt.date_long(selected.last_working_day) }}</dd></div>
+    <div><dt>{{ t("offboarding.case.access_revocation") }}</dt><dd>{{ fmt.date_long(selected.access_revocation_date) }}</dd></div>
+    <div><dt>{{ t("offboarding.case.pending_requests") }}</dt><dd>{{ selected.pending_requests }}</dd></div>
+    {% if selected.withdrawal_deadline %}
+      <div><dt>{{ t("offboarding.case.withdrawal_deadline") }}</dt><dd>{{ fmt.date_long(selected.withdrawal_deadline) }}</dd></div>
+    {% endif %}
+  </dl>
+
+  <div class="case-columns">
+    <section class="case-panel" aria-labelledby="notice-title">
+      <h3 id="notice-title" class="case-panel__title">{{ t("offboarding.case.notice") }}</h3>
+      <dl class="case-facts case-facts--compact">
+        <div><dt>{{ t("offboarding.case.notice_days") }}</dt><dd>{{ selected.notice.notice_days }}</dd></div>
+        <div><dt>{{ t("offboarding.case.notice_rule") }}</dt><dd><code>{{ selected.notice.notice_rule }}</code></dd></div>
+        <div><dt>{{ t("offboarding.case.last_working_day") }}</dt><dd>{{ fmt.date_long(selected.last_working_day) }}</dd></div>
+      </dl>
+    </section>
+    <section class="case-panel" aria-labelledby="compensation-title">
+      <h3 id="compensation-title" class="case-panel__title">{{ t("offboarding.case.compensation") }}</h3>
+      <dl class="case-facts case-facts--compact">
+        <div><dt>{{ t("offboarding.case.unused_days") }}</dt><dd>{{ fmt.decimal(selected.compensation.unused_leave_days) }}</dd></div>
+        <div><dt>{{ t("offboarding.case.amount") }}</dt><dd>{{ fmt.money(selected.compensation.amount.amount, selected.compensation.amount.currency) }}</dd></div>
+        <div><dt>{{ t("offboarding.case.policy") }}</dt><dd><code>{{ selected.compensation.policy_id }}</code> · v{{ selected.compensation.policy_version }}</dd></div>
+      </dl>
+      <p class="field__hint">{{ t("offboarding.case.money_out_of_scope") }}</p>
+    </section>
+  </div>
+
+  {% if selected.status == "archived" %}
+    <div class="alert alert--success" role="status">
+      <span class="alert__icon">{{ icon("check", 18) }}</span>
+      <div><p class="alert__text">{{ t("offboarding.case.archived_note") }}</p></div>
+    </div>
+  {% elif selected.status == "cancelled" %}
+    <div class="alert alert--warning" role="status">
+      <span class="alert__icon">{{ icon("alert", 18) }}</span>
+      <div><p class="alert__text">{{ t("offboarding.case.cancelled_note") }}</p></div>
+    </div>
+  {% endif %}
+
+  <section class="case-panel" aria-labelledby="checklist-title">
+    <h3 id="checklist-title" class="case-panel__title">
+      {{ t("offboarding.case.checklist") }}
+      <span class="muted">{{ selected.progress_done }}/{{ selected.progress_total }}</span>
+    </h3>
+    {% with tasks = selected.checklist, case_item = selected %}
+      {% include "partials/offboarding/tasks.html" %}
+    {% endwith %}
+  </section>
+</section>

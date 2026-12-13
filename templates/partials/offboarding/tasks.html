@@ -1,0 +1,63 @@
+{% from "components/icon.html" import icon %}
+{% from "components/ui.html" import task_status %}
+
+{% for task in tasks %}
+  <article class="task-row" data-testid="task-{{ task.id }}">
+    <div class="task-row__head">
+      <div>
+        <p class="task-row__title">
+          {% if task.title_key %}{{ t(task.title_key) }}{% else %}{{ task.title }}{% endif %}
+        </p>
+        <p class="task-row__meta">
+          {{ t("offboarding.case.owner") }}: {{ task.assignee_name or "—" }}
+          <span aria-hidden="true">·</span>
+          {{ t("offboarding.case.due") }}: {{ fmt.date_short(task.due_at) }}
+        </p>
+      </div>
+      <div class="task-row__status">
+        {{ task_status(task.status, t) }}
+        {% if task.overdue %}<span class="chip chip--danger">{{ t("offboarding.case.overdue") }}</span>{% endif %}
+      </div>
+    </div>
+
+    {% if task.can_complete %}
+      <form class="stack task-form" method="post"
+            action="/hr/offboarding/{{ case_item.id }}/tasks/{{ task.id }}/complete"
+            hx-post="/hr/offboarding/{{ case_item.id }}/tasks/{{ task.id }}/complete"
+            hx-target="#offboarding-board" hx-swap="outerHTML"
+            data-testid="task-form-{{ task.id }}">
+        <input type="hidden" name="_csrf" value="{{ csrf_token }}">
+        <input type="hidden" name="_idempotency_key" value="{{ task.idempotency_key }}">
+        <input type="hidden" name="expected_version" value="{{ task.version }}">
+        <div class="field-row">
+          <div class="field">
+            <label class="field__label" for="evidence-kind-{{ task.id }}">{{ t("offboarding.case.evidence_kind") }}</label>
+            <select class="select" id="evidence-kind-{{ task.id }}" name="evidence_kind" required>
+              {% for kind in ("note", "document", "signature") %}
+                <option value="{{ kind }}">{{ t("offboarding.evidence." ~ kind) }}</option>
+              {% endfor %}
+            </select>
+          </div>
+          <div class="field">
+            <label class="field__label" for="document-id-{{ task.id }}">{{ t("offboarding.case.document_id") }} <span class="muted">({{ t("common.label.optional") }})</span></label>
+            <input class="input" id="document-id-{{ task.id }}" name="document_id" type="text" autocomplete="off">
+          </div>
+        </div>
+        <div class="field">
+          <label class="field__label" for="evidence-note-{{ task.id }}">{{ t("offboarding.case.evidence_note") }}</label>
+          <textarea class="textarea" id="evidence-note-{{ task.id }}" name="evidence_note" rows="2" maxlength="2000"></textarea>
+        </div>
+        <button class="btn btn--primary btn--small" type="submit">{{ t("offboarding.case.complete") }}</button>
+      </form>
+    {% elif task.status == "done" %}
+      <p class="field__hint">
+        {{ t("offboarding.case.completed_at") }}
+        {{ fmt.datetime(task.completed_at) }}{% if task.completed_by_user_id %} · {{ t("offboarding.case.completed_by") }} {{ task.completed_by_name or task.completed_by_user_id }}{% endif %}
+      </p>
+    {% else %}
+      <p class="field__hint">{{ t("offboarding.case.not_assigned") }}</p>
+    {% endif %}
+  </article>
+{% else %}
+  <p class="field__hint">{{ t("offboarding.case.no_tasks") }}</p>
+{% endfor %}

@@ -1,5 +1,5 @@
 {% from "components/icon.html" import icon %}
-{% from "components/ui.html" import request_status, empty_state %}
+{% from "components/ui.html" import request_status, empty_state, offboarding_status %}
 
 <div class="page-head">
   <div>
@@ -48,6 +48,31 @@
       <a class="btn btn--secondary btn--small" href="/requests/{{ result.request.id }}/trace">{{ t("requests.result.trace") }}</a>
       <a class="btn btn--ghost btn--small" href="/me/requests">{{ t("requests.result.close") }}</a>
     </div>
+  </section>
+{% endif %}
+
+{% if resignation_case %}
+  <section id="resignation-result" class="card result-card" data-testid="resignation-result" aria-labelledby="resignation-result-title">
+    <div class="card__head">
+      <h2 id="resignation-result-title" class="card__title">{{ t("resignation.result.title") }}</h2>
+      {{ offboarding_status(resignation_case.status, t) }}
+    </div>
+    <div class="result-grid">
+      <dl class="result-meta">
+        <div><dt>{{ t("resignation.result.notice") }}</dt><dd>{{ resignation_case.notice.notice_days }}</dd></div>
+        <div><dt>{{ t("resignation.result.last_day") }}</dt><dd>{{ fmt.date_long(resignation_case.last_working_day) }}</dd></div>
+        <div><dt>{{ t("resignation.result.compensation") }}</dt><dd>{{ fmt.decimal(resignation_case.compensation.unused_leave_days) }}</dd></div>
+        {% if resignation_case.withdrawal_deadline %}
+          <div><dt>{{ t("offboarding.case.withdrawal_deadline") }}</dt><dd>{{ fmt.date_long(resignation_case.withdrawal_deadline) }}</dd></div>
+        {% endif %}
+      </dl>
+    </div>
+    <p class="field__hint">{{ t("resignation.result.withdrawal") }}</p>
+    {% if resignation_case.status == "cancelled" %}
+      <div class="alert alert--warning" role="status"><div><p class="alert__text">{{ t("offboarding.case.cancelled_note") }}</p></div></div>
+    {% elif resignation_case.status in ("terminated", "archived") %}
+      <div class="alert alert--success" role="status"><div><p class="alert__text">{{ t("offboarding.case.archived_note") }}</p></div></div>
+    {% endif %}
   </section>
 {% endif %}
 
@@ -101,4 +126,14 @@
     <p class="alert__text">{% if has_employee %}{{ t("requests.no_self_service_hint") }}{% else %}{{ t("requests.no_employee_hint") }}{% endif %}</p>
   </div>
 </div>
+{% endif %}
+
+{% if resignation.can_resign %}
+  <section id="resignation" class="card" data-testid="resignation-form-section" aria-labelledby="resignation-title">
+    <div class="card__head">
+      <h2 id="resignation-title" class="card__title">{{ t("resignation.form.title") }}</h2>
+      {{ icon("exit", 18) }}
+    </div>
+    {% include "partials/requests/resignation_form.html" %}
+  </section>
 {% endif %}

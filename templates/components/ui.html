@@ -33,6 +33,30 @@
   {{ chip(t("status.absence." ~ status), tones.get(status, "neutral")) }}
 {%- endmacro %}
 
+
+{% macro offboarding_status(status, t) -%}
+  {%- set tones = {
+    "initiated": "info",
+    "notice_running": "warning",
+    "handover": "info",
+    "settled": "info",
+    "terminated": "success",
+    "archived": "neutral",
+    "cancelled": "danger"
+  } -%}
+  {{ chip(t("offboarding.status." ~ status), tones.get(status, "neutral")) }}
+{%- endmacro %}
+
+{% macro task_status(status, t) -%}
+  {%- set tones = {
+    "pending": "neutral",
+    "in_progress": "info",
+    "done": "success",
+    "blocked": "danger"
+  } -%}
+  {{ chip(t("offboarding.task_status." ~ status), tones.get(status, "neutral")) }}
+{%- endmacro %}
+
 {% macro empty_state(title, hint=None, action_href=None, action_label=None, icon_name="inbox") -%}
 <div class="empty">
   <span class="empty__icon">{{ icon(icon_name, 28) }}</span>

@@ -105,10 +105,17 @@ class RequestRepository(Protocol):
     ) -> tuple[Request, ...]: ...
 
 
+class OffboardingReadModel(Protocol):
+    def employee_names(self, employee_ids: Sequence[UUID]) -> Mapping[UUID, str]: ...
+
+    def user_names(self, user_ids: Sequence[UUID]) -> Mapping[UUID, str]: ...
+
+
 class OffboardingUnitOfWork(Protocol):
     """One transaction for the offboarding use cases."""
 
     offboarding: OffboardingRepository
+    offboarding_read: OffboardingReadModel
     notice_rules: NoticeRuleRepository
     compensation_rules: CompensationRuleRepository
     agent_tokens: AgentTokenRepository

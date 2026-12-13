@@ -46,6 +46,7 @@ _NAV_DEFS: tuple[tuple[str, str, str, frozenset[str], str], ...] = (
     ("nav.profile", "/me/profile", "user", ALL_ROLES, "nav.group.workspace"),
     ("nav.directory", "/directory", "users", ALL_ROLES, "nav.group.workspace"),
     ("nav.requests", "/me/requests", "file", EMPLOYEE_ROLES, "nav.group.workspace"),
+    ("nav.offboarding", "/hr/offboarding", "exit", frozenset({"hr", "director"}), "nav.group.team"),
     ("nav.calendar", "/me/calendar", "calendar", EMPLOYEE_ROLES, "nav.group.workspace"),
     ("nav.schedule", "/me/schedule", "clock", EMPLOYEE_ROLES, "nav.group.workspace"),
     ("nav.inbox", "/manager/inbox", "inbox", MANAGER_ROLES, "nav.group.team"),
