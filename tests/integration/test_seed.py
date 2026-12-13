@@ -24,6 +24,7 @@ from staffloop.bootstrap.seed.personas import (
     MGMT_UNIT_ID,
     ORG_ID,
     ROLE_IDS,
+    TECH_UNIT_ID,
     USERS_ROWS,
     person_id,
     user_id,
@@ -67,7 +68,7 @@ def count(engine: object, table: str) -> int:
 def test_seed_loads_identity_rbac_and_reference_data(migrated_db: MigratedDb) -> None:
     report = seed_all(migrated_db.engine)
 
-    assert report.version == "2.2.0"
+    assert report.version == "2.3.0"
     assert report.users == 14
     assert report.auth_identities == 14
     assert report.assignments == 14
@@ -80,7 +81,7 @@ def test_seed_loads_identity_rbac_and_reference_data(migrated_db: MigratedDb) ->
     assert report.delegation_rules == 1
 
     assert count(migrated_db.engine, "organizations") == 1
-    assert count(migrated_db.engine, "org_units") == 4
+    assert count(migrated_db.engine, "org_units") == 5
     assert count(migrated_db.engine, "people") == 17
     assert count(migrated_db.engine, "users") == 14
     assert count(migrated_db.engine, "auth_identities") == 14
@@ -130,8 +131,11 @@ def test_seed_loads_identity_rbac_and_reference_data(migrated_db: MigratedDb) ->
         maternity_verify = connection.execute(
             text("SELECT verify FROM absence_types WHERE code = 'maternity'")
         ).scalar_one()
+        technology = connection.execute(
+            text("SELECT id, parent_id, name, unit_type, path FROM org_units WHERE code = 'TECH'")
+        ).one()
 
-    assert demo.seed_version == "2.2.0"
+    assert demo.seed_version == "2.3.0"
     assert demo.clock_instant == datetime(2026, 6, 15, 6, 0, tzinfo=UTC)
     assert demo.seed_slice == "identity_rbac_employment_absences_hiring"
     assert hr.status == "disabled"
@@ -147,6 +151,11 @@ def test_seed_loads_identity_rbac_and_reference_data(migrated_db: MigratedDb) ->
     assert delegation.reason_code == "maternity_leave"
     assert delegation.starts_at == datetime(2026, 4, 1, 21, 0, tzinfo=UTC)
     assert maternity_verify is True
+    assert technology.id == TECH_UNIT_ID
+    assert technology.parent_id == MGMT_UNIT_ID
+    assert technology.name == "Technology"
+    assert technology.unit_type == "department"
+    assert technology.path == f"/{MGMT_UNIT_ID}/{TECH_UNIT_ID}/"
 
 
 def test_seed_is_idempotent_and_preserves_the_demo_clock(migrated_db: MigratedDb) -> None:
@@ -297,7 +306,7 @@ def test_demo_reset_restores_the_seed(migrated_db: MigratedDb) -> None:
     assert count(migrated_db.engine, "accrual_rules") == 3
     assert count(migrated_db.engine, "delegation_rules") == 1
     assert count(migrated_db.engine, "work_schedules") == 3
-    assert count(migrated_db.engine, "positions") == 13
+    assert count(migrated_db.engine, "positions") == 14
     assert count(migrated_db.engine, "employees") == 13
     assert count(migrated_db.engine, "employment_contracts") == 13
     assert count(migrated_db.engine, "leave_balances") == 15
@@ -1151,9 +1160,9 @@ def test_seed_loads_schedules_and_positions(migrated_db: MigratedDb) -> None:
     report = seed_all(migrated_db.engine)
 
     assert report.work_schedules == 3
-    assert report.positions == 13
+    assert report.positions == 14
     assert count(migrated_db.engine, "work_schedules") == 3
-    assert count(migrated_db.engine, "positions") == 13
+    assert count(migrated_db.engine, "positions") == 14
     assert count(migrated_db.engine, "employees") == 13
     assert count(migrated_db.engine, "employment_contracts") == 13
     assert count(migrated_db.engine, "leave_balances") == 15
@@ -1195,12 +1204,14 @@ def test_seed_loads_schedules_and_positions(migrated_db: MigratedDb) -> None:
     assert schedules_by_code["SCH-PT-0-5"].fte == Decimal("0.50")
 
     positions_by_code = {row.code: row for row in positions}
-    assert len(positions_by_code) == 13
+    assert len(positions_by_code) == 14
     assert positions_by_code["POS-001"].is_manager is True
     assert positions_by_code["POS-003"].fte == Decimal("0.50")
     assert positions_by_code["POS-003"].schedule_code == "SCH-PT-0-5"
     assert positions_by_code["POS-007"].schedule_code == "SCH-ROT-2-2"
     assert positions_by_code["POS-013"].unit_code == "FIN"
+    assert positions_by_code["POS-014"].unit_code == "TECH"
+    assert positions_by_code["POS-014"].is_manager is False
 
 
 def test_schedules_and_positions_match_spec_06(migrated_db: MigratedDb) -> None:
@@ -1217,7 +1228,7 @@ def test_schedules_and_positions_match_spec_06(migrated_db: MigratedDb) -> None:
         }
 
     assert len(actual["work_schedules"]) == 3
-    assert len(actual["positions"]) == 13
+    assert len(actual["positions"]) == 14
     for table, key in (("work_schedules", "id"), ("positions", "id")):
         _assert_rows_match_spec(
             [dict(row) for row in actual[table]],
@@ -1321,7 +1332,7 @@ def test_seed_reuses_existing_schedule_and_position_ids(migrated_db: MigratedDb)
     assert position.id == existing_position
     assert position.default_schedule_id == existing_schedule
     assert count(migrated_db.engine, "work_schedules") == 3
-    assert count(migrated_db.engine, "positions") == 13
+    assert count(migrated_db.engine, "positions") == 14
 
 
 def test_seed_loads_employees_and_contracts(migrated_db: MigratedDb) -> None:
@@ -1375,11 +1386,15 @@ def test_seed_loads_employees_and_contracts(migrated_db: MigratedDb) -> None:
     assert employee.termination_date.isoformat() == "2026-06-22"
     assert employee.termination_reason == "resignation"
     assert employee.current_contract_id is not None
-    assert {row.code: str(row.manager_employee_id) for row in managers} == {
+    assert {
+        row.code: str(row.manager_employee_id) if row.manager_employee_id else None
+        for row in managers
+    } == {
         "DOCS": "06000000-0000-4000-8000-000000000004",
         "FIN": "06000000-0000-4000-8000-000000000011",
         "HRADM": "06000000-0000-4000-8000-000000000002",
         "MGMT": "06000000-0000-4000-8000-000000000001",
+        "TECH": None,
     }
     assert len(contracts) == 13
     assert all(row.is_current for row in contracts)

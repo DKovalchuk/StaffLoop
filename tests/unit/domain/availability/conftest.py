@@ -1,6 +1,6 @@
 """Shared fixtures for the availability engine tests.
 
-The dates and schedule values mirror ``SPEC/06_SEED.yaml`` (seed version ``2.2.0``) and
+The dates and schedule values mirror ``SPEC/06_SEED.yaml`` (seed version ``2.3.0``) and
 ``SPEC/14_AVAILABILITY.md`` §13. Only synthetic employees and organisation units appear.
 """
 

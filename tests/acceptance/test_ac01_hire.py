@@ -49,8 +49,8 @@ pytestmark = pytest.mark.acceptance
 LOCAL = ZoneInfo("Europe/Chisinau")
 CLOCK = FixedClock(datetime(2026, 6, 2, 10, 0, tzinfo=LOCAL))
 ORG_ID = UUID("01000000-0000-4000-8000-000000000001")
-DOCS_UNIT_ID = UUID("02000000-0000-4000-8000-000000000003")
-POSITION_ID = UUID("03000000-0000-4000-8000-000000000004")
+TECH_UNIT_ID = UUID("02000000-0000-4000-8000-000000000005")
+BACKEND_DEVELOPER_POSITION_ID = UUID("03000000-0000-4000-8000-000000000014")
 SCHEDULE_ID = UUID("08000000-0000-4000-8000-000000000001")
 DIRECTOR_USER_ID = UUID("05000000-0000-4000-8000-000000000001")
 INTERVIEWER_USER_1 = UUID("05000000-0000-4000-8000-000000000004")
@@ -90,8 +90,8 @@ def _create_requisition(uow_factory: SqlUnitOfWorkFactory) -> str:
     result = CreateRequisition(uow_factory, clock=CLOCK).execute(
         actor_user_id=DIRECTOR_USER_ID,
         title="Backend Developer",
-        org_unit_id=DOCS_UNIT_ID,
-        position_id=POSITION_ID,
+        org_unit_id=TECH_UNIT_ID,
+        position_id=BACKEND_DEVELOPER_POSITION_ID,
         headcount=1,
         term_type=ContractTerm.INDEFINITE,
         fte=Decimal("1"),
@@ -112,7 +112,7 @@ def _create_requisition(uow_factory: SqlUnitOfWorkFactory) -> str:
 def test_ac01_a_candidate_is_hired_after_accepting_the_offer(migrated_db: MigratedDb) -> None:
     uow_factory = SqlUnitOfWorkFactory(migrated_db.engine)
 
-    # Given an approved requisition for a Backend Developer position in the org unit.
+    # Given an approved requisition for a Backend Developer position in the Technology unit.
     requisition_id = UUID(_create_requisition(uow_factory))
 
     # And a candidate in the interview stage with a CV profile where every claim cites a source.
@@ -238,7 +238,7 @@ def test_ac01_a_candidate_is_hired_after_accepting_the_offer(migrated_db: Migrat
         actor_user_id=DIRECTOR_USER_ID,
         candidate_id=candidate_id,
         requisition_id=requisition_id,
-        position_id=POSITION_ID,
+        position_id=BACKEND_DEVELOPER_POSITION_ID,
         start_date=START_DATE,
         salary=Decimal("15000"),
         currency="MDL",
@@ -291,8 +291,8 @@ def test_ac01_a_candidate_is_hired_after_accepting_the_offer(migrated_db: Migrat
 
     # Then one employee record is active.
     assert employee["status"] == "active"
-    assert employee["org_unit_id"] == str(DOCS_UNIT_ID)
-    assert employee["position_id"] == str(POSITION_ID)
+    assert employee["org_unit_id"] == str(TECH_UNIT_ID)
+    assert employee["position_id"] == str(BACKEND_DEVELOPER_POSITION_ID)
     with uow_factory() as uow:
         loaded_employee = uow.employees.get(employee_id)
     assert loaded_employee is not None
