@@ -331,6 +331,183 @@ def test_initiate_resignation_is_self_only_and_needs_the_employee_scope(
         assert count(seeded.engine, "offboarding_cases") == 1
 
 
+def test_complete_task_assignment_version_replay_and_no_early_revocation(
+    seeded: MigratedDb,
+) -> None:
+    grant_agent_administrator(seeded.engine)
+    with agent_client(seeded) as client:
+        owner_csrf = login(client, OWNER)
+        manager = issue_token(
+            client, owner_csrf, user=MANAGER, scopes=["task_owner"], key="offboarding-task-token"
+        )
+        raw = str(manager["token"])
+        foreign = call_tool(
+            client,
+            raw,
+            "complete_task",
+            {
+                "offboarding_case_id": str(CASE_ID),
+                "task_id": str(ACCESS_TASK),
+                "evidence": {"kind": "note", "note": "not mine"},
+                "expected_version": 0,
+            },
+            dry_run=True,
+        )
+        assert foreign.status_code == 403
+        assert foreign.json()["code"] == "task_not_assigned"
+
+        arguments = {
+            "offboarding_case_id": str(CASE_ID),
+            "task_id": str(HANDOVER_TASK),
+            "evidence": {"kind": "note", "note": "Handover complete"},
+            "expected_version": 0,
+        }
+        document_denied = call_tool(
+            client,
+            raw,
+            "complete_task",
+            {
+                **arguments,
+                "evidence": {
+                    "kind": "document",
+                    "document_id": str(MATERNITY_DOCUMENT_ID),
+                },
+            },
+            dry_run=True,
+        )
+        assert document_denied.status_code == 403, document_denied.text
+        preview_response = call_tool(client, raw, "complete_task", arguments, dry_run=True)
+        assert preview_response.status_code == 200, preview_response.text
+        preview = preview_response.json()
+        assert preview["preview"]["task"]["id"] == str(HANDOVER_TASK)
+        assert preview["preview"]["offboarding_case_status"] == "notice_running"
+        assert preview["preview"]["next_case_status"] == "handover"
+        assert preview["preview"]["remaining_tasks"] == 4
+
+        confirmed = call_tool(
+            client,
+            raw,
+            "complete_task",
+            arguments,
+            dry_run=False,
+            key="offboarding-task-confirm-0001",
+            preview=preview,
+        )
+        assert confirmed.status_code == 200, confirmed.text
+        applied = confirmed.json()
+        assert applied["idempotency"]["replayed"] is False
+        assert applied["result"]["task_status"] == "done"
+        assert applied["result"]["case_status"] == "handover"
+        assert applied["result"]["remaining_tasks"] == 4
+
+        replay = call_tool(
+            client,
+            raw,
+            "complete_task",
+            arguments,
+            dry_run=False,
+            key="offboarding-task-confirm-0001",
+            preview=preview,
+        )
+        assert replay.status_code == 200, replay.text
+        assert replay.json()["idempotency"]["replayed"] is True
+        assert replay.json()["result"]["task_id"] == applied["result"]["task_id"]
+
+        again = call_tool(client, raw, "complete_task", arguments, dry_run=True)
+        assert again.status_code == 409
+        assert again.json()["code"] in {"task_already_done", "version_mismatch"}
+
+        accountant = issue_token(
+            client,
+            owner_csrf,
+            user=ACCOUNTANT,
+            scopes=["task_owner"],
+            key="offboarding-payroll-token",
+        )
+        payroll_preview = call_tool(
+            client,
+            str(accountant["token"]),
+            "complete_task",
+            {
+                "offboarding_case_id": str(CASE_ID),
+                "task_id": str(PAYROLL_TASK),
+                "evidence": {"kind": "note", "note": "settled"},
+                "expected_version": 0,
+            },
+            dry_run=True,
+        )
+        assert payroll_preview.status_code == 200, payroll_preview.text
+        assert payroll_preview.json()["preview"]["next_case_status"] == "settled"
+        mismatch = call_tool(
+            client,
+            str(accountant["token"]),
+            "complete_task",
+            {
+                "offboarding_case_id": str(CASE_ID),
+                "task_id": str(PAYROLL_TASK),
+                "evidence": {"kind": "note", "note": "settled"},
+                "expected_version": 1,
+            },
+            dry_run=True,
+        )
+        assert mismatch.status_code == 409
+        assert mismatch.json()["code"] == "version_mismatch"
+
+        director = issue_token(
+            client,
+            owner_csrf,
+            user=DIRECTOR,
+            scopes=["task_owner"],
+            key="offboarding-access-token",
+        )
+        access_arguments = {
+            "offboarding_case_id": str(CASE_ID),
+            "task_id": str(ACCESS_TASK),
+            "evidence": {
+                "kind": "document",
+                "document_id": str(MATERNITY_DOCUMENT_ID),
+            },
+            "expected_version": 0,
+        }
+        missing_document = call_tool(
+            client,
+            str(director["token"]),
+            "complete_task",
+            {
+                **access_arguments,
+                "evidence": {"kind": "document", "document_id": str(uuid4())},
+            },
+            dry_run=True,
+        )
+        assert missing_document.status_code == 404
+        access_preview = call_tool(
+            client, str(director["token"]), "complete_task", access_arguments, dry_run=True
+        )
+        assert access_preview.status_code == 200, access_preview.text
+        access_confirmed = call_tool(
+            client,
+            str(director["token"]),
+            "complete_task",
+            access_arguments,
+            dry_run=False,
+            key="offboarding-access-confirm-0001",
+            preview=access_preview.json(),
+        )
+        assert access_confirmed.status_code == 200, access_confirmed.text
+        assert (
+            scalar(
+                seeded.engine, "SELECT status FROM users WHERE id = :user", user=user_id(LEAVING)
+            )
+            == "active"
+        )
+        assert (
+            scalar(
+                seeded.engine, "SELECT status FROM offboarding_cases WHERE id = :case", case=CASE_ID
+            )
+            == "handover"
+        )
+
+
 def test_get_offboarding_status_is_scoped(seeded: MigratedDb) -> None:
     grant_agent_administrator(seeded.engine)
     with agent_client(seeded) as client:
