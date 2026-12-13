@@ -325,7 +325,11 @@ def hr_offers_create(
     clock: Annotated[Any, Depends(get_clock)],
     uow_factory: Annotated[UnitOfWorkFactory, Depends(get_uow_factory)],
 ) -> JSONResponse:
-    result = CreateOffer(uow_factory, clock=clock).execute(
+    result = CreateOffer(
+        uow_factory,
+        clock=clock,
+        documents=getattr(request.app.state, "hiring_documents", None),
+    ).execute(
         actor_user_id=current.profile.user_id,
         candidate_id=payload.candidate_id,
         requisition_id=payload.requisition_id,
@@ -358,7 +362,11 @@ def offer_accept(
     clock: Annotated[Any, Depends(get_clock)],
     uow_factory: Annotated[UnitOfWorkFactory, Depends(get_uow_factory)],
 ) -> JSONResponse:
-    result = AcceptOffer(uow_factory, clock=clock).execute(
+    result = AcceptOffer(
+        uow_factory,
+        clock=clock,
+        documents=getattr(request.app.state, "hiring_documents", None),
+    ).execute(
         token=token,
         full_name=payload.full_name,
         consent=bool(payload.consent),
