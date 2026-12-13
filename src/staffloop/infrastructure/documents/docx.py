@@ -16,16 +16,26 @@ from xml.etree import ElementTree
 
 import docxtpl
 from defusedxml import ElementTree as SafeElementTree
+from docx import Document
 from jinja2 import StrictUndefined
 from jinja2.sandbox import SandboxedEnvironment
 
-from staffloop.application.documents.errors import DocumentRenderError
+from staffloop.application.documents.errors import (
+    DocumentRenderError,
+    DocumentTranslationNoticeMissing,
+)
 from staffloop.application.documents.ports import RenderedDocument, RenderRequest
+from staffloop.application.documents.render import validate_render_request
+from staffloop.domain.documents_notifications.document import (
+    TRANSLATION_LOCALES,
+    TRANSLATION_NOTICE,
+)
 
 _DCTERMS = "http://purl.org/dc/terms/"
 _XSI = "http://www.w3.org/2001/XMLSchema-instance"
 _CORE_PART = "docProps/core.xml"
 _ORDERED_FIRST = ("[Content_Types].xml", "_rels/.rels", "word/document.xml")
+_UNRESOLVED_MARKERS = ("{{", "{%", "${", "<<")
 
 
 def _environment() -> SandboxedEnvironment:
@@ -42,6 +52,7 @@ class DocxTemplateRenderer:
     """Render one `.docx` template and normalize the package for reproducibility."""
 
     def render(self, request: RenderRequest) -> RenderedDocument:
+        validate_render_request(request)
         template_digest = sha256(request.template).hexdigest()
         try:
             template = docxtpl.DocxTemplate(io.BytesIO(request.template))
@@ -51,6 +62,7 @@ class DocxTemplateRenderer:
         except Exception as error:  # noqa: BLE001 - every template failure is one port failure
             raise DocumentRenderError() from error
         content = _normalize_package(buffer.getvalue(), request.generated_at)
+        _validate_output(content, locale=request.locale)
         return RenderedDocument(
             file_name=f"StaffLoop_{request.family.value.upper()}_{request.doc_number}_"
             f"{request.locale}.docx",
@@ -104,3 +116,27 @@ def _normalize_core_times(content: bytes, generated_at: datetime) -> bytes:
         element.text = stamp
         element.set(f"{{{_XSI}}}type", "dcterms:W3CDTF")
     return ElementTree.tostring(root, encoding="utf-8", xml_declaration=True)
+
+
+def _validate_output(content: bytes, *, locale: str) -> None:
+    text = _document_text(content)
+    if any(marker in text for marker in _UNRESOLVED_MARKERS):
+        raise DocumentRenderError()
+    if locale in TRANSLATION_LOCALES and TRANSLATION_NOTICE[locale] not in text:
+        raise DocumentTranslationNoticeMissing()
+
+
+def _document_text(content: bytes) -> str:
+    try:
+        document = Document(io.BytesIO(content))
+    except Exception as error:  # noqa: BLE001 - an invalid package is a render failure
+        raise DocumentRenderError() from error
+    parts = [paragraph.text for paragraph in document.paragraphs]
+    for table in document.tables:
+        for row in table.rows:
+            for cell in row.cells:
+                parts.extend(paragraph.text for paragraph in cell.paragraphs)
+    for section in document.sections:
+        for story in (section.header, section.footer):
+            parts.extend(paragraph.text for paragraph in story.paragraphs)
+    return "\n".join(parts)
