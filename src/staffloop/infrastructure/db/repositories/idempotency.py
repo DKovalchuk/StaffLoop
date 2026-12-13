@@ -101,6 +101,16 @@ class SqlIdempotencyStore:
             raise IdempotencyConflict("idempotency_in_progress")
         self._session.flush()
 
+    def find_completed(self, *, principal_id: UUID, key: str) -> IdempotencyRecord | None:
+        row = self._get(principal_id, key)
+        if row is None or row.state != "completed":
+            return None
+        return IdempotencyRecord(
+            state="completed",
+            response_status=row.response_status,
+            response_body=row.response_body,
+        )
+
     def _get(self, principal_id: UUID, key: str) -> Any:
         return self._session.execute(
             select(idempotency_keys).where(

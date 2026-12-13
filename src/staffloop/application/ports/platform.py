@@ -77,3 +77,6 @@ class IdempotencyStore(Protocol):
         now: datetime,
     ) -> None:
         """Store the completed response for replay."""
+
+    def find_completed(self, *, principal_id: UUID, key: str) -> IdempotencyRecord | None:
+        """Return the stored completed response without claiming the key."""

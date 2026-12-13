@@ -492,6 +492,274 @@ def test_check_availability_and_alternatives(seeded: MigratedDb) -> None:
             assert item["days"] >= 0
 
 
+def _count(engine: object, table: str) -> int:
+    with engine.connect() as connection:  # type: ignore[attr-defined]
+        return int(connection.execute(text(f"SELECT count(*) FROM {table}")).scalar_one())
+
+
+def test_propose_leave_two_phase_replay_and_stale_preview(seeded: MigratedDb) -> None:
+    grant_agent_administrator(seeded.engine)
+    with agent_client(seeded) as client:
+        owner_csrf = login(client, OWNER)
+        token = issue_token(
+            client, owner_csrf, user=EMPLOYEE, scopes=["employee"], key="agent-leave-token"
+        )
+        headers = {"Authorization": f"Bearer {token['token']}"}
+        arguments = {
+            "absence_type": "annual",
+            "start_date": "2026-09-07",
+            "end_date": "2026-09-09",
+            "reason": "agent two-phase test",
+        }
+        before = _count(seeded.engine, "requests")
+
+        dry = client.post(
+            "/api/v1/agent/tools/propose_leave",
+            json={"arguments": arguments, "dry_run": True},
+            headers=headers,
+        )
+        assert dry.status_code == 200, dry.text
+        preview = dry.json()
+        assert preview["status"] == "preview"
+        assert preview["preview"]["route"] in {"auto_approved", "pending_manager"}
+        assert preview["trace"]["facts_hash"]
+        assert _count(seeded.engine, "requests") == before
+
+        confirm = client.post(
+            "/api/v1/agent/tools/propose_leave",
+            json={
+                "arguments": arguments,
+                "dry_run": False,
+                "confirm_token": preview["confirm_token"],
+                "preview_hash": preview["preview_hash"],
+            },
+            headers={**headers, "Idempotency-Key": "agent-leave-confirm-0001"},
+        )
+        assert confirm.status_code == 200, confirm.text
+        applied = confirm.json()
+        assert applied["status"] == "applied"
+        assert applied["idempotency"]["replayed"] is False
+        assert applied["result"]["request_id"]
+        assert _count(seeded.engine, "requests") == before + 1
+
+        replay = client.post(
+            "/api/v1/agent/tools/propose_leave",
+            json={
+                "arguments": arguments,
+                "dry_run": False,
+                "confirm_token": preview["confirm_token"],
+                "preview_hash": preview["preview_hash"],
+            },
+            headers={**headers, "Idempotency-Key": "agent-leave-confirm-0001"},
+        )
+        assert replay.status_code == 200, replay.text
+        assert replay.json()["idempotency"]["replayed"] is True
+        assert replay.json()["result"]["request_id"] == applied["result"]["request_id"]
+        assert _count(seeded.engine, "requests") == before + 1
+
+        other_key = client.post(
+            "/api/v1/agent/tools/propose_leave",
+            json={
+                "arguments": arguments,
+                "dry_run": False,
+                "confirm_token": preview["confirm_token"],
+                "preview_hash": preview["preview_hash"],
+            },
+            headers={**headers, "Idempotency-Key": "agent-leave-confirm-0002"},
+        )
+        assert other_key.status_code == 409
+        assert other_key.json()["code"] == "confirm_token_consumed"
+        assert _count(seeded.engine, "requests") == before + 1
+
+        stale_token = issue_token(
+            client, owner_csrf, user=13, scopes=["employee"], key="agent-leave-stale-token"
+        )
+        stale_headers = {"Authorization": f"Bearer {stale_token['token']}"}
+        with seeded.engine.connect() as connection:
+            connection.execute(
+                text(
+                    "UPDATE leave_balances SET entitlement_days = entitlement_days + 10, "
+                    "version = version + 1 WHERE employee_id = "
+                    "(SELECT id FROM employees WHERE person_id = "
+                    "(SELECT person_id FROM users WHERE id = :user)) "
+                    "AND absence_type_id = (SELECT id FROM absence_types WHERE code = 'annual')"
+                ),
+                {"user": user_id(13)},
+            )
+            connection.commit()
+        stale_dry = client.post(
+            "/api/v1/agent/tools/propose_leave",
+            json={
+                "arguments": {
+                    "absence_type": "annual",
+                    "start_date": "2026-11-09",
+                    "end_date": "2026-11-10",
+                    "reason": "stale preview test",
+                },
+                "dry_run": True,
+            },
+            headers=stale_headers,
+        )
+        assert stale_dry.status_code == 200, stale_dry.text
+        stale = stale_dry.json()
+        assert stale["preview"]["route"] in {"auto_approved", "pending_manager"}
+        with seeded.engine.connect() as connection:
+            connection.execute(
+                text(
+                    "UPDATE leave_balances SET used_days = used_days + 1, version = version + 1 "
+                    "WHERE employee_id = (SELECT id FROM employees WHERE person_id = "
+                    "(SELECT person_id FROM users WHERE id = :user)) "
+                    "AND absence_type_id = (SELECT id FROM absence_types WHERE code = 'annual')"
+                ),
+                {"user": user_id(13)},
+            )
+            connection.commit()
+        stale_confirm = client.post(
+            "/api/v1/agent/tools/propose_leave",
+            json={
+                "arguments": {
+                    "absence_type": "annual",
+                    "start_date": "2026-11-09",
+                    "end_date": "2026-11-10",
+                    "reason": "stale preview test",
+                },
+                "dry_run": False,
+                "confirm_token": stale["confirm_token"],
+                "preview_hash": stale["preview_hash"],
+            },
+            headers={**stale_headers, "Idempotency-Key": "agent-leave-confirm-0003"},
+        )
+        assert stale_confirm.status_code == 409, stale_confirm.text
+        assert stale_confirm.json()["code"] == "preview_stale"
+        assert _count(seeded.engine, "requests") == before + 1
+
+
+def test_report_sick_two_phase(seeded: MigratedDb) -> None:
+    grant_agent_administrator(seeded.engine)
+    with agent_client(seeded) as client:
+        owner_csrf = login(client, OWNER)
+        token = issue_token(
+            client, owner_csrf, user=EMPLOYEE, scopes=["employee"], key="agent-sick-token"
+        )
+        headers = {"Authorization": f"Bearer {token['token']}"}
+        arguments = {
+            "start_date": "2026-09-14",
+            "end_date": "2026-09-18",
+            "medical_certificate": {
+                "number": "CM-2026-0001",
+                "issued_on": "2026-09-14",
+                "issued_by": "Synthetic Clinic",
+            },
+            "note": "synthetic sick record",
+        }
+        before_requests = _count(seeded.engine, "requests")
+        before_absences = _count(seeded.engine, "absences")
+
+        dry = client.post(
+            "/api/v1/agent/tools/report_sick",
+            json={"arguments": arguments, "dry_run": True},
+            headers=headers,
+        )
+        assert dry.status_code == 200, dry.text
+        preview = dry.json()
+        assert preview["preview"]["status"] == "recorded"
+        assert preview["preview"]["split"]["employer_paid_days"] == 5
+        assert preview["preview"]["split"]["cnas_paid_days"] == 0
+        assert _count(seeded.engine, "requests") == before_requests
+
+        confirm = client.post(
+            "/api/v1/agent/tools/report_sick",
+            json={
+                "arguments": arguments,
+                "dry_run": False,
+                "confirm_token": preview["confirm_token"],
+                "preview_hash": preview["preview_hash"],
+            },
+            headers={**headers, "Idempotency-Key": "agent-sick-confirm-0001"},
+        )
+        assert confirm.status_code == 200, confirm.text
+        applied = confirm.json()
+        assert applied["status"] == "applied"
+        assert applied["result"]["status"] == "recorded"
+        assert applied["result"]["absence_id"]
+        assert _count(seeded.engine, "requests") == before_requests + 1
+        assert _count(seeded.engine, "absences") == before_absences + 1
+
+        replay = client.post(
+            "/api/v1/agent/tools/report_sick",
+            json={
+                "arguments": arguments,
+                "dry_run": False,
+                "confirm_token": preview["confirm_token"],
+                "preview_hash": preview["preview_hash"],
+            },
+            headers={**headers, "Idempotency-Key": "agent-sick-confirm-0001"},
+        )
+        assert replay.status_code == 200, replay.text
+        assert replay.json()["idempotency"]["replayed"] is True
+        assert replay.json()["result"]["absence_id"] == applied["result"]["absence_id"]
+
+
+def test_decide_request_two_phase(seeded: MigratedDb) -> None:
+    grant_agent_administrator(seeded.engine)
+    request_id = UUID("14000000-0000-4000-8000-000000000002")
+    with agent_client(seeded) as client:
+        owner_csrf = login(client, OWNER)
+        token = issue_token(
+            client,
+            owner_csrf,
+            user=MANAGER,
+            scopes=["employee", "manager"],
+            key="agent-decide-token",
+        )
+        headers = {"Authorization": f"Bearer {token['token']}"}
+        arguments = {
+            "request_id": str(request_id),
+            "decision": "approve",
+            "comment": "coverage confirmed",
+            "expected_version": 0,
+        }
+
+        dry = client.post(
+            "/api/v1/agent/tools/decide_request",
+            json={"arguments": arguments, "dry_run": True},
+            headers=headers,
+        )
+        assert dry.status_code == 200, dry.text
+        preview = dry.json()
+        assert preview["preview"]["current_status"] == "pending_manager"
+        assert preview["preview"]["next_status"] == "materialized"
+
+        confirm = client.post(
+            "/api/v1/agent/tools/decide_request",
+            json={
+                "arguments": arguments,
+                "dry_run": False,
+                "confirm_token": preview["confirm_token"],
+                "preview_hash": preview["preview_hash"],
+            },
+            headers={**headers, "Idempotency-Key": "agent-decide-confirm-0001"},
+        )
+        assert confirm.status_code == 200, confirm.text
+        applied = confirm.json()
+        assert applied["result"]["status"] == "materialized"
+        assert applied["result"]["approval_status"] == "approved"
+
+        replay = client.post(
+            "/api/v1/agent/tools/decide_request",
+            json={
+                "arguments": arguments,
+                "dry_run": False,
+                "confirm_token": preview["confirm_token"],
+                "preview_hash": preview["preview_hash"],
+            },
+            headers={**headers, "Idempotency-Key": "agent-decide-confirm-0001"},
+        )
+        assert replay.status_code == 200, replay.text
+        assert replay.json()["idempotency"]["replayed"] is True
+        assert replay.json()["result"]["request_id"] == applied["result"]["request_id"]
+
+
 class _EchoTool:
     """Test-only mutating tool that exercises the generic two-phase gateway."""
 

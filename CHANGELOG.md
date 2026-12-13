@@ -12,6 +12,13 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   seven-day deadline moves the case to the additive `cancelled` status (new
   `offboarding_cases.cancelled_at`); the employee returns `leaving → active`. The Tier-0 UI
   keeps the window read-only and exposes no withdrawal route.
+- Two-phase leave/sick agent tools (T11c): `propose_leave`, `report_sick` and
+  `decide_request` now use the same deterministic evaluation as the human API for their
+  dry-run preview (facts snapshot, policy trace, balance/coverage effect), re-validate it on
+  confirm and reject a changed preview with `409 preview_stale`. The confirm path is
+  idempotent through the transactional use case: a replay with the same key returns the
+  stored result, a different key after consumption returns `409 confirm_token_consumed`, and
+  the gateway writes the `actor=agent` audit row for preview/confirm/replay.
 - Agent layer foundation (T11a/T11b): scoped agent tokens with an admin issue/list/revoke
   API (`admin.agent_token.manage`, SHA-256 at rest, raw value returned once, revocation in
   the same transaction as user disable), and the `POST /api/v1/agent/tools/{tool}` gateway

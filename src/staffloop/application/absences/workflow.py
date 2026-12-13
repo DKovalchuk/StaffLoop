@@ -891,6 +891,67 @@ class SubmitLeaveRequest(_WorkflowUseCase):
             )
             return result
 
+    def preview(
+        self,
+        *,
+        actor_user_id: UUID,
+        absence_type_code: str,
+        starts_on: date,
+        ends_on: date,
+        unit: str | None,
+        supporting_document_ids: tuple[UUID, ...],
+        request_id: str | None = None,
+        request_id_header: str | None = None,
+    ) -> dict[str, object]:
+        """Evaluate the request without writing anything (agent dry_run)."""
+        now = self._clock.now()
+        with self._uow_factory() as uow:
+            profile = self._actor(
+                uow, actor_user_id, now, "leave.request.create", request_id=request_id
+            )
+            if profile.employee_id is None:
+                raise AuthorizationDenied("not_found", status=404)
+            absence_type = uow.absence_types.get_by_code(profile.organization_id, absence_type_code)
+            if absence_type is None or not absence_type.is_active:
+                raise ApplicationError("unknown_absence_type", status=422)
+            if absence_type.code is AbsenceCode.SICK:
+                raise ApplicationError("sick_uses_sick_endpoint", status=422)
+            chosen_unit = AbsenceUnit(unit) if unit else absence_type.unit
+            correlation_id = self._correlation(request_id_header)
+            absence_type_id = uow.request_read.absence_type_id(
+                profile.organization_id, absence_type.code.value
+            )
+            if absence_type_id is None:
+                raise ApplicationError("unknown_absence_type", status=422)
+            assembled = LeaveFactsAssembler(uow.request_read).assemble(
+                LeaveRequestInput(
+                    request_id=uuid4(),
+                    employee_id=profile.employee_id,
+                    requester_user_id=profile.user_id,
+                    absence_type_id=absence_type_id,
+                    absence_type=absence_type,
+                    starts_on=starts_on,
+                    ends_on=ends_on,
+                    unit=chosen_unit,
+                    submitted_at=_preview_submitted_at(now),
+                    certificate_present=bool(supporting_document_ids),
+                    document_ids=supporting_document_ids,
+                ),
+                policy_documents=self._policies.documents(),
+            )
+            trace = self._trace(
+                assembled,
+                request_id=uuid4(),
+                profile=profile,
+                correlation_id=correlation_id,
+                now=now,
+            )
+            payload = leave_preview_payload(assembled, trace)
+            payload["trace"] = trace.to_payload()
+            payload["facts_hash"] = trace.facts.facts_hash
+            payload["policy_version"] = trace.policy_version
+            return payload
+
     def _notify_leave(
         self,
         uow: RequestUnitOfWork,
@@ -1247,6 +1308,70 @@ class RecordSickLeave(_WorkflowUseCase):
             return result
 
 
+    def preview(
+        self,
+        *,
+        actor_user_id: UUID,
+        starts_on: date,
+        ends_on: date,
+        certificate_number: str,
+        certificate_issued_on: date,
+        certificate_document_id: UUID | None = None,
+        request_id: str | None = None,
+        request_id_header: str | None = None,
+    ) -> dict[str, object]:
+        """Evaluate the sick record without writing anything (agent dry_run)."""
+        now = self._clock.now()
+        with self._uow_factory() as uow:
+            profile = self._actor(
+                uow, actor_user_id, now, "leave.request.create", request_id=request_id
+            )
+            if profile.employee_id is None:
+                raise AuthorizationDenied("not_found", status=404)
+            if not certificate_number.strip():
+                raise ApplicationError("medical_certificate_required", status=422)
+            absence_type = uow.absence_types.get_by_code(profile.organization_id, "sick")
+            if absence_type is None:
+                raise ApplicationError("unknown_absence_type", status=422)
+            correlation_id = self._correlation(request_id_header)
+            absence_type_id = uow.request_read.absence_type_id(
+                profile.organization_id, absence_type.code.value
+            )
+            if absence_type_id is None:
+                raise ApplicationError("unknown_absence_type", status=422)
+            assembled = LeaveFactsAssembler(uow.request_read).assemble(
+                LeaveRequestInput(
+                    request_id=uuid4(),
+                    employee_id=profile.employee_id,
+                    requester_user_id=profile.user_id,
+                    absence_type_id=absence_type_id,
+                    absence_type=absence_type,
+                    starts_on=starts_on,
+                    ends_on=ends_on,
+                    unit=AbsenceUnit.CALENDAR_DAYS,
+                    submitted_at=_preview_submitted_at(now),
+                    certificate_present=True,
+                    document_ids=(),
+                ),
+                policy_documents=self._policies.documents(),
+            )
+            trace = self._trace(
+                assembled,
+                request_id=uuid4(),
+                profile=profile,
+                correlation_id=correlation_id,
+                now=now,
+            )
+            if trace.request_status.value != RequestStatus.RECORDED.value:
+                raise ApplicationError("sick_record_rejected", status=409)
+            if assembled.sick_split is None:
+                raise ApplicationError("sick_split_missing", status=500)
+            payload = sick_preview_payload(assembled, trace)
+            payload["trace"] = trace.to_payload()
+            payload["facts_hash"] = trace.facts.facts_hash
+            payload["policy_version"] = trace.policy_version
+            return payload
+
 class DecideRequest(_WorkflowUseCase):
     """Approve, reject or veto one request with SoD and subtree checks."""
 
@@ -1448,6 +1573,73 @@ class DecideRequest(_WorkflowUseCase):
             )
             return result
 
+    def preview(
+        self,
+        *,
+        actor_user_id: UUID,
+        request_id: UUID,
+        decision: str,
+        comment: str | None,
+        alternative_id: str | None,
+        expected_version: int,
+        request_id_header: str | None = None,
+    ) -> dict[str, object]:
+        """Re-run permission and SoD checks without writing a decision."""
+        now = self._clock.now()
+        with self._uow_factory() as uow:
+            permission = "leave.request.veto" if decision == "veto" else "leave.request.decide"
+            profile = self._actor(uow, actor_user_id, now, permission, request_id=request_id_header)
+            request = uow.requests.get(request_id)
+            if request is None:
+                raise ApplicationError("not_found", status=404)
+            if request.version != expected_version:
+                raise ApplicationError("version_mismatch", status=409)
+            requester = uow.directory.load_profile(request.requested_by_user_id, now=now)
+            if requester is None:
+                raise ApplicationError("not_found", status=404)
+            subtree = self._subtree(uow, profile)
+            assert_employee_access(
+                profile.grant(),
+                permission=permission,
+                target_employee_id=request.subject_employee_id,
+                target_org_unit_id=request.org_unit_id,
+                own_employee_id=profile.employee_id,
+                subtree_unit_ids=subtree,
+            )
+            routed = request.current_approver_user_id if decision != "veto" else None
+            assert_separation_of_duties(
+                actor_user_id=profile.user_id,
+                requester_user_id=request.requested_by_user_id,
+                requester_role_codes=requester.role_codes,
+                actor_role_codes=profile.role_codes,
+                routed_approver_user_id=routed,
+                acting_for_user_ids=tuple(
+                    grant.delegator_user_id for grant in profile.delegated_grants
+                ),
+            )
+            if decision == "veto":
+                self._require_veto_actor(uow, profile=profile, request=request, now=now)
+            latest = uow.traces.latest_for_request(request.id) or {}
+            next_status = {
+                "veto": "vetoed",
+                "reject": "rejected",
+                "approve": (
+                    "materialized"
+                    if request.status.value in {"pending_manager", "pending_director"}
+                    else "approved"
+                ),
+            }[decision]
+            return {
+                "request_id": str(request.id),
+                "decision": decision,
+                "current_status": request.status.value,
+                "next_status": next_status,
+                "expected_version": request.version,
+                "alternative_id": alternative_id,
+                "trace_id": latest.get("trace_id"),
+                "warnings": [],
+            }
+
     def _approve(
         self,
         uow: RequestUnitOfWork,
@@ -1570,6 +1762,103 @@ class DecideRequest(_WorkflowUseCase):
         )
         if str(profile.employee_id) not in approval.people:
             raise AuthorizationDenied("sod_route_mismatch")
+
+
+def _preview_submitted_at(now: datetime) -> datetime:
+    """Stable per-day submission instant for a dry_run preview.
+
+    The exact wall-clock second is not a business fact for the notice/retroactive rules;
+    using midnight keeps the preview hash stable between dry_run and confirm on the same
+    day while still making a next-day confirm stale.
+    """
+    return now.replace(hour=0, minute=0, second=0, microsecond=0)
+
+
+def _iso(value: object) -> str:
+    if isinstance(value, datetime):
+        return value.isoformat()
+    if isinstance(value, date):
+        return value.isoformat()
+    return str(value)
+
+
+def leave_preview_payload(assembled: Any, trace: Any) -> dict[str, object]:
+    """Deterministic preview shared by the API and the agent dry_run."""
+    coverage = assembled.data.coverage.result
+    balance = assembled.data.balance
+    available = balance.available_days if balance is not None else Decimal("0")
+    charged = assembled.duration.charged_amount
+    route = trace.request_status.value
+    balance_after = available - (charged if route not in {"rejected", "recorded"} else Decimal("0"))
+    return {
+        "route": route,
+        "evaluation": {
+            "outcome": trace.outcome.value,
+            "policy_id": trace.policy_id,
+            "policy_version": trace.policy_version,
+            "trace_id": str(trace.trace_id),
+            "alternatives": trace.alternatives.to_payload()["items"],
+            "warnings": [],
+            "required_documents": sorted(
+                str(item)
+                for item in _iterable(assembled.snapshot.value("document.missing_types"))
+            ),
+        },
+        "balance_after": float(balance_after),
+        "coverage": {
+            "required": coverage.required_staff,
+            "available": coverage.present_staff,
+            "gap": coverage.shortfall,
+            "status": (
+                "uncovered"
+                if not coverage.ok
+                else ("at_risk" if coverage.soft_alerts else "covered")
+            ),
+        },
+        "absence_preview": {
+            "date_range": {
+                "start_date": _iso(trace.facts.value("request.starts_on")),
+                "end_date": _iso(trace.facts.value("request.ends_on")),
+            },
+            "days": float(charged),
+            "unit": assembled.duration.unit.value,
+        },
+        "veto_deadline": (
+            trace.veto.veto_until.isoformat() if trace.veto.veto_until is not None else None
+        ),
+        "warnings": [],
+    }
+
+
+def sick_preview_payload(assembled: Any, trace: Any) -> dict[str, object]:
+    """Deterministic sick preview (split, coverage alert and payroll mapping)."""
+    split = assembled.sick_split
+    coverage = assembled.data.coverage.result
+    assert split is not None
+    starts_on = str(trace.facts.value("request.starts_on"))
+    year = int(starts_on[:4])
+    return {
+        "status": "recorded",
+        "split": {
+            "employer_paid_days": int(split.employer_days),
+            "cnas_paid_days": int(split.cnas_days),
+            "employer_paid_days_ytd": int(split.used_after.get(year, Decimal("0"))),
+            "policy_id": "sick_pay_split",
+            "policy_version": trace.policy_version,
+        },
+        "coverage_alert": {
+            "required": coverage.required_staff,
+            "available": coverage.present_staff,
+            "gap": coverage.shortfall,
+            "status": "covered" if coverage.ok else "uncovered",
+        },
+        "payroll_mapping": {
+            "export_kind": "borderou",
+            "pay_code": "SICK_ER",
+            "period": starts_on[:7],
+        },
+        "warnings": [],
+    }
 
 
 def _charge_fields(unit: AbsenceUnit, charged: Decimal) -> tuple[Decimal, Decimal]:

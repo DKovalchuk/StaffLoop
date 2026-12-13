@@ -15,6 +15,11 @@ from staffloop.application.agent_tools.availability import (
 from staffloop.application.agent_tools.confirm_tokens import ConfirmTokenService
 from staffloop.application.agent_tools.contracts import ToolRegistry
 from staffloop.application.agent_tools.get_balance import GetBalanceTool
+from staffloop.application.agent_tools.leave_tools import (
+    DecideRequestTool,
+    ProposeLeaveTool,
+    ReportSickTool,
+)
 from staffloop.application.agent_tools.list_requests import ListRequestsTool
 from staffloop.bootstrap.settings import Settings, get_settings
 from staffloop.core.clock import SystemClock
@@ -75,6 +80,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 policies=app.state.policies,
             )
         )
+        for tool_class in (ProposeLeaveTool, ReportSickTool, DecideRequestTool):
+            app.state.agent_tools.register(
+                tool_class(
+                    app.state.uow_factory,
+                    clock=app.state.clock,
+                    policies=app.state.policies,
+                )
+            )
         app.state.confirm_tokens = ConfirmTokenService(app.state.uow_factory, clock=app.state.clock)
     else:
         app.state.confirm_tokens = None
