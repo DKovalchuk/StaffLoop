@@ -14,6 +14,7 @@ dependencies = [
   "alembic>=1.13,<2",
   "argon2-cffi>=23.1,<26",
   "babel>=2.15,<3",
+  "defusedxml>=0.7,<1",
   "fastapi>=0.115,<1",
   "httpx>=0.27,<1",
   "jsonschema>=4.21,<5",
@@ -28,6 +29,7 @@ dependencies = [
   "sqlalchemy>=2.0,<3",
   "structlog>=24.1,<26",
   "uvicorn[standard]>=0.30,<1",
+  "docxtpl>=0.20,<0.21",
 ]
 
 [dependency-groups]
