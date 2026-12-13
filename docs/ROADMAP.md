@@ -1,5 +1,15 @@
 # Roadmap StaffLoop
 
+> **Актуализировано:** 2026-12-13 по `origin/main` `60b79e6` (55 коммитов, `SPEC_VERSION 1.8.2`; T18 влит).
+>
+> Проверено на этой базе: `make spec` — 0 ошибок; `make i18n` — 3 каталога; `make lint` —
+> чисто; `make type` — 266 файлов; `make test-unit` — **1110 passed**; `make test-acceptance` —
+> **98 passed**; `make test-integration` — **245 passed, 1 skipped** (db-smoke без
+> `TEST_DATABASE_URL`); `make test-quality` — 1317 тестов в 120 файлах, clock-guard — 264 файла.
+>
+> Не запускались в этой сессии: `make coverage`, `make test-e2e`, `make security`,
+> `make verify-full`. Их результат не заявляется как зелёный.
+
 ## Принцип
 
 Сначала — implementation-ready спецификация и правила. Потом — вертикальные срезы
@@ -15,129 +25,187 @@
 
 Артефакты:
 
-- `SPEC/00…19`, `specs/features/AC-*.feature`;
+- `SPEC/00…20`, `specs/features/AC-*.feature`;
 - `docs/PROJECT.md`, `docs/DECISIONS.md`, `docs/ROADMAP.md`;
 - `docs/engineering/*`, `AGENTS.md`, `CONTRIBUTING.md`, `SECURITY.md`, `CODEOWNERS`;
 - `docs/legal/*`, `config/*`, `tools/spec_lint.py`;
-- ADR 0001–0010; Gherkin на все AC; `spec_lint` зелёный.
+- ADR 0001–0017; Gherkin на все AC; `spec_lint` зелёный.
 
 Оценка: ~14 agent-hours; 5–6 часов wall clock при 5–6 параллельных агентах.
 **CP0:** завершён 2026-12-11; пакет запушен в приватный репозиторий.
-**Phase 1:** T01–T06, T08 влиты.
-T02 закрыт: схема v2 (identity/RBAC/справочники), домен people/absences/administration,
-аудит и виртуальные часы, полный demo seed (employment, leave, requests, absences,
-hiring) версии `2.2.0`.
-T03 закрыт тремя stacked-PR: T03a — auth/session и audit actor context (миграция `0004`);
-T03b — RBAC/ABAC, SoD и delegation; T03c — admin API и idempotency (PR #33–#35).
-T04 условно завершён: availability engine и coverage/blackout/accrual влиты, проверка
-AC-02/AC-03/AC-13/AC-16 вынесена в T16.
-T05 (policy engine: AST, версии, trace, replay, veto, alternatives) влит и проверен на
-доменном уровне; AC-02/03/16 API-bound evidence — T16, персистентность — T06.
-T06 (requests/approvals, reservations, outbox/DLQ, notifications, sick flow) реализован:
-домен заявок и согласований, сборка фактов SPEC/15, DecisionTrace в БД, идемпотентные
-API-мутации, транзакционный outbox с retry/DLQ и заглушкой e-mail, sick-регистрация без
-согласования с payroll-строками. API-bound AC-02/04/09/14 и конфликтная/альтернативная
-часть AC-03 покрыты acceptance-тестами; выбор альтернативы в UI, запись выбора в отдельную
-trace-запись и полная seed-регенерация трасс — T07/T16.
-T08 влит; T18 (выравнивание сида под AC-01) выполнен, T17 (UI найма) и T19 (evidence
-найма) остаются follow-up.
-T11 (AI layer, tool API, offline, circuit breaker/retry, evals) стартовал и разбит на
-вертикальные срезы T11a–T11e. T11a (agent tokens + admin API), T11b (gateway, two-phase, audit, четыре read-only tool),
-T11c (propose_leave/report_sick/decide_request) влиты в main; T11e (LLM adapter, offline
-guard, resilience, NL intake, explanations, golden set) реализован; T11d (hiring tools;
-offer/CIM-поля ждут T10) — следующий шаг.
-Инструменты, которым нужны offboarding (T09) и экспорт/документы (T10), вынесены в
-T20/T21, финальный AC-07/AC-12 evidence — T22. До T20/T21/T22 T11 остаётся «условно готов». Сквозная трассировка операций вынесена в SPEC/20 и задачи
-T23–T25: фундамент заголовков, персистентность audit/events/outbox и rollout на agent/LLM.
-T09 реализован на backend/API-границе: домен offboarding case/checklist, калькуляторы
-notice/компенсации, resignation/list/task API, планировщик отзыва доступа и архивации,
-сид `OFF-2026-001`, AC-05 и offboarding-часть AC-06. UI offboarding — T07, документы
-увольнения — T10.
 
-## Phase 1 — реализация Tier-0
+## Phase 1 — фактическое состояние
 
-| ID | Задача | Deps | Оценка |
+В `main` влиты T01–T09 (T09 — backend, API и UI), T11a–T11c, T11e и первый срез T11d,
+UI-шелл T07/T07b и Playwright-пак T07. Спецификация v1.8.1, схема — миграции `0001–0007`,
+один head. Бизнес-потоки отпусков, больничных, найма и увольнения работают на
+API/application-границе; UI покрывает кабинет, заявки, календари, inbox менеджера,
+trace viewer, ledger, P03 resignation и P09 offboarding board.
+
+### Сводка
+
+| Состояние | Задачи |
+|---|---|
+| **Готово** | T01, T02, T03, T07 (+T07b, e2e-пак), T09 (backend + UI, без документов) |
+| **Готово на API/домене, follow-up вынесен** | T08 (UI — T17, evidence — T19) |
+| **Условно готово** | T04, T05, T06 (финальная проверка AC — T16) |
+| **Условно готово** | T11 (9 из 15 tools; T11d remainder, T20, T21, T22) |
+| **Частично** | T12, T13, T14, T23, T24, T25 |
+| **Не начато** | T10, T15, T16, T17, T19, T20, T21, T22 |
+
+### Статус задач
+
+| ID | Объём | Статус | Evidence / что осталось |
 |---|---|---|---|
-| T01 | Scaffold, uv, app factory, DDD layout, compose dev/prod, Makefile, CI, pre-commit, coverage, release, commitizen — **готово** | — | 4 ч |
-| T02 | Домен, SQLAlchemy models/mappers, Alembic, seed, virtual clock, audit/outbox — **готово** (T02a схема/аудит/часы; v2 identity/RBAC/справочники; T02b домен + seed `2.2.0`) | T01 | 6 ч |
-| T03 | Auth/session, RBAC/ABAC, role switcher, SoD, delegation, admin API — **готово** (T03a auth/session + audit; T03b RBAC/ABAC/SoD/delegation; T03c admin API + idempotency; PR #33–#35) | T02 | 2,5 ч |
-| T04 | Availability, schedules, holidays, accrual, coverage — **условно готово** (AC-02/03/13/16 — T16) | T02 | 3,5 ч |
-| T05 | Policy engine, AST, versions, trace, alternatives, veto — **готово условно** (AC-02/03/16 API → T16) | T04 | 3,5 ч |
-| T06 | Requests/approvals, reservations, outbox, idempotency, notifications — **готово условно** (AC-02/04/09/14 и routing/alternatives AC-03 API-bound; выбор в trace и seed-трассы — T07/T16) | T05 | 3,5 ч |
-| T07 | UI shell, cabinet, manager, calendar, NL box, trace viewer, ledger | T06 | 3,5 ч |
-| T08 | Hiring track: заявки, кандидаты, интервью, слепые scorecards, оффер, приём → сотрудник — **готово** (API/домен; UI — T17, seed alignment — T18, evidence — T19) | T04 | 3,5 ч |
-| T09 | Offboarding, revocation, HR-disabled anchor — **backend готово** (UI — T07, документы — T10) | T06 | 3,5 ч |
-| T10 | DOCX, dossier ZIP, pontaj/borderou | T08, T09 | 3 ч |
-| T11 | AI layer, tool API, offline, circuit breaker/retry, evals — **T11a–T11c и T11e влиты**, T11d частично (schedule_interview/submit_scorecard; make_offer/accept_offer — T21/T10); T09/T10-зависимые инструменты — T20/T21, финальный evidence — T22 | T06 | 12 ч |
-| T12 | i18n complete, glossary, plural lint | T07 | 2,5 ч |
-| T13 | Observability, prod harness, backup/restore, runbook | T06 | 3 ч |
-| T14 | E2E, security, SBOM, release, README, AGENT_RUN | T10–T13 | 3,5 ч |
-| T15 | Видео 2 мин, director's cut, субтитры/озвучка | T14 | 3 ч |
-| T16 | Проверка AC-02/AC-03/AC-13/AC-16 acceptance после policy/request слоёв; T04 условно завершён | T05, T06, T14 | 0,5 ч |
-| T17 | UI найма (P08 + страница приёма оффера P13) | T07, T08, T10 | 3 ч |
-| T18 | Выравнивание сида под AC-01: Technology unit + Backend Developer position — **готово** (TECH + POS-014 в сиде, AC-01 acceptance привязан к seeded ids; seed `2.3.0`, SPEC_VERSION `1.8.2`) | T08 | 0,5 ч |
-| T19 | Hire decision evidence: зафиксировать трактовку AC-01 и реализовать выбранный вариант | T08 | 1 ч |
-| T20 | Agent tools offboarding: `initiate_resignation`, `complete_task`, `get_offboarding_status` | T09, T11 | 2 ч |
-| T21 | Agent tool payroll export: `export_payroll`, one-time download token, offer/CIM document fields | T10, T11 | 1,5 ч |
-| T22 | Agent tools acceptance evidence: AC-07/AC-12 на API-boundary, T11 checkpoint | T11, T20, T21 | 1 ч |
-| T23 | Correlation id foundation: `X-Request-ID`/`X-Correlation-ID`, middleware, problem details, structlog | T03 | 1,5 ч |
-| T24 | Correlation id persistence: `audit_logs.correlation_id`, `AuditRecord`/`DomainEvent`, DecisionTrace/outbox, миграция | T23 | 2 ч |
-| T25 | Correlation id в agent tools/LLM: audit, confirm token, логи/метрики | T11, T24 | 1 ч |
+| T01 | Scaffold, uv, app factory, DDD layout, compose, Makefile, CI, coverage | **Готово** | PR #1 |
+| T02 | Домен, schema v2, mappers, Alembic, seed `2.2.0`, clock, audit/outbox | **Готово** | PR #9, #11, #15–#28 |
+| T03 | Auth/session, RBAC/ABAC, SoD, delegation, admin API, idempotency | **Готово** | PR #33–#35 |
+| T04 | Availability, schedules, holidays, accrual, coverage, blackout | **Условно** | PR #29–#32; AC-02/03/13/16 — T16 |
+| T05 | Policy engine, AST, versions, trace, replay, veto, alternatives | **Условно** | PR #37; API-bound evidence — T16 |
+| T06 | Requests/approvals, reservations, outbox/DLQ, notifications, sick | **Условно** | PR #40–#42, #44; AC-02/03/16 — T16 |
+| T07 | UI shell, cabinet, requests, calendars, inbox, trace, ledger | **Готово** | PR #55; T07b — #57; e2e-пак — #58 |
+| T08 | Hiring: requisition → candidate → slots → scorecards → offer → hire | **Готово на API/домене** | PR #39; UI — T17, evidence — T19 |
+| T09 | Offboarding, notice/compensation, checklist, date-X revocation, P03/P09 | **Готово** | PR #45, #47, #53, #54; документы — T10 |
+| T10 | 4 семейства DOCX × 3 локали, dossier ZIP, pontaj/borderou | **Не начато** | Нет ни шаблонов, ни генератора; только ADR-0005 |
+| T11 | AI layer, tool gateway, offline, resilience, evals | **Условно (9/15 tools)** | #46, #48–#52; нет `make_offer`, `accept_offer`, `initiate_resignation`, `complete_task`, `get_offboarding_status`, `export_payroll` |
+| T12 | i18n complete, glossary, plural lint, DOCX labels | **Частично** | 897 ключей × 3, lint/plurals/glossary зелёные (T07); DOCX-метки ждут T10; `hiring.onboarding.task.*` используются как ключи задач, но не переведены в ru/ro/en |
+| T13 | Observability, prod harness, backup/restore, runbook | **Частично** | `/healthz`, `/readyz`, `/metrics`, `/version`, compose.prod+migrate, backup/restore, audit-chain tests есть; нет JSON-конфигурации structlog и отдельного checkpoint |
+| T14 | E2E, security, SBOM, release, README, AGENT_RUN | **Частично** | 133 e2e-теста (#58), SBOM/security/release workflows есть; нет e2e на hire/offboarding, rate limit на accept offer, финальных README/README.ru/AGENT_RUN |
+| T15 | Видео ≤120 с, субтитры, озвучка | **Не начато** | — |
+| T16 | Rebinding AC-02/03/13/16 на API-границу, accrual gate | **Не начато** | Acceptance-файлы AC-02/03/13/16 прямо помечены как domain-level |
+| T17 | UI найма P08 + P13 | **Не начато** | Нет маршрутов/шаблонов hiring; `/hr/workspace` — демо-панель |
+| T18 | Seed: Technology unit + Backend Developer position | **Готово** | PR #67: `TECH` + `POS-014`, seed `2.3.0`; AC-01 привязан к seeded ids |
+| T19 | Hire decision evidence (AC-01) | **Не начато** | Трактовка не зафиксирована в SPEC/10 или ADR |
+| T20 | Offboarding agent tools | **Не начато** | Tools не зарегистрированы |
+| T21 | Payroll export, download token, make_offer/accept_offer + offer/CIM | **Не начато** | `export_payroll` и hiring offer tools отсутствуют |
+| T22 | Agent tools acceptance evidence (AC-07/AC-12) | **Не начато** | — |
+| T23 | Correlation foundation (`X-Request-ID`/`X-Correlation-ID`, middleware, problem details, structlog) | **Частично** | Есть только `X-Request-ID` middleware; `X-Correlation-ID` не валидируется/не эхо-ится, problem details содержат только `request_id` |
+| T24 | Correlation persistence (audit/events/trace/outbox) | **Частично** | `audit_logs.correlation_id` (0007), `AuditRecord.correlation_id`; `DomainEvent` не несёт correlation/causation, event adapter их не пишет; нет join-теста audit+event+trace+outbox |
+| T25 | Correlation в agent tools/LLM | **Частично** | Gateway audit и confirm-token хранят correlation; OpenAI adapter шлёт `X-Correlation-ID`; structlog-контекст и метрики не связаны |
 
-Итого ~72.5 agent-hours. Критический путь:
-`T01 → T02 → T04 → T05 → T06 → T09 → T14 → T15` ≈ **30,5 ч**.
-Параллельно: T07, T08, T10, T11, T12, T13; T16 — после T05, T06 и T14;
-T20/T21 — после T09/T10 и T11; T22 — после T11, T20, T21; T23–T25 — параллельно T11.
+### Что уже можно показать в демо
 
-### T11 slices (one branch/PR each)
+- вход, роли, demo switcher, delegation, SoD и HR-disabled anchor (AC-06);
+- заявки на отпуск/больничные: политика, DecisionTrace, veto, ranked alternatives,
+  баланс/календарь/outbox — API и UI (AC-02/03/04/09/14/16);
+- кабинет, профиль, директория, payroll/growth/schedule, company events, manager/HR/finance
+  desks (часть — явно помеченные demo-моки T07b);
+- календарь сотрудника и команды, inbox менеджера, trace viewer, automation/human ledger,
+  demo clock/reset (T07);
+- offboarding: resignation, notice/last working day/compensation, P09 checklist, date-X
+  revocation и архивация (T09);
+- hiring API: requisition, candidate, CV-профиль с citations, слоты, слепые scorecards,
+  offer и hire → Employee + contract + schedule + probation + accrual + onboarding (T08);
+- agent tool gateway: 9 tools, two-phase confirm, idempotency, audit `actor=agent`;
+  offline LLM, NL intake и deterministic explanations (T11a–c/e, T11d first slice);
+- i18n ru/ro/en, dark theme, локализованные календари (T07/T07b).
 
-| Срез | Что входит | Зависит от |
+### Чего не хватает для «видео без поддельных экранов»
+
+1. **T10 документы.** Ни одного DOCX, dossier ZIP, pontaj/borderou; AC-11 не закрыт,
+   offer/CIM-поля пустые. Это блокирует T17 (оффер), T21 (make_offer/accept_offer) и
+   DOCX-часть T12.
+2. **T17 UI найма.** Рекрутинг показывается только через API/тесты; нет P08a/P08b/P13.
+3. **T14 финальный e2e.** Нет Playwright-сценариев hire и offboarding, нет rate limit
+   10/мин на accept offer, README/README.ru/PROJECT и `AGENT_RUN.md` не финальные.
+4. **T15 видео.** Нет записи, субтитров и озвучки.
+5. **T16.** AC-02/03/13/16 всё ещё проверяются на доменном уровне, а не на API.
+6. **T12/T13/T23–T25.** Открытые хвосты i18n, JSON-логов и сквозной корреляции.
+
+## План до сдачи
+
+### Волны
+
+| Волна | Задачи | Условие старта | Выход |
+|---|---|---|---|
+| **0 — сейчас** | T10, T20, T19, T23; параллельно добить T13 | ничего не блокирует | документы и tools-фундамент; AC-01 evidence; correlation middleware |
+| **1 — после T10** | T17, T21, T12, T24, T25; T22 после T20/T21 | T10 и T11-срезы влиты | hiring UI, offer/CIM и payroll tool, i18n complete, сквозная корреляция |
+| **2 — перед записью** | T14 | T10/T12/T13 влиты; T17 и T22 готовы | e2e hire/offboarding, rate limit, security/SBOM, README/AGENT_RUN, `make verify-full` |
+| **3 — сдача** | T16, затем T15 | T14 зелёный | AC-02/03/13/16 на API; видео, субтитры, озвучка |
+| **Release** | `make verify-full`, release checkpoint, tag | T15 и T16 готовы | релизный checkpoint и демо |
+
+### Порядок и параллельные треки
+
+```
+Product:  T10 ──► T17 ──► T14 ──► T16 ──► T15
+AI/tools: T20 ──► T21 ──► T22 ────────────┘
+Platform: T13, T12 (после T10)
+Tracing:  T23 ──► T24 ──► T25
+Small:    T19 (можно в любой момент)
+```
+
+Критический путь: **T10 → T17 → T14 → T16 → T15 ≈ 13 agent-hours** (T12/T13/T20–T25 идут
+параллельно). Для сравнения: исходный план давал `T01 → T02 → T04 → T05 → T06 → T09 → T14 →
+T15 ≈ 30,5 ч`; после влитых T01–T09 и T11a–e критический путь сместился на документы и UI найма.
+
+### Оценка остатка
+
+| Задача | Часы |
+|---|---|
+| T10 | 3 |
+| T17 | 3 |
+| T14 (остаток) | 2,5–3,5 |
+| T15 | 3 |
+| T12 (остаток) | 1,5–2,5 |
+| T13 (остаток) | 1,5–3 |
+| T16 | 0,5 |
+| T19 | 1 |
+| T20 + T21 + T22 | 4,5 |
+| T23 + T24 + T25 | 4,5 |
+| **Итого (номинал)** | **~29,0** |
+
+Из 72,5 agent-hours исходного плана фактически закрыто ~43 ч. С учётом уже сделанной части
+T12/T13/T14/T23–T25 реальный остаток ближе к **24–26 agent-hours**.
+
+### Рекомендуемый следующий шаг
+
+1. Взять **T10** (`feat/T10-documents`) — он разблокирует самый большой кусок демо.
+2. Одновременно, отдельными ветками: **T20** (`feat/T20-agent-tools-offboarding`),
+   **T19** (`docs/T19-hire-evidence`), **T23** (`feat/T23-correlation-foundation`).
+3. После T10: **T17** (UI найма), **T21** (payroll export + offer/CIM), **T12**, **T24**.
+4. Перед T14 закрыть **T22** и **T25**, затем **T14**, **T16**, **T15**.
+
+### Definition of Ready перед стартом волны 0
+
+- [ ] T10: спецификация `SPEC/16_DOCUMENTS.md` прочитана, шаблоны и 3 локали согласованы,
+      выбран способ генерации DOCX (ADR-0005) и хранения immutable-документов.
+- [ ] T20: Q-13…Q-21 закрыты (D-41–D-51); T09 use cases и `task_owner` scope доступны.
+- [ ] T19: решение по AC-01 evidence зафиксировано в SPEC/10 или ADR до кода.
+- [ ] T23: согласован `correlation_id` как UUID и единая точка middleware, чтобы не
+      дублировать текущий ad-hoc `request.state.request_id` в API.
+
+## Найденные расхождения при актуализации
+
+| # | Расхождение | Влияние | Куда отнести |
+|---|---|---|---|
+| 1 | `SPEC/09_TASKS.yaml` — `spec_version: 1.8.0`, `SPEC/00_INDEX.md` — `1.8.1` | мелочь, spec-lint не ловит | ближайший spec patch |
+| 2 | README.md/README.ru.md/`docs/PROJECT.md` описывают состояние T01–T04 | вводят в заблуждение ревьюера | T14 |
+| 3 | `hiring.onboarding.task.*` из DoD T12 отсутствуют в каталогах и SPEC/07 | T12 нельзя закрыть буквально по DoD | T12: уточнить у lead, obsolete или missing |
+| 4 | Нет `AGENT_RUN.md` (требуется SPEC/19 и T14) | release checkpoint неполный | T14 |
+| 5 | Нет rate limit 10/мин на `POST /offers/{token}/accept` (DoD T14) | публичный endpoint без ограничения | T14 |
+| 6 | Нет e2e на hire/offboarding (DoD T14) | «видео без поддельных экранов» не подтверждено | T14 |
+| 7 | Нет JSON-конфигурации structlog (DoD T13) | логи не соответствуют OBSERVABILITY | T13 |
+| 8 | `X-Correlation-ID` не является сквозным заголовком; в API местами `correlation_id = request.state.request_id` (hex, не UUID) | нарушает SPEC/20 §3–§4 | T23/T24 |
+| 9 | `DomainEvent` не несёт `correlation_id`/`causation_id`, event adapter их не пишет | нет join audit↔event | T24 |
+| 10 | AC-01 evidence (T19) не зафиксирован | AC-01 и e2e найма не воспроизводимы | T19 |
+| 11 | Ветки `feat/T04a…c`, `feat/T11d-hiring-tools` и др. остались локальными после squash-merge | риск случайного повторного мержа | удалить после сверки |
+
+## Контрольные точки
+
+| Точка | Статус | Критерий / что осталось |
 |---|---|---|
-| T11a | **Готово.** Agent-token lifecycle: admin issue/list/revoke, `sl_agent_<id>.<secret>`, SHA-256 at rest, bearer authentication, scope intersection, отзыв при disable | T03, T06 |
-| T11b | **Основное готово.** Tool gateway `POST /api/v1/agent/tools/{tool}`: envelope, confirm-token store, two-phase, idempotency, audit `agent on_behalf_of`, rate limits, четыре read-only tool; parity multi-employee/org_unit/prefer_direction — T22 | T11a, T04, T05 |
-| T11c | **Готово.** Leave/sick mutation tools: `propose_leave`, `decide_request`, `report_sick` с preview/dry-run, повторной валидацией и idempotent replay | T11b, T06 |
-| T11d | **Частично.** `schedule_interview` и `submit_scorecard` готовы; `make_offer`/`accept_offer` и offer/CIM-поля ждут T10 (T21) | T11b, T08, T10 |
-| T11e | **Готово.** LLM: OpenAI-compatible adapter, structured outputs, offline guard, retry/circuit breaker/timeout/bulkhead, NL intake, explanations, golden set evals; live CV text — T10 | T11b |
+| CP0 | **пройдена** 2026-12-11 | spec_lint зелёный, все AC имеют feature/task |
+| CP1 | **пройдена** фактически | T01/T02: каркас, домен, миграции, seed, clock, CI |
+| CP2 | **пройдена** фактически | T04–T06 влиты; AC-02/03/16 ещё условно до T16 |
+| CP3 | **частично** | T08/T09 готовы; T10 документов нет |
+| CP4 | **частично** | T11 9/15 tools; T12/T13 частично |
+| CP5 | **не пройдена** | T14: e2e hire/offboarding, rate limit, README/AGENT_RUN, `make verify-full` |
+| CP6 | **не пройдена** | T15: видео и отправка |
 
-### Решения Phase 1 по открытым вопросам
+Календарные даты CP1–CP3 из исходного плана больше не используются как критерий: пакет
+переведён на гейты по артефактам, а не по дням недели.
 
-Выбраны варианты, которые не расширяют Tier-0 и соответствуют спеке:
-
-- **Первый администратор.** В seed нет системной роли с `admin.*`. Администратор — это
-  отдельная company-scoped кастомная роль, которую создаёт оператор/миграция; admin API
-  сам себя не бутстрапит. UI админки — T07 и только если объём оправдан (D-28, SPEC/13
-  §3.2/§14.6).
-- **Outbox/DLQ.** T03 пишет доменные события в транзакции; dispatcher, retry и DLQ — T06.
-  Это не блокирует T03: событие и аудит уже атомарны.
-- **Agent tokens.** Схема и scope-модель готовы (T02/T03); проверка токенов, two-phase,
-  rate limits и tool gateway — T11a/T11b. Открытые вопросы T11 (выпуск токена, таблица
-  confirm-token, извлечение preview из use case, уровень audit, транспорт NL-intake)
-  зафиксированы в `docs/DECISIONS.md` Q-13…Q-21 и должны быть решены до T11a/T11b.
-- **Login rate limiting.** Сейчас process-local limiter (5/мин/IP, 10/ч/аккаунт, demo
-  switcher исключён). Общий store для multi-worker — T14 hardening; контракт 429 уже есть.
-- **AC-02/AC-03/AC-13/AC-16.** Acceptance-проверка после T05/T06/T14 — T16; T04 остаётся
-  «условно готово» до неё.
-
-### Контрольные точки
-
-| Точка | Когда | Критерий |
-|---|---|---|
-| CP0 | конец Phase 0 | `spec_lint` зелёный, все AC имеют feature/task, пакет отревьюен |
-| CP1 | Sat | T01/T02: каркас, домен, миграции, seed, clock, CI |
-| CP2 | Sat 18:00 | T04–T06: движки и заявки; **go/no-go** |
-| CP3 | Sun | T08–T10: три трека + HR-disabled anchor + документы |
-| CP4 | Sun | T11–T13: AI/offline, i18n, observability/prod harness |
-| CP5 | Sun/Mon | T14: `make verify`, e2e, security, release |
-| CP6 | Mon | T15: видео и отправка |
-
-### Go/no-go
-
-- Отставание >3 ч на CP2 — режем Tier-1 из cut-list.
-- Отставание >6 ч — сдвигаем сдачу на вторник; не жертвуем ядром и quality gate.
-- Полный quality bar (DDD + spec flow + coverage + CI + reliability + observability +
-  prod harness) в два дня достижим только без Tier-1 и при раннем старте.
-
-### Cut-list (в порядке отрезания)
+## Cut-list (в порядке отрезания)
 
 1. RO-озвучка и director's cut.
 2. Dossier ZIP (оставить отдельные документы).
@@ -146,24 +214,29 @@ T20/T21 — после T09/T10 и T11; T22 — после T11, T20, T21; T23–T
 5. Mutation testing и nightly.
 6. LLM-парсинг CV (оставить форму и ручной профиль).
 
-**Never cut:** lifecycle core, HR-disabled anchor, offline demo, decision trace,
-coverage gate, spec lint, idempotency, audit, health, public repo access and license.
+**Never cut:** lifecycle core, HR-disabled anchor, offline demo, decision trace, coverage
+gate, spec lint, idempotency, audit, health, public repo access and license. После текущей
+актуализации в never-cut также входят **T10 (минимальные DOCX)**, **T17 (UI найма)** и
+**T14 (e2e hire/offboarding)** — без них критерий видео не выполняется.
 
 ## Phase 2 — после сдачи
 
 Tier-1: PDF через WeasyPrint, MCP-манифест, Telegram, симуляция политик и дашборд
-экономии, evals-отчёт, 3 озвучки и director's cut, e-sign адаптер, расширенные
-графики, exit-интервью. Публичный репозиторий и лицензия PolyForm Noncommercial 1.0.0 зафиксированы
+экономии, evals-отчёт, 3 озвучки и director's cut, e-sign адаптер, расширенные графики,
+exit-интервью. Публичный репозиторий и лицензия PolyForm Noncommercial 1.0.0 зафиксированы
 (ADR-0017).
 
-## Риски расписания
+## Риски
 
 | Риск | Мера |
 |---|---|
-| Тайтовый дедлайн | CP2 go/no-go, cut-list, параллельные агенты |
-| Coverage gate в конце | Тесты пишутся вместе с задачами, features-first |
-| Приватный доступ | PAT выпускается до T14, проверка clone/pull/docker login |
-| Сложность DDD-маппинга | Mappers только для core-агрегатов, справочники — ORM |
-| RO-качество | Глоссарий, native review, EN fallback |
+| T10 на критическом пути и без начатого кода | взять первым; начать с одного семейства DOCX и контрактных тестов, dossier ZIP — по cut-list |
+| T17 зависит от T10 и T07 | начать UI-каркас P08 сразу после шаблонов оффера; P13 — после offer-документа |
+| T14 не успевает из-за e2e hire/offboarding | писать e2e параллельно T17, не после |
+| README/AGENT_RUN расходятся с кодом | включить в DoD T14 и release checkpoint |
+| Correlation/JSON-логи делаются в конце | T13/T23/T24 вести параллельно T10/T17, не после T14 |
+| Coverage gate не подтверждён на main | прогнать `make coverage` перед волной 2 и зафиксировать числа |
+| Публичный accept offer без rate limit | закрыть в T14 до релиза, контракт 429/Retry-After уже есть |
+| RO-качество | глоссарий, native review, EN fallback |
 | LLM-недетерминизм | Fakes, offline fallback, golden set |
-| Видео | Playwright, virtual clock, сырые дубли после CP3 |
+| Видео | Playwright, virtual clock, сырые дубли после CP3; T15 не раньше T14 |
