@@ -8,6 +8,7 @@ number and a committed document burns it (SPEC/16 §3). ``uq_documents_no`` is t
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from typing import Any, cast
 from uuid import UUID
 
@@ -87,14 +88,20 @@ class SqlDocumentRepository:
             sa.text("SELECT pg_advisory_xact_lock(hashtext(:key))"),
             {"key": lock_key},
         )
-        highest: str | None = self._session.execute(
-            sa.select(sa.func.max(documents.c.doc_number)).where(
-                documents.c.organization_id == organization_id,
-                documents.c.family == family.value,
-                documents.c.doc_number.like(f"{prefix}-{year:04d}-%"),
+        numbers: Sequence[str] = (
+            self._session.execute(
+                sa.select(documents.c.doc_number).where(
+                    documents.c.organization_id == organization_id,
+                    documents.c.family == family.value,
+                    documents.c.doc_number.like(f"{prefix}-{year:04d}-%"),
+                )
             )
-        ).scalar_one()
-        sequence = int(str(highest).rsplit("-", 1)[1]) + 1 if highest else 1
+            .scalars()
+            .all()
+        )
+        sequence = (
+            max((int(number.rsplit("-", 1)[1]) for number in numbers if number), default=0) + 1
+        )
         return format_document_number(family, year, sequence)
 
 
