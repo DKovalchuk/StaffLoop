@@ -94,6 +94,32 @@ def test_rejected_request_logs_the_typed_error_code(
     assert line["error_code"] == "authentication_required"
 
 
+def test_request_log_omits_body_query_headers_and_raw_token(
+    migrated_db: MigratedDb,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    app, _ = _app(migrated_db)
+    marker = "logmarker7f3a"
+    raw_token = f"{marker}-offer-token"
+    with TestClient(app) as client:
+        response = client.post(
+            f"/api/v1/offers/{raw_token}/accept?email={marker}%40example.invalid",
+            json={"full_name": f"Elena {marker} Rusu", "consent": True, "locale": "ro"},
+            headers={
+                "Idempotency-Key": "request-log-privacy-0001",
+                "Authorization": f"Bearer {marker}",
+                "X-CSRF-Token": marker,
+                "Cookie": f"sl_session={marker}",
+            },
+        )
+
+    output = capsys.readouterr().out
+    line = _request_line(output)
+    assert response.status_code == 401
+    assert marker not in output
+    assert line["route"] == "/api/v1/offers/{token}/accept"
+
+
 def test_startup_log_records_build_and_migration_state(
     migrated_db: MigratedDb,
     capsys: pytest.CaptureFixture[str],
