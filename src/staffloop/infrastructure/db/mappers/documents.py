@@ -9,6 +9,7 @@ from staffloop.domain.documents_notifications.document import (
     Document,
     DocumentFamily,
     DocumentStatus,
+    DocumentTemplate,
     OrderType,
 )
 
@@ -76,4 +77,46 @@ def document_to_row(document: Document) -> Mapping[str, object]:
         "created_at": document.created_at,
         "updated_at": document.updated_at,
         "version": document.version,
+    }
+
+
+def document_template_to_domain(row: Any) -> DocumentTemplate:
+    """Rebuild a template row without recording events."""
+    return DocumentTemplate.reconstitute(
+        id=row.id,
+        version=row.version,
+        organization_id=row.organization_id,
+        family=DocumentFamily(row.family),
+        locale=row.locale,
+        template_version=row.template_version,
+        storage_key=row.storage_key,
+        file_name=row.file_name,
+        sha256=row.sha256,
+        fields=dict(row.fields or {}),
+        is_active=bool(row.is_active),
+        published_at=row.published_at,
+        retired_at=row.retired_at,
+        created_at=row.created_at,
+        updated_at=row.updated_at,
+    )
+
+
+def document_template_to_row(template: DocumentTemplate) -> Mapping[str, object]:
+    """Project the template onto the ``document_templates`` columns."""
+    return {
+        "id": template.id,
+        "organization_id": template.organization_id,
+        "family": template.family.value,
+        "locale": template.locale,
+        "template_version": template.template_version,
+        "storage_key": template.storage_key,
+        "file_name": template.file_name,
+        "sha256": template.sha256,
+        "fields": dict(template.fields),
+        "is_active": template.is_active,
+        "published_at": template.published_at,
+        "retired_at": template.retired_at,
+        "created_at": template.created_at,
+        "updated_at": template.updated_at,
+        "version": template.version,
     }
