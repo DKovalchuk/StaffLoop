@@ -8,6 +8,9 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Offboarding agent tool (T20a): `get_offboarding_status` serves the employee self, the
+  HR/director board and the assigned task owner (only their tasks, no compensation, D-54)
+  over the T09 read use cases and the existing scoped gateway.
 - Documents end to end (T10): deterministic DOCX rendering, `Document` aggregate and gap-free
   numbering, 12 templates and registry, immutable `var/documents` storage, authorized download,
   employee dossier ZIP with manifest/audit, pontaj/borderou CSV exports, and offer/CIM documents
