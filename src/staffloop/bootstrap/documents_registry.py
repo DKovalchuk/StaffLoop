@@ -8,7 +8,7 @@ with the manifest hash, storage key and field contract. It is safe to run on eve
 from __future__ import annotations
 
 import json
-from datetime import UTC, datetime
+from datetime import datetime
 from pathlib import Path
 from uuid import NAMESPACE_URL, UUID, uuid5
 
@@ -16,6 +16,7 @@ import sqlalchemy as sa
 from sqlalchemy import Engine
 from sqlalchemy.orm import Session
 
+from staffloop.core.clock import SystemClock
 from staffloop.infrastructure.db.engine import build_engine
 from staffloop.infrastructure.db.tables.documents import document_templates
 from staffloop.infrastructure.db.tables.identity_access import organizations
@@ -40,7 +41,7 @@ def ensure_document_templates(
 ) -> int:
     """Upsert every manifest template; return the number of manifest entries."""
     entries = json.loads(manifest.read_text(encoding="utf-8"))["templates"]
-    timestamp = now or datetime.now(UTC)
+    timestamp = now or SystemClock().now()
     with Session(engine) as session:
         for entry in entries:
             family = str(entry["family"])
