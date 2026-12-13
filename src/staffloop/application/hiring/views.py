@@ -10,6 +10,7 @@ from collections.abc import Mapping
 from typing import Any
 from uuid import UUID
 
+from staffloop.domain.documents_notifications.document import Document
 from staffloop.domain.hiring.candidate import (
     Candidate,
     Interview,
@@ -252,4 +253,21 @@ def scorecard_summary_view(summary: InterviewSummary) -> dict[str, Any]:
             {"interviewer_user_id": str(user_id), "recommendation": recommendation.value}
             for user_id, recommendation in summary.recommendations
         ],
+    }
+
+
+def document_meta_view(document: Document) -> dict[str, Any]:
+    return {
+        "id": str(document.id),
+        "family": document.family.value,
+        "locale": document.locale,
+        "employee_id": str(document.employee_id) if document.employee_id else None,
+        "candidate_id": str(document.candidate_id) if document.candidate_id else None,
+        "status": document.status.value,
+        "generated_at": document.generated_at.isoformat(),
+        "order_type": document.order_type.value if document.order_type else None,
+        "template_version": document.template_version,
+        "template_sha256": document.template_sha256,
+        "sha256": document.sha256,
+        "file_name": document.file_name,
     }
