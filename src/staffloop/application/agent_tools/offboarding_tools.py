@@ -7,28 +7,61 @@ HR/director, or the assigned task owner (only their tasks, no compensation data,
 from __future__ import annotations
 
 from collections.abc import Mapping
-from typing import Any, cast
+from datetime import date
+from typing import Any, Literal, cast
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, ValidationError, model_validator
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 
+from staffloop.application.agent_tools.canonical import preview_digest, sha256_hex
 from staffloop.application.agent_tools.contracts import (
     AgentTool,
     ToolContext,
     ToolOutcome,
+    ToolPreview,
+    derived_idempotency_key,
     validation_error,
 )
-from staffloop.application.offboarding import ReadMyOffboardingCase, ReadOffboardingBoard
+from staffloop.application.offboarding import (
+    ReadMyOffboardingCase,
+    ReadOffboardingBoard,
+    SubmitResignation,
+)
 from staffloop.application.offboarding.ports import (
     OffboardingUnitOfWork,
     OffboardingUnitOfWorkFactory,
 )
 from staffloop.application.offboarding.views import offboarding_case_view
+from staffloop.application.ports.hiring import CalendarProvider
 from staffloop.application.ports.identity import AccessProfile, ApplicationError
 from staffloop.core.clock import Clock
+from staffloop.domain.availability.calendar import HolidayCalendar
 from staffloop.domain.offboarding.case import OffboardingCase
 
 _JSON = Mapping[str, Any]
+
+
+class InitiateResignationInput(BaseModel):
+    """SPEC/12 input_schema for initiate_resignation."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    employee_id: UUID | None = None
+    resignation_date: date
+    ground: Literal["standard", "art_85_2"]
+    reason: str | None = Field(default=None, max_length=1000)
+    requested_last_working_day: date | None = None
+    handover_note: str | None = Field(default=None, max_length=2000)
+    locale: Literal["ru", "ro", "en"] | None = None
+
+    @model_validator(mode="after")
+    def _dates_ordered(self) -> InitiateResignationInput:
+        if (
+            self.requested_last_working_day is not None
+            and self.requested_last_working_day < self.resignation_date
+        ):
+            raise ValueError("requested_last_working_day must not be before resignation_date")
+        return self
 
 
 class GetOffboardingStatusInput(BaseModel):
@@ -45,6 +78,103 @@ class GetOffboardingStatusInput(BaseModel):
         if (self.offboarding_case_id is None) == (self.employee_id is None):
             raise ValueError("exactly one of offboarding_case_id or employee_id is required")
         return self
+
+
+class _MutationTool(AgentTool):
+    """Shared reject behaviour for the read path of a two-phase tool."""
+
+    two_phase = True
+
+    def read(self, context: ToolContext, arguments: Any) -> ToolOutcome:
+        raise ApplicationError("state_conflict", status=409)
+
+
+class InitiateResignationTool(_MutationTool):
+    """Two-phase resignation for the token subject; notice is server-computed."""
+
+    name = "initiate_resignation"
+    version = "1.0"
+    scope_groups = (frozenset({"employee"}),)
+    rate_limit = (10, 60)
+
+    def __init__(
+        self,
+        uow_factory: OffboardingUnitOfWorkFactory,
+        *,
+        clock: Clock,
+        calendars: CalendarProvider,
+    ) -> None:
+        self._submit = SubmitResignation(uow_factory, clock=clock)
+        self._calendars = calendars
+
+    def validate(self, arguments: Mapping[str, Any]) -> InitiateResignationInput:
+        try:
+            return InitiateResignationInput.model_validate(dict(arguments))
+        except ValidationError as error:
+            raise validation_error("initiate_resignation arguments") from error
+
+    def preview(self, context: ToolContext, arguments: InitiateResignationInput) -> ToolPreview:
+        self._require_self(context, arguments.employee_id)
+        payload = self._submit.preview(
+            actor_user_id=context.principal.profile.user_id,
+            resignation_date=arguments.resignation_date,
+            ground=arguments.ground,
+            requested_last_working_day=arguments.requested_last_working_day,
+            calendars=self._calendars_for(arguments.resignation_date.year),
+        )
+        return ToolPreview(
+            preview=payload,
+            preview_hash=preview_digest(preview=payload, policy_version=1),
+            policy_version=1,
+        )
+
+    def execute(self, context: ToolContext, arguments: InitiateResignationInput) -> ToolOutcome:
+        self._require_self(context, arguments.employee_id)
+        result = self._submit.execute(
+            actor_user_id=context.principal.profile.user_id,
+            resignation_date=arguments.resignation_date,
+            ground=arguments.ground,
+            reason=arguments.reason,
+            requested_last_working_day=arguments.requested_last_working_day,
+            handover_note=arguments.handover_note,
+            locale=arguments.locale,
+            calendars=self._calendars_for(arguments.resignation_date.year),
+            idempotency_key=derived_idempotency_key(context, self.name) or "",
+            request_hash=sha256_hex(arguments.model_dump(mode="json")),
+            method="POST",
+            path=f"/api/v1/agent/tools/{self.name}",
+            request_id=context.request_id,
+        )
+        body = result.body
+        request = cast(_JSON, body["request"])
+        case = cast(_JSON, body["offboarding_case"])
+        checklist = cast("list[_JSON]", case["checklist"])
+        return ToolOutcome(
+            result={
+                "request_id": request["id"],
+                "offboarding_case_id": case["id"],
+                "status": "initiated",
+                "notice": body["notice"],
+                "last_working_day": case["last_working_day"],
+                "compensation": body["compensation"],
+                "task_ids": [str(task["id"]) for task in checklist],
+                "pending_requests": body["pending_requests"],
+                "created_at": case["created_at"],
+            },
+            entity_type="offboarding_case",
+            entity_id=UUID(str(case["id"])),
+            replayed=result.replayed,
+        )
+
+    @staticmethod
+    def _require_self(context: ToolContext, requested: UUID | None) -> UUID:
+        own = context.principal.profile.employee_id
+        if own is None or (requested is not None and requested != own):
+            raise ApplicationError("forbidden", status=403)
+        return own
+
+    def _calendars_for(self, year: int) -> Mapping[int, HolidayCalendar]:
+        return {year: self._calendars(year)}
 
 
 class GetOffboardingStatusTool(AgentTool):

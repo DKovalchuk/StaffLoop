@@ -10,9 +10,44 @@ from pydantic import ValidationError
 from staffloop.application.agent_tools.offboarding_tools import (
     GetOffboardingStatusInput,
     GetOffboardingStatusTool,
+    InitiateResignationInput,
+    InitiateResignationTool,
 )
 
 pytestmark = pytest.mark.unit
+
+
+def test_initiate_resignation_rejects_unknown_fields_and_inverted_dates() -> None:
+    with pytest.raises(ValidationError):
+        InitiateResignationInput.model_validate(
+            {
+                "resignation_date": "2026-06-15",
+                "ground": "standard",
+                "termination_date": "2026-06-30",
+            }
+        )
+    with pytest.raises(ValidationError):
+        InitiateResignationInput.model_validate(
+            {
+                "resignation_date": "2026-06-15",
+                "ground": "standard",
+                "requested_last_working_day": "2026-06-14",
+            }
+        )
+
+
+def test_initiate_resignation_accepts_the_spec_schema() -> None:
+    model = InitiateResignationInput.model_validate(
+        {
+            "resignation_date": "2026-06-15",
+            "ground": "art_85_2",
+            "reason": "Relocation",
+            "locale": "ro",
+        }
+    )
+    assert model.ground == "art_85_2"
+    assert model.locale == "ro"
+    assert model.employee_id is None
 
 
 def test_get_offboarding_status_requires_exactly_one_selector() -> None:
@@ -26,12 +61,15 @@ def test_get_offboarding_status_requires_exactly_one_selector() -> None:
     assert model.include_checklist is True
 
 
-def test_get_offboarding_status_scope_groups_and_rate_limit_match_spec_12() -> None:
+def test_offboarding_tool_scopes_and_rate_limits_match_spec_12() -> None:
+    assert InitiateResignationTool.scope_groups == (frozenset({"employee"}),)
     assert GetOffboardingStatusTool.scope_groups == (
         frozenset({"employee"}),
         frozenset({"hr"}),
         frozenset({"director"}),
         frozenset({"task_owner"}),
     )
+    assert InitiateResignationTool.rate_limit == (10, 60)
     assert GetOffboardingStatusTool.rate_limit == (60, 60)
+    assert InitiateResignationTool.two_phase is True
     assert GetOffboardingStatusTool.two_phase is False
