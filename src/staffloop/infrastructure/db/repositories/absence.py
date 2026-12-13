@@ -59,6 +59,14 @@ class SqlLeaveBalanceRepository:
         ).one_or_none()
         return balance_to_domain(row) if row is not None else None
 
+    def list_for_employee(self, employee_id: UUID) -> list[LeaveBalance]:
+        rows = self._session.execute(
+            select(leave_balances)
+            .where(leave_balances.c.employee_id == employee_id)
+            .order_by(leave_balances.c.period_year)
+        ).all()
+        return [balance_to_domain(row) for row in rows]
+
     def add(self, balance: LeaveBalance) -> None:
         self._session.execute(insert(leave_balances).values(**balance_to_row(balance)))
         self._session.flush()

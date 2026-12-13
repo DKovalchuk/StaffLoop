@@ -32,6 +32,12 @@ from staffloop.infrastructure.db.repositories.hiring import (
 )
 from staffloop.infrastructure.db.repositories.idempotency import SqlIdempotencyStore
 from staffloop.infrastructure.db.repositories.notifications import SqlNotificationRepository
+from staffloop.infrastructure.db.repositories.offboarding import (
+    SqlAgentTokenRepository,
+    SqlCompensationRuleRepository,
+    SqlNoticeRuleRepository,
+    SqlOffboardingRepository,
+)
 from staffloop.infrastructure.db.repositories.outbox import SqlOutboxRepository
 from staffloop.infrastructure.db.repositories.payroll import SqlPayrollRepository
 from staffloop.infrastructure.db.repositories.reference import SqlReferenceRepository
@@ -78,6 +84,10 @@ class SqlUnitOfWork:
         self.balances = SqlLeaveBalanceRepository(self._session)
         self.absence_types = SqlAbsenceTypeRepository(self._session)
         self.request_read = SqlRequestReadModel(self._session)
+        self.offboarding = SqlOffboardingRepository(self._session)
+        self.notice_rules = SqlNoticeRuleRepository(self._session)
+        self.compensation_rules = SqlCompensationRuleRepository(self._session)
+        self.agent_tokens = SqlAgentTokenRepository(self._session)
 
     def __enter__(self) -> SqlUnitOfWork:
         return self

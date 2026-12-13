@@ -65,6 +65,12 @@ class SqlUserRepository:
         ).scalar_one_or_none()
         return self.get(user_id) if user_id is not None else None
 
+    def find_by_person(self, person_id: UUID) -> User | None:
+        user_id = self._session.execute(
+            select(users.c.id).where(users.c.person_id == person_id).order_by(users.c.created_at)
+        ).scalar_one_or_none()
+        return self.get(user_id) if user_id is not None else None
+
     def add(self, user: User) -> None:
         self._session.execute(insert(users).values(**user_to_row(user)))
         for identity in user.identities:

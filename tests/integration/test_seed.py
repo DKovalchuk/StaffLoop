@@ -176,6 +176,10 @@ def test_seed_is_idempotent_and_preserves_the_demo_clock(migrated_db: MigratedDb
         "candidates": count(migrated_db.engine, "candidates"),
         "interviews": count(migrated_db.engine, "interviews"),
         "scorecards": count(migrated_db.engine, "scorecards"),
+        "notice_rules": count(migrated_db.engine, "notice_rules"),
+        "compensation_rules": count(migrated_db.engine, "compensation_rules"),
+        "offboarding_cases": count(migrated_db.engine, "offboarding_cases"),
+        "lifecycle_tasks": count(migrated_db.engine, "lifecycle_tasks"),
     }
 
     with migrated_db.engine.begin() as connection:
@@ -309,6 +313,10 @@ def test_demo_reset_restores_the_seed(migrated_db: MigratedDb) -> None:
     assert count(migrated_db.engine, "candidates") == 3
     assert count(migrated_db.engine, "interviews") == 1
     assert count(migrated_db.engine, "scorecards") == 2
+    assert count(migrated_db.engine, "notice_rules") == 5
+    assert count(migrated_db.engine, "compensation_rules") == 2
+    assert count(migrated_db.engine, "offboarding_cases") == 1
+    assert count(migrated_db.engine, "lifecycle_tasks") == 6
     with migrated_db.engine.connect() as connection:
         extra_candidate = connection.execute(
             text("SELECT count(*) FROM candidates WHERE email = 'extra@example.invalid'")
@@ -999,6 +1007,92 @@ SPEC_COLUMNS: dict[str, tuple[str, ...]] = {
         "summary",
         "content_hash",
         "submitted_at",
+        "created_at",
+        "updated_at",
+        "version",
+    ),
+    "notice_rules": (
+        "id",
+        "organization_id",
+        "code",
+        "effect",
+        "position_kind",
+        "notice_days",
+        "notice_unit",
+        "withdrawal_days",
+        "legal_basis",
+        "source_ref",
+        "verify",
+        "effective_from",
+        "effective_to",
+        "is_active",
+        "created_at",
+        "updated_at",
+        "version",
+    ),
+    "compensation_rules": (
+        "id",
+        "organization_id",
+        "code",
+        "method",
+        "absence_type_id",
+        "rate_basis",
+        "multiplier",
+        "includes_allowances",
+        "legal_basis",
+        "source_ref",
+        "verify",
+        "effective_from",
+        "effective_to",
+        "is_active",
+        "created_at",
+        "updated_at",
+        "version",
+    ),
+    "offboarding_cases": (
+        "id",
+        "organization_id",
+        "employee_id",
+        "case_no",
+        "status",
+        "reason",
+        "initiated_at",
+        "notice_start_date",
+        "last_working_day",
+        "termination_date",
+        "notice_days",
+        "notice_basis",
+        "resignation_received_on",
+        "withdrawal_deadline",
+        "withdrawal_received_on",
+        "unused_leave_days",
+        "compensation_amount",
+        "currency",
+        "settled_at",
+        "terminated_at",
+        "archived_at",
+        "cancelled_at",
+        "initiated_by_user_id",
+        "approved_by_user_id",
+        "created_at",
+        "updated_at",
+        "version",
+    ),
+    "lifecycle_tasks": (
+        "id",
+        "organization_id",
+        "employee_id",
+        "offboarding_case_id",
+        "task_type",
+        "title",
+        "description",
+        "assigned_user_id",
+        "status",
+        "due_at",
+        "completed_at",
+        "completed_by_user_id",
+        "sequence",
+        "blocked_reason",
         "created_at",
         "updated_at",
         "version",
@@ -1982,6 +2076,10 @@ def test_seed_loads_absences_including_hr_maternity(migrated_db: MigratedDb) -> 
     assert count(migrated_db.engine, "candidates") == 3
     assert count(migrated_db.engine, "interviews") == 1
     assert count(migrated_db.engine, "scorecards") == 2
+    assert count(migrated_db.engine, "notice_rules") == 5
+    assert count(migrated_db.engine, "compensation_rules") == 2
+    assert count(migrated_db.engine, "offboarding_cases") == 1
+    assert count(migrated_db.engine, "lifecycle_tasks") == 6
     with migrated_db.engine.connect() as connection:
         statuses = (
             connection.execute(text("SELECT status, count(*) AS n FROM absences GROUP BY status"))
@@ -2474,3 +2572,34 @@ def test_seed_reuses_existing_hiring_ids(migrated_db: MigratedDb) -> None:
     assert count(migrated_db.engine, "candidates") == 3
     assert count(migrated_db.engine, "interviews") == 1
     assert count(migrated_db.engine, "scorecards") == 2
+    assert count(migrated_db.engine, "notice_rules") == 5
+    assert count(migrated_db.engine, "compensation_rules") == 2
+    assert count(migrated_db.engine, "offboarding_cases") == 1
+    assert count(migrated_db.engine, "lifecycle_tasks") == 6
+
+
+def test_seeded_offboarding_matches_spec_06(migrated_db: MigratedDb) -> None:
+    seed_all(migrated_db.engine)
+    spec = yaml.safe_load((Path(__file__).resolve().parents[2] / "SPEC/06_SEED.yaml").read_text())
+    spec_seed = spec["seed"]
+
+    with migrated_db.engine.connect() as connection:
+        actual = {
+            table: connection.execute(text(f"SELECT * FROM {table}")).mappings().all()
+            for table in (
+                "notice_rules",
+                "compensation_rules",
+                "offboarding_cases",
+                "lifecycle_tasks",
+            )
+        }
+
+    assert len(actual["notice_rules"]) == 5
+    assert len(actual["offboarding_cases"]) == 1
+    for table in ("notice_rules", "compensation_rules", "offboarding_cases", "lifecycle_tasks"):
+        _assert_rows_match_spec(
+            [dict(row) for row in actual[table]],
+            spec_seed[table],
+            "id",
+            SPEC_COLUMNS[table],
+        )
