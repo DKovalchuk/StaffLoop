@@ -16,6 +16,7 @@ from staffloop.infrastructure.db.repositories.administration import (
     SqlRoleRepository,
     SqlUserRoleAssignmentRepository,
 )
+from staffloop.infrastructure.db.repositories.agent_token import SqlAgentTokenRepository
 from staffloop.infrastructure.db.repositories.decision_traces import SqlDecisionTraceRepository
 from staffloop.infrastructure.db.repositories.delegation import SqlDelegationRepository
 from staffloop.infrastructure.db.repositories.employee import SqlEmployeeRepository
@@ -52,6 +53,7 @@ class SqlUnitOfWork:
         self.assignments = SqlUserRoleAssignmentRepository(self._session)
         self.delegations = SqlDelegationRepository(self._session)
         self.references = SqlReferenceRepository(self._session)
+        self.agent_tokens = SqlAgentTokenRepository(self._session)
         self.directory = SqlAccessDirectory(self._session)
         self.audit = SqlAuditLog(self._session)
         self.events = SqlEventLog(self._session)

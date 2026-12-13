@@ -24,7 +24,7 @@ CANONICAL_TABLE_COUNT = 59
 
 def test_single_head() -> None:
     script = ScriptDirectory.from_config(Config(str(ROOT / "alembic.ini")))
-    assert script.get_heads() == ["0006"]
+    assert script.get_heads() == ["0007"]
 
 
 def test_upgrade_creates_every_canonical_table(migrated_db: MigratedDb) -> None:
@@ -45,7 +45,7 @@ def test_upgrade_creates_every_canonical_table(migrated_db: MigratedDb) -> None:
             {"schema": migrated_db.schema},
         ).scalar_one()
 
-    assert version == "0006"
+    assert version == "0007"
     assert len(names - {"alembic_version"}) == CANONICAL_TABLE_COUNT
     assert {"organizations", "employees", "audit_logs", "outbox_events"} <= names
     assert triggers == 3
@@ -59,9 +59,14 @@ def test_upgrade_creates_every_canonical_table(migrated_db: MigratedDb) -> None:
                 {"schema": migrated_db.schema},
             ).scalars()
         )
-    assert {"actor_role", "on_behalf_of_user_id", "delegation_id", "outcome", "error_code"} <= (
-        audit_columns
-    )
+    assert {
+        "actor_role",
+        "on_behalf_of_user_id",
+        "delegation_id",
+        "outcome",
+        "error_code",
+        "correlation_id",
+    } <= (audit_columns)
     with migrated_db.engine.connect() as connection:
         requisition_columns = set(
             connection.execute(
@@ -179,9 +184,21 @@ def test_v2_identity_and_reference_shape(migrated_db: MigratedDb) -> None:
     assert not {"email", "password_hash", "role"} & user_columns
     assert "ck_requests_status" not in check_names
     assert "ck_absence_types_code" not in check_names
-    assert "scopes" not in token_columns
+    assert "scopes" in token_columns
     assert locale_count == 3
     assert pay_codes == 9
+
+    with migrated_db.engine.connect() as connection:
+        head_tables = set(
+            connection.execute(
+                text(
+                    "SELECT table_name FROM information_schema.tables WHERE table_schema = :schema"
+                ),
+                {"schema": migrated_db.schema},
+            ).scalars()
+        )
+    assert "agent_confirm_tokens" in head_tables
+    assert "agent_token_scopes" not in head_tables
 
 
 def test_v3_coverage_requirement_scope_columns(migrated_db: MigratedDb) -> None:

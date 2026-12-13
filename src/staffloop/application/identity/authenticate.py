@@ -522,6 +522,14 @@ class DisableUser:
             user.disable(reason=reason, now=now)
             uow.users.save(user, expected_version=loaded_version)
             revoked = uow.sessions.revoke_all_for_user(user.id, now)
+            revoked_tokens = 0
+            for token in uow.agent_tokens.list_active_for_user(user.id):
+                token_version = token.version
+                token.revoke(now=now, revoked_by_user_id=actor_user_id)
+                uow.agent_tokens.save(token, expected_version=token_version, now=now)
+                for event in token.pull_events():
+                    uow.events.append(event, organization_id=user.organization_id)
+                revoked_tokens += 1
             uow.audit.append(
                 AuditRecord(
                     organization_id=user.organization_id,
@@ -532,7 +540,11 @@ class DisableUser:
                     entity_id=user.id,
                     actor_user_id=actor_user_id,
                     before_state={"status": "active"},
-                    after_state={"status": "disabled", "revoked_sessions": revoked},
+                    after_state={
+                        "status": "disabled",
+                        "revoked_sessions": revoked,
+                        "revoked_agent_tokens": revoked_tokens,
+                    },
                     outcome="success",
                     request_id=request_id,
                 )

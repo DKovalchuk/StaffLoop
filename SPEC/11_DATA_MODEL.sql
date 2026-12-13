@@ -1299,6 +1299,7 @@ CREATE TABLE audit_logs (
     entry_hash text NOT NULL,
     hash_algo text NOT NULL DEFAULT 'sha256',
     request_id text,
+    correlation_id uuid,
     trace_id text,
     ip_address inet,
     user_agent text,
@@ -1315,6 +1316,7 @@ CREATE TABLE audit_logs (
 CREATE INDEX ix_audit_logs_org_time ON audit_logs (organization_id, occurred_at DESC);
 CREATE INDEX ix_audit_logs_entity ON audit_logs (entity_type, entity_id, chain_seq DESC);
 CREATE INDEX ix_audit_logs_trace ON audit_logs (trace_id) WHERE trace_id IS NOT NULL;
+CREATE INDEX ix_audit_logs_correlation ON audit_logs (correlation_id) WHERE correlation_id IS NOT NULL;
 CREATE INDEX ix_audit_logs_actor ON audit_logs (actor_user_id, occurred_at DESC);
 CREATE INDEX ix_audit_logs_delegation ON audit_logs (delegation_id) WHERE delegation_id IS NOT NULL;
 CREATE INDEX ix_audit_logs_outcome ON audit_logs (outcome, occurred_at DESC);
@@ -1372,6 +1374,7 @@ CREATE TABLE agent_tokens (
     name text NOT NULL,
     token_prefix text NOT NULL,
     token_hash text NOT NULL,
+    scopes text[] NOT NULL,
     status text NOT NULL DEFAULT 'active',
     expires_at timestamptz NOT NULL,
     last_used_at timestamptz,
@@ -1383,20 +1386,47 @@ CREATE TABLE agent_tokens (
     CONSTRAINT uq_agent_tokens_hash UNIQUE (token_hash),
     
     CONSTRAINT ck_agent_tokens_hash CHECK (token_hash ~ '^[0-9a-f]{64}$'),
-    
+    CONSTRAINT ck_agent_tokens_scopes CHECK (
+        cardinality(scopes) >= 1
+        AND scopes <@ ARRAY['employee', 'manager', 'director', 'hr', 'interviewer',
+                            'candidate_token', 'accountant', 'task_owner']::text[]
+    ),
     CONSTRAINT ck_agent_tokens_expiry CHECK (expires_at > created_at)
 );
 CREATE INDEX ix_agent_tokens_user ON agent_tokens (user_id, status);
 CREATE INDEX ix_agent_tokens_expiry ON agent_tokens (expires_at);
 COMMENT ON TABLE agent_tokens IS 'Scoped agent credentials stored as sha256 hashes only. Offboarding revokes them on the last working day.';
 
-CREATE TABLE agent_token_scopes (
-    agent_token_id uuid NOT NULL REFERENCES agent_tokens (id) ON DELETE CASCADE,
-    scope_code text NOT NULL,
-    PRIMARY KEY (agent_token_id, scope_code),
-    CONSTRAINT ck_agent_token_scopes_code CHECK (scope_code <> '')
+CREATE TABLE agent_confirm_tokens (
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    organization_id uuid NOT NULL REFERENCES organizations (id) ON DELETE RESTRICT,
+    agent_token_id uuid REFERENCES agent_tokens (id) ON DELETE CASCADE,
+    offer_token_hash text,
+    tool text NOT NULL,
+    subject_user_id uuid REFERENCES users (id) ON DELETE SET NULL,
+    token_hash text NOT NULL,
+    arguments_hash text NOT NULL,
+    preview_hash text NOT NULL,
+    facts_hash text,
+    correlation_id uuid,
+    consumed_at timestamptz,
+    expires_at timestamptz NOT NULL,
+    created_at timestamptz NOT NULL DEFAULT now(),
+    version integer NOT NULL DEFAULT 0,
+    CONSTRAINT uq_agent_confirm_tokens_hash UNIQUE (token_hash),
+    CONSTRAINT ck_agent_confirm_tokens_hash CHECK (token_hash ~ '^[0-9a-f]{64}$'),
+    CONSTRAINT ck_agent_confirm_tokens_args CHECK (arguments_hash ~ '^[0-9a-f]{64}$'),
+    CONSTRAINT ck_agent_confirm_tokens_preview CHECK (preview_hash ~ '^[0-9a-f]{64}$'),
+    CONSTRAINT ck_agent_confirm_tokens_facts CHECK (facts_hash IS NULL OR facts_hash ~ '^[0-9a-f]{64}$'),
+    CONSTRAINT ck_agent_confirm_tokens_offer CHECK (offer_token_hash IS NULL OR offer_token_hash ~ '^[0-9a-f]{64}$'),
+    CONSTRAINT ck_agent_confirm_tokens_principal CHECK (
+        agent_token_id IS NOT NULL OR offer_token_hash IS NOT NULL
+    ),
+    CONSTRAINT ck_agent_confirm_tokens_expiry CHECK (expires_at > created_at)
 );
-CREATE INDEX ix_agent_token_scopes_code ON agent_token_scopes (scope_code);
+CREATE INDEX ix_agent_confirm_tokens_expiry ON agent_confirm_tokens (expires_at);
+CREATE INDEX ix_agent_confirm_tokens_token ON agent_confirm_tokens (agent_token_id, consumed_at);
+COMMENT ON TABLE agent_confirm_tokens IS 'Single-use two-phase confirmation tokens. Only sha256(token) is stored; TTL 600 seconds.';
 
 CREATE TABLE demo_state (
     id uuid PRIMARY KEY DEFAULT '26000000-0000-4000-8000-000000000001'::uuid,

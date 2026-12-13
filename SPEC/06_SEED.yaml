@@ -253,7 +253,7 @@ meta:
     mail.'
   system_catalogues:
     source: src/staffloop/bootstrap/seed/catalogues.py
-    permissions: '40 code-owned codes from SPEC/13_RBAC_MATRIX.md §3.1; ADR-0012 forbids inventing a code without a check.'
+    permissions: '41 code-owned codes from SPEC/13_RBAC_MATRIX.md §3.1; ADR-0012 forbids inventing a code without a check.'
     roles: 'employee, manager, director, hr, accountant, owner; scope_kind and rank are seed data.'
     labels: 'ru/ro/en for user_status, auth_provider, role, role_scope_kind, assignment_scope, agent_scope, delegation_scope and delegation_reason.'
   counts:
@@ -266,7 +266,7 @@ meta:
     auth_identities: 14
     user_role_assignments: 14
     roles: 6
-    permissions: 40
+    permissions: 41
     role_permissions: 79
     locales: 3
     auth_providers: 4

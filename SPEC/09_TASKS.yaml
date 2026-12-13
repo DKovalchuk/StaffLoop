@@ -1,4 +1,4 @@
-spec_version: "1.7.1"
+spec_version: "1.8.0"
 status: phase_1_backlog
 notes: >
   Ordered backlog for Phase 1. One task = one branch/PR. Every task must satisfy the
@@ -372,8 +372,50 @@ tasks:
       - "golden-set evals green with FakeLLMAdapter; no live LLM call in CI"
     ac: [AC-07, AC-12]
 
+  - id: T23
+    title: correlation_id_foundation
+    owner: coder
+    depends_on: [T03]
+    estimate_h: 1.5
+    critical_path: false
+    spec_refs: [20_TRACING.md, 04_API.yaml, docs/engineering/OBSERVABILITY.md]
+    dod:
+      - "middleware validates and echoes X-Request-ID and X-Correlation-ID; an invalid correlation id is 400 validation_failed"
+      - "request.state.request_id/correlation_id, structlog context and problem details carry both"
+      - "correlation_id is a UUID derived from request_id when the client omits it; ids carry no PII"
+      - "unit/integration tests for echo, derivation, invalid header and error responses"
+    ac: []
+
+  - id: T24
+    title: correlation_id_persistence
+    owner: coder
+    depends_on: [T23]
+    estimate_h: 2
+    critical_path: false
+    spec_refs: [20_TRACING.md, 11_DATA_MODEL.sql, 02_DOMAIN.yaml]
+    dod:
+      - "migration adds nullable audit_logs.correlation_id with an index; no backfill and no hash-chain rewrite"
+      - "AuditRecord and DomainEvent carry correlation_id/causation_id; audit and event adapters persist them"
+      - "use-case commands pass correlation_id to audit, DecisionTrace and outbox headers; dispatcher propagates it"
+      - "integration test proves one correlation id joins audit, event, decision trace and outbox for a leave request"
+    ac: []
+
+  - id: T25
+    title: correlation_id_agent_llm
+    owner: coder
+    depends_on: [T11, T24]
+    estimate_h: 1
+    critical_path: false
+    spec_refs: [20_TRACING.md, 12_AGENT_TOOLS.yaml, 08_NFR.yaml]
+    dod:
+      - "agent tool preview/confirm/read audit rows carry correlation_id, agent_call_id, token and tool"
+      - "confirm token stores the preview correlation id; expired/consumed/replayed calls keep it"
+      - "LLM logs/metrics carry correlation_id without prompts; LOG_LLM 0/1/2 behaves as specified"
+      - "tests for preview/confirm correlation, replay and no-PII log context"
+    ac: [AC-12]
+
 critical_path: [T01, T02, T04, T05, T06, T09, T14, T15]
-total_estimate_h: 68.0
+total_estimate_h: 72.5
 critical_path_estimate_h: 28.5
 
 cut_list:

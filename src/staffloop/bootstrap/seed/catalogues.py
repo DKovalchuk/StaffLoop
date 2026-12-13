@@ -253,8 +253,8 @@ PERMISSIONS = tuple(
 def assert_catalogue_is_consistent() -> None:
     """Fail fast when the seed catalogue drifts from the code-owned catalogue."""
     catalogue = {row["code"] for row in PERMISSIONS}
-    if len(catalogue) != 40:
-        raise ValueError(f"expected 40 permissions, got {len(catalogue)}")
+    if len(catalogue) != 41:
+        raise ValueError(f"expected 41 permissions, got {len(catalogue)}")
     for role in ROLE_SEEDS:
         unknown = role.permission_codes - catalogue
         if unknown:
