@@ -16,6 +16,18 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `DecisionTrace` explanations state the facts and policy version without an LLM.
   `/version` exposes `offline` and `ai`. `httpx` and `jsonschema` are runtime dependencies;
   a golden fixture and fake adapter keep CI free of live provider calls.
+- Offboarding (T09, AC-05/AC-06): the `OffboardingCase` aggregate with its six-task
+  handover/access/payroll checklist, the pure SPEC/15 §16 notice/last-working-day and §17
+  unused-leave calculators, and the resignation, case-list and checklist-completion API
+  (`POST /me/resignation`, `GET /hr/offboarding`,
+  `POST /hr/offboarding/{id}/tasks/{task}/complete`). Submission creates the resignation
+  inbox row, the case, the checklist and the employee `leaving` transition in one unit of
+  work with idempotent replay. The scheduled processor revokes sessions and agent tokens,
+  disables the account, cancels/releases pending leave requests, completes the access
+  revocation task, terminates the case and later archives the employee as alumni. The
+  seeded `OFF-2026-001` case, five notice rules and two compensation rules are loaded; the
+  director acts through the disabled HR account's maternity delegation and the audit row
+  records `delegation_id` and `on_behalf_of_user_id`.
 - Schema v6 / SPEC_VERSION `1.7.0`: a resignation withdrawn on or before the art. 85
   seven-day deadline moves the case to the additive `cancelled` status (new
   `offboarding_cases.cancelled_at`); the employee returns `leaving → active`. The Tier-0 UI
@@ -35,6 +47,10 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   audit rows with `correlation_id`, and the four read-only tools `list_requests`,
   `get_balance`, `check_availability` and `suggest_alternatives`. The canonical
   `agent_tokens.scopes text[]` migration is `0007`.
+- Offboarding test surface: notice golden vectors (14 calendar days, one calendar month,
+  weekend/holiday walk-back, art. 85(2) `notice_rule_missing`, withdrawal deadline),
+  compensation vectors, every allowed/forbidden case transition, API integration,
+  migration 0006, seed-spec alignment, AC-05 and the offboarding half of AC-06 acceptance.
 - Requests and approvals (T06): the `Request` aggregate owns the canonical Tier-0 state
   machine (submitted, auto-approved, pending manager/director, needs-doc, recorded, approved,
   rejected, materialized, closed, cancelled, vetoed), including `attach_document`, `escalate`

@@ -463,3 +463,23 @@ def test_reconstitute_preserves_identity_and_version() -> None:
     assert restored.id == request.id
     assert restored.version == 3
     assert restored.pull_events() == ()
+
+
+def test_resignation_request_is_an_inbox_row_without_absence_fields() -> None:
+    request = Request.submit_resignation(
+        request_id=REQUEST_ID,
+        organization_id=ORG_ID,
+        request_no="REQ-2026-0102",
+        subject_employee_id=EMPLOYEE_ID,
+        requested_by_user_id=REQUESTER_USER_ID,
+        created_by_user_id=REQUESTER_USER_ID,
+        org_unit_id=UNIT_ID,
+        now=NOW,
+        reason="Relocation",
+    )
+
+    assert request.request_type is RequestType.RESIGNATION
+    assert request.status is RequestStatus.SUBMITTED
+    assert request.absence_type_id is None
+    assert request.starts_on is None
+    assert [event.event_type for event in request.pull_events()] == ["request.submitted"]

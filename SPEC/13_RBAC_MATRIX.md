@@ -333,7 +333,7 @@ operational role unless the cell says otherwise.
 | 19 | `POST /hr/offers` | `hr` | company-wide; director only with active HR delegation | required | mutation | generated DOCX hash |
 | 20 | `POST /offers/{token}/accept` | public offer token | one candidate, one offer | required | mutation (public token) | single-use; 410 on expiry |
 | 21 | `GET /hr/offboarding` | `hr`, `director` | company-wide; director only with active HR delegation | n/a | read | no medical details |
-| 22 | `POST /hr/offboarding/{id}/tasks/{task}/complete` | `hr`, `manager`, `director`, `accountant` | assigned task owner only | required | mutation | task version required |
+| 22 | `POST /hr/offboarding/{id}/tasks/{task}/complete` | any role with an assigned task (`employee`, `manager`, `director`, `hr`, `accountant`) | assigned task owner only | required | mutation | task version required |
 | 23 | `GET /calendar/company` | `employee`, `manager`, `director`, `hr`, `accountant` | company-wide; category-only medical data | n/a | read | owner has no daily calendar access |
 | 24 | `GET /exports/pontaj` | `accountant`, `hr`, `director` | finance export; or one-time export token | n/a | read (export) | CSV; SHA-256 header |
 | 25 | `GET /exports/borderou` | `accountant`, `hr`, `director` | finance export; or one-time export token | n/a | read (export) | CSV; SHA-256 header |

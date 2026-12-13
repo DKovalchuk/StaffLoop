@@ -139,6 +139,12 @@ class Employee(AggregateRoot[UUID]):
         self.status = EmployeeStatus.LEAVING
         self._record_event("employee.leaving_started", now)
 
+    def cancel_offboarding(self, *, now: datetime) -> None:
+        """A withdrawal inside the legal window returns the employee to active."""
+        self._require(EmployeeStatus.LEAVING, "employee.offboarding.cancel")
+        self.status = EmployeeStatus.ACTIVE
+        self._record_event("employee.leaving_cancelled", now)
+
     def terminate(self, *, now: datetime, on: date, reason: TerminationReason) -> None:
         self._require(EmployeeStatus.LEAVING, "employee.terminate")
         if on < self.hire_date:
@@ -151,6 +157,27 @@ class Employee(AggregateRoot[UUID]):
             for contract in self.contracts
         )
         self._record_event("employee.terminated", now, reason=reason.value, on=on.isoformat())
+
+    def terminate_immediately(self, *, now: datetime, on: date, reason: TerminationReason) -> None:
+        """Probation failure or dismissal: leave the employment without a notice period."""
+        self._require(
+            {EmployeeStatus.ACTIVE, EmployeeStatus.ON_LEAVE},
+            "employee.terminate_immediately",
+        )
+        if reason not in {TerminationReason.PROBATION_FAIL, TerminationReason.DISMISSAL}:
+            raise InvariantViolation("employee.terminate_immediately.reason")
+        if on < self.hire_date:
+            raise InvariantViolation("employee.termination.before_hire")
+        self.status = EmployeeStatus.TERMINATED
+        self.termination_date = on
+        self.termination_reason = reason
+        self.contracts = tuple(
+            contract.terminate(on=on, reason=reason.value) if contract.is_current else contract
+            for contract in self.contracts
+        )
+        self._record_event(
+            "employee.terminated", now, reason=reason.value, on=on.isoformat(), immediate=True
+        )
 
     def archive_as_alumni(self, *, now: datetime) -> None:
         self._require(EmployeeStatus.TERMINATED, "employee.alumni")

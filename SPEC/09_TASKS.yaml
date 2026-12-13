@@ -161,6 +161,14 @@ tasks:
       - "revocation at date X; tokens revoked; pending requests cancelled/reassigned"
       - "HR-disabled anchor passes: all flows complete via delegation"
     ac: [AC-05, AC-06]
+    notes: >
+      T09 adds the offboarding case/checklist aggregate, the pure notice and unused-leave
+      calculators, the resignation, list and task-completion API, the scheduled date-X
+      revocation/archive processor, and the seeded OFF-2026-001 case with its six tasks.
+      A resignation withdrawn on or before the art. 85 deadline moves the case to the
+      additive `cancelled` status (schema v6, SPEC_VERSION 1.7.0); the Tier-0 UI shows the
+      withdrawal window as a read-only fact and offers no route. The offer/termination DOCX
+      and dossier remain T10.
 
   - id: T10
     title: documents_dossier_exports

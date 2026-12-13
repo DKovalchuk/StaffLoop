@@ -260,3 +260,22 @@ def test_add_contract_rejects_fte_mismatch() -> None:
             ),
             now=NOW,
         )
+
+
+def test_cancel_offboarding_returns_a_leaving_employee_to_active() -> None:
+    employee = make_employee()
+    employee.begin_offboarding(now=NOW)
+
+    employee.cancel_offboarding(now=NOW)
+
+    assert employee.status is EmployeeStatus.ACTIVE
+    assert [event.event_type for event in employee.pull_events()][
+        -1
+    ] == "employee.leaving_cancelled"
+
+
+def test_cancel_offboarding_requires_the_leaving_state() -> None:
+    employee = make_employee()
+
+    with pytest.raises(InvalidTransition):
+        employee.cancel_offboarding(now=NOW)
