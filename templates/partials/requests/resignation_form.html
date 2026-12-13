@@ -1,0 +1,54 @@
+{% from "components/icon.html" import icon %}
+
+<div class="form-region" id="resignation-form-region">
+{% if resignation_form_errors %}
+  <div class="alert alert--danger" role="alert" tabindex="-1" data-error-summary id="resignation-form-errors">
+    <span class="alert__icon">{{ icon("alert", 18) }}</span>
+    <div>
+      <p class="alert__title">{{ t("resignation.form.error_title") }}</p>
+      <ul class="error-list">
+        {% for message in resignation_form_errors %}<li>{{ message }}</li>{% endfor %}
+      </ul>
+    </div>
+  </div>
+{% endif %}
+
+<form method="post" action="/me/resignation" class="stack"
+      hx-post="/me/resignation" hx-target="#resignation-form-region" hx-swap="outerHTML"
+      data-testid="resignation-form"
+      hx-headers='{"X-CSRF-Token": "{{ csrf_token }}", "Idempotency-Key": "{{ resignation_idempotency_key }}"}'
+      hx-disabled-elt="find button[type=submit]">
+  <input type="hidden" name="_csrf" value="{{ csrf_token }}">
+  <input type="hidden" name="_idempotency_key" value="{{ resignation_idempotency_key }}">
+  <div class="field-row">
+    <div class="field">
+      <label class="field__label" for="resignation-date">{{ t("resignation.form.date") }}</label>
+      <input class="input" id="resignation-date" name="resignation_date" type="date" required
+             value="{{ resignation_form_values.get('resignation_date', '') }}"
+             {% if resignation_form_errors %}aria-invalid="true" aria-describedby="resignation-form-errors"{% endif %}>
+    </div>
+    <div class="field">
+      <label class="field__label" for="resignation-ground">{{ t("resignation.form.ground") }}</label>
+      <select class="select" id="resignation-ground" name="ground">
+        <option value="standard" {% if resignation_form_values.get("ground", "standard") == "standard" %}selected{% endif %}>{{ t("resignation.form.ground_standard") }}</option>
+        <option value="art_85_2" {% if resignation_form_values.get("ground") == "art_85_2" %}selected{% endif %}>{{ t("resignation.form.ground_art_85_2") }}</option>
+      </select>
+    </div>
+  </div>
+  <div class="field">
+    <label class="field__label" for="resignation-last-day">{{ t("resignation.form.requested_last_day") }} <span class="muted">({{ t("common.label.optional") }})</span></label>
+    <input class="input" id="resignation-last-day" name="requested_last_working_day" type="date"
+           value="{{ resignation_form_values.get('requested_last_working_day', '') }}">
+  </div>
+  <div class="field">
+    <label class="field__label" for="resignation-reason">{{ t("resignation.form.reason") }} <span class="muted">({{ t("common.label.optional") }})</span></label>
+    <textarea class="textarea" id="resignation-reason" name="reason" rows="3" maxlength="1000">{{ resignation_form_values.get("reason", "") }}</textarea>
+  </div>
+  <div class="field">
+    <label class="field__label" for="resignation-handover">{{ t("resignation.form.handover_note") }} <span class="muted">({{ t("common.label.optional") }})</span></label>
+    <textarea class="textarea" id="resignation-handover" name="handover_note" rows="3" maxlength="2000">{{ resignation_form_values.get("handover_note", "") }}</textarea>
+  </div>
+  <button class="btn btn--primary" type="submit">{{ t("resignation.form.submit") }}</button>
+  <p class="field__hint">{{ t("resignation.form.hint") }}</p>
+</form>
+</div>

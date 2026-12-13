@@ -167,8 +167,9 @@ tasks:
       revocation/archive processor, and the seeded OFF-2026-001 case with its six tasks.
       A resignation withdrawn on or before the art. 85 deadline moves the case to the
       additive `cancelled` status (schema v6, SPEC_VERSION 1.7.0); the Tier-0 UI shows the
-      withdrawal window as a read-only fact and offers no route. The offer/termination DOCX
-      and dossier remain T10.
+      withdrawal window as a read-only fact and offers no route. The P09 board and the P03
+      resignation form/result are delivered on the T07b shell (D-54); T14 owns the Playwright
+      pack. The offer/termination DOCX and dossier remain T10.
 
   - id: T10
     title: documents_dossier_exports

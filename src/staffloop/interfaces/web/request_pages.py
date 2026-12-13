@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import hmac
 import re
 from datetime import date
@@ -15,6 +16,11 @@ from staffloop.application.absences.pages import ReadRequestDetail
 from staffloop.application.absences.queries import ListMyRequests
 from staffloop.application.absences.workflow import RecordSickLeave, SubmitLeaveRequest
 from staffloop.application.identity.authenticate import SessionContext
+from staffloop.application.offboarding import (
+    ReadMyOffboardingCase,
+    ResignationEligibility,
+    SubmitResignation,
+)
 from staffloop.application.ports.identity import ApplicationError, AuthenticationFailed
 from staffloop.domain.identity_access.access import AuthorizationDenied
 from staffloop.domain.shared.errors import (
@@ -23,6 +29,7 @@ from staffloop.domain.shared.errors import (
     InvalidTransition,
     InvariantViolation,
 )
+from staffloop.infrastructure.availability.calendars import load_holiday_calendar
 from staffloop.interfaces.api.deps import canonical_request_hash
 from staffloop.interfaces.web.layout import render_page
 from staffloop.interfaces.web.pages import (
@@ -136,6 +143,8 @@ def _request_context(
     errors: list[str] | None = None,
     result: object | None = None,
     error_target: str = "leave",
+    resignation_values: dict[str, str] | None = None,
+    resignation_errors: list[str] | None = None,
 ) -> dict[str, object]:
     messages = [
         (
@@ -145,6 +154,16 @@ def _request_context(
         )
         for code in (errors or [])
     ]
+    resignation_messages = [
+        (
+            ui.translator.t(f"resignation.error.{code}")
+            if ui.translator.has(f"resignation.error.{code}")
+            else ui.translator.t("errors.validation.detail")
+        )
+        for code in (resignation_errors or [])
+    ]
+    resignation = _resignation_context(request, current)
+    resignation_case = _resignation_case(request, current, resignation)
     return {
         "result_reason": _result_reason(result, ui),
         "result_alternatives": _result_alternatives(result, ui),
@@ -158,6 +177,11 @@ def _request_context(
         "form_values": values or {},
         "leave_form_errors": messages if error_target == "leave" else [],
         "sick_form_errors": messages if error_target == "sick" else [],
+        "resignation": resignation,
+        "resignation_case": resignation_case,
+        "resignation_form_values": resignation_values or {},
+        "resignation_form_errors": resignation_messages,
+        "resignation_idempotency_key": uuid4().hex,
         "result": result,
         "idempotency_key": str(uuid4()),
         "today": request.app.state.clock.now().date(),
@@ -192,6 +216,39 @@ def _list_requests(request: Request, current: SessionContext) -> tuple[dict[str,
             continue
         rows.append(row)
     return tuple(rows)
+
+
+def _resignation_context(request: Request, current: SessionContext) -> dict[str, object]:
+    if current.profile.employee_id is None:
+        return {
+            "can_resign": False,
+            "reason_code": "no_employee",
+            "active_case_id": None,
+            "active_case_status": None,
+        }
+    return ResignationEligibility(
+        request.app.state.uow_factory,
+        clock=request.app.state.clock,
+    ).execute(actor_user_id=current.profile.user_id)
+
+
+def _resignation_case(
+    request: Request,
+    current: SessionContext,
+    eligibility: dict[str, object],
+) -> dict[str, object] | None:
+    raw_case = request.query_params.get("resignation")
+    case_id = raw_case or eligibility.get("active_case_id")
+    if not case_id:
+        return None
+    try:
+        parsed = UUID(str(case_id))
+    except ValueError:
+        raise ApplicationError("validation_failed", status=422) from None
+    return ReadMyOffboardingCase(
+        request.app.state.uow_factory,
+        clock=request.app.state.clock,
+    ).execute(actor_user_id=current.profile.user_id, case_id=parsed)
 
 
 def _read_result(request: Request, current: SessionContext, created: str | None) -> object | None:
@@ -459,6 +516,129 @@ def sick_create(
     return RedirectResponse(
         location, status_code=303, headers={"HX-Trigger": '{"requests:changed":{}}'}
     )
+
+
+@router.post("/me/resignation")
+def resignation_create(
+    request: Request,
+    current: RequiredDep,
+    clock: ClockDep,
+    uow: UowDep,
+    resignation_date: Annotated[str, Form()] = "",
+    ground: Annotated[str, Form()] = "standard",
+    requested_last_working_day: Annotated[str, Form()] = "",
+    reason: Annotated[str, Form()] = "",
+    handover_note: Annotated[str, Form()] = "",
+    csrf: Annotated[str, Form(alias="_csrf")] = "",
+    idempotency_key: Annotated[str, Form(alias="_idempotency_key")] = "",
+) -> Response:
+    _require_self_service(current)
+    ui = _ui(request, current)
+    if not _csrf_ok(request, current, csrf):
+        raise AuthenticationFailed("csrf_failed", status=403)
+    values = {
+        "resignation_date": resignation_date,
+        "ground": ground,
+        "requested_last_working_day": requested_last_working_day,
+        "reason": reason,
+        "handover_note": handover_note,
+    }
+    errors: list[str] = []
+    submitted_on = _parse_iso(resignation_date)
+    requested_day = _parse_iso(requested_last_working_day) if requested_last_working_day else None
+    if submitted_on is None:
+        errors.append("invalid_date")
+    if ground not in {"standard", "art_85_2"}:
+        errors.append("validation_failed")
+    if requested_last_working_day and requested_day is None:
+        errors.append("invalid_date")
+    if submitted_on is not None and requested_day is not None and requested_day < submitted_on:
+        errors.append("requested_before_resignation")
+    if len(reason) > 1000:
+        errors.append("reason_too_long")
+    if len(handover_note) > 2000:
+        errors.append("handover_too_long")
+    idempotency_key = _idempotency_value(idempotency_key, request)
+    if not _idempotency_ok(idempotency_key):
+        raise ApplicationError("invalid_idempotency_key", status=400)
+    if errors:
+        context = _request_context(
+            request,
+            ui,
+            current,
+            resignation_values=values,
+            resignation_errors=errors,
+        )
+        return _render_form_error(
+            request,
+            ui,
+            current,
+            context,
+            422,
+            template="partials/requests/resignation_form.html",
+        )
+    assert submitted_on is not None
+    body: dict[str, object] = {
+        "resignation_date": submitted_on.isoformat(),
+        "ground": ground,
+        "requested_last_working_day": (
+            requested_day.isoformat() if requested_day is not None else None
+        ),
+        "reason": reason or None,
+        "handover_note": handover_note or None,
+        "locale": ui.locale,
+    }
+    calendars = {submitted_on.year: load_holiday_calendar(submitted_on.year)}
+    with contextlib.suppress(InvariantViolation):
+        calendars[submitted_on.year + 1] = load_holiday_calendar(submitted_on.year + 1)
+    try:
+        result = SubmitResignation(
+            request.app.state.uow_factory,
+            clock=clock,
+        ).execute(
+            actor_user_id=current.profile.user_id,
+            resignation_date=submitted_on,
+            ground=ground,
+            reason=reason or None,
+            requested_last_working_day=requested_day,
+            handover_note=handover_note or None,
+            locale=ui.locale,
+            calendars=calendars,
+            idempotency_key=idempotency_key,
+            request_hash=canonical_request_hash("POST", "/me/resignation", body),
+            method="POST",
+            path="/me/resignation",
+            request_id=request.state.request_id,
+        )
+    except DomainError as exc:
+        context = _request_context(
+            request,
+            ui,
+            current,
+            resignation_values=values,
+            resignation_errors=[exc.code],
+        )
+        return _render_form_error(
+            request,
+            ui,
+            current,
+            context,
+            _status_for(exc),
+            template="partials/requests/resignation_form.html",
+        )
+    case = result.body.get("offboarding_case")
+    case_id = case.get("id") if isinstance(case, dict) else None
+    location = f"/me/requests?resignation={case_id}&flash=resignation_created"
+    if request.headers.get("HX-Request") == "true":
+        response = Response(
+            status_code=204,
+            headers={"HX-Redirect": location, "HX-Trigger": '{"requests:changed":{}}'},
+        )
+    else:
+        response = RedirectResponse(
+            location, status_code=303, headers={"HX-Trigger": '{"requests:changed":{}}'}
+        )
+    return response
 
 
 def _layout(

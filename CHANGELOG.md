@@ -24,6 +24,11 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `DecisionTrace` explanations state the facts and policy version without an LLM.
   `/version` exposes `offline` and `ai`. `httpx` and `jsonschema` are runtime dependencies;
   a golden fixture and fake adapter keep CI free of live provider calls.
+- Offboarding UI (T09): the P09 board at `/hr/offboarding` with the case timeline,
+  notice/compensation facts, owner-grouped checklist, overdue flags and F-14 task completion;
+  HR/director see the full board and an assigned owner sees only their tasks. P03 adds the F-05
+  resignation form and a server-computed result (notice, last working day, unused-leave days,
+  seven-day withdrawal window) without a withdrawal button.
 - Offboarding (T09, AC-05/AC-06): the `OffboardingCase` aggregate with its six-task
   handover/access/payroll checklist, the pure SPEC/15 §16 notice/last-working-day and §17
   unused-leave calculators, and the resignation, case-list and checklist-completion API

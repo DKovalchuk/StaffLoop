@@ -19,9 +19,9 @@
         {% for item in requests %}
           <tr data-testid="row-request-{{ loop.index }}">
             <td><code>{{ item.request_no }}</code></td>
-            <td>{% if item.absence_type %}{{ t("absence_type." ~ item.absence_type) }}{% else %}{{ t("requests.type.leave") }}{% endif %}</td>
-            <td>{% if item.starts_on and item.ends_on %}{{ fmt.date_range(item.starts_on, item.ends_on) }}{% else %}—{% endif %}</td>
-            <td>{{ fmt.days(item.days_count or 0) }}</td>
+            <td>{% if item.request_type == "resignation" %}{{ t("requests.type.resignation") }}{% elif item.absence_type %}{{ t("absence_type." ~ item.absence_type) }}{% else %}{{ t("requests.type.leave") }}{% endif %}</td>
+            <td>{% if item.request_type == "resignation" %}—{% elif item.starts_on and item.ends_on %}{{ fmt.date_range(item.starts_on, item.ends_on) }}{% else %}—{% endif %}</td>
+            <td>{% if item.request_type == "resignation" %}—{% else %}{{ fmt.days(item.days_count or 0) }}{% endif %}</td>
             <td>{{ request_status(item.status, t) }}</td>
             <td>{% if item.decision_trace_id %}<a class="link link--quiet" href="/requests/{{ item.id }}/trace">{{ t("manager.trace.link") }}{{ icon("chevron-right", 14) }}</a>{% endif %}</td>
           </tr>

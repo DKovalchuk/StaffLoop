@@ -29,7 +29,7 @@
     {{ mock_button(t("hr.action.requisition"), "briefcase") }}
     {{ mock_button(t("hr.action.contract"), "document") }}
     {{ mock_button(t("hr.action.compliance"), "shield") }}
-    {{ mock_button(t("hr.action.offboarding"), "exit") }}
+    <a class="btn btn--secondary btn--small" href="/hr/offboarding">{{ icon("exit", 15) }}<span>{{ t("hr.action.offboarding") }}</span></a>
   </div>
   <p class="field__hint">{{ t("hr.action_hint") }}</p>
 </section>

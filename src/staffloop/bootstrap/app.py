@@ -61,6 +61,7 @@ from staffloop.interfaces.api.health import router as health_router
 from staffloop.interfaces.web.calendar_pages import router as calendar_pages_router
 from staffloop.interfaces.web.demo_pages import router as demo_pages_router
 from staffloop.interfaces.web.manager_pages import router as manager_pages_router
+from staffloop.interfaces.web.offboarding_pages import router as offboarding_pages_router
 from staffloop.interfaces.web.pages import router as web_router
 from staffloop.interfaces.web.preferences_pages import router as preferences_router
 from staffloop.interfaces.web.render import STATIC_DIR
@@ -180,6 +181,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(preferences_router)
     app.include_router(workspace_router)
     app.include_router(request_pages_router)
+    app.include_router(offboarding_pages_router)
     app.include_router(calendar_pages_router)
     app.include_router(manager_pages_router)
     app.include_router(demo_pages_router)

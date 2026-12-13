@@ -1,0 +1,97 @@
+{% from "components/icon.html" import icon %}
+{% from "components/ui.html" import empty_state, offboarding_status %}
+
+<div id="offboarding-board">
+  <div class="page-head">
+    <div>
+      <p class="eyebrow">{{ t("offboarding.eyebrow") }}</p>
+      <h1 class="page-title">{{ t("offboarding.title") }}</h1>
+      <p class="page-lead">{{ t("offboarding.subtitle") }}</p>
+    </div>
+    <a class="btn btn--ghost" href="/me">{{ icon("home", 17) }}<span>{{ t("nav.cabinet") }}</span></a>
+  </div>
+
+  {% if task_error %}
+    <div class="alert alert--danger" role="alert">
+      <span class="alert__icon">{{ icon("alert", 18) }}</span>
+      <div><p class="alert__title">{{ t("offboarding.error.title") }}</p><p class="alert__text">{{ task_error }}</p></div>
+    </div>
+  {% endif %}
+
+  {% if board.can_view_all %}
+    <form class="filters" method="get" action="/hr/offboarding" data-testid="offboarding-filter">
+      <label class="field field--inline">
+        <span class="field__label">{{ t("offboarding.filter.status") }}</span>
+        <select class="select" name="status">
+          <option value="">{{ t("offboarding.filter.all") }}</option>
+          {% for status in status_options %}
+            <option value="{{ status }}" {% if status_filter == status %}selected{% endif %}>{{ t("offboarding.status." ~ status) }}</option>
+          {% endfor %}
+        </select>
+      </label>
+      <button class="btn btn--secondary btn--small" type="submit">{{ t("offboarding.filter.apply") }}</button>
+    </form>
+
+    <section class="card" id="offboarding-list" aria-labelledby="offboarding-list-title">
+      <div class="card__head"><h2 id="offboarding-list-title" class="card__title">{{ t("offboarding.list.title") }}</h2></div>
+      {% if items %}
+        <div class="table-wrap">
+          <table class="table">
+            <thead>
+              <tr>
+                <th scope="col">{{ t("offboarding.table.employee") }}</th>
+                <th scope="col">{{ t("offboarding.table.trigger") }}</th>
+                <th scope="col">{{ t("offboarding.table.last_working_day") }}</th>
+                <th scope="col">{{ t("offboarding.table.status") }}</th>
+                <th scope="col">{{ t("offboarding.table.progress") }}</th>
+                <th scope="col">{{ t("offboarding.table.compensation") }}</th>
+                <th scope="col"><span class="visually-hidden">{{ t("offboarding.case.title") }}</span></th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for item in items %}
+                <tr data-testid="offboarding-row-{{ loop.index }}">
+                  <td>{{ item.employee_name or item.employee_id }}</td>
+                  <td>{{ t("offboarding.trigger." ~ item.trigger) }}</td>
+                  <td>{{ fmt.date_short(item.last_working_day) }}</td>
+                  <td>{{ offboarding_status(item.status, t) }}</td>
+                  <td>{{ item.progress_done }}/{{ item.progress_total }}</td>
+                  <td>{{ fmt.decimal(item.compensation.unused_leave_days) }}</td>
+                  <td><a class="link link--quiet" href="/hr/offboarding?case_id={{ item.id }}{% if status_filter %}&status={{ status_filter }}{% endif %}">{{ t("offboarding.case.select") }}{{ icon("chevron-right", 14) }}</a></td>
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      {% else %}
+        {{ empty_state(t("offboarding.list.empty"), t("offboarding.list.empty_hint"), icon_name="exit") }}
+      {% endif %}
+    </section>
+
+    {% if selected %}
+      {% include "partials/offboarding/case.html" %}
+    {% endif %}
+  {% else %}
+    <section class="card" id="offboarding-my-tasks" aria-labelledby="my-tasks-title">
+      <div class="card__head"><h2 id="my-tasks-title" class="card__title">{{ t("offboarding.case.my_tasks") }}</h2></div>
+      {% if items %}
+        {% for item in items %}
+          <div class="my-case" data-testid="my-case-{{ loop.index }}">
+            <div class="my-case__head">
+              <div>
+                <p class="task-row__title">{{ item.employee_name or item.employee_id }}</p>
+                <p class="task-row__meta">{{ t("offboarding.trigger." ~ item.trigger) }} · {{ fmt.date_long(item.last_working_day) }}</p>
+              </div>
+              {{ offboarding_status(item.status, t) }}
+            </div>
+            {% with tasks = item.my_tasks, case_item = item %}
+              {% include "partials/offboarding/tasks.html" %}
+            {% endwith %}
+          </div>
+        {% endfor %}
+      {% else %}
+        {{ empty_state(t("offboarding.case.no_my_tasks"), t("offboarding.case.no_my_tasks_hint"), icon_name="check") }}
+      {% endif %}
+    </section>
+  {% endif %}
+</div>
