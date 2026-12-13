@@ -91,6 +91,7 @@ class PayrollExport:
     file_name: str
     content: bytes
     sha256: str
+    row_count: int
 
 
 class BuildPayrollExport:
@@ -125,6 +126,7 @@ class BuildPayrollExport:
             file_name=f"{kind.value}_{period:%Y-%m}.csv",
             content=content,
             sha256=sha256(content).hexdigest(),
+            row_count=len(lines),
         )
 
 
