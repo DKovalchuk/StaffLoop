@@ -32,6 +32,8 @@ class Settings(BaseSettings):
     strict_i18n: bool = False
     log_level: str = "INFO"
     business_timezone: str = "Europe/Chisinau"
+    documents_root: str = "var"
+    templates_root: str = "."
 
     # AI is optional. ``OFFLINE=1`` or ``LLM_PROVIDER=none`` keeps the deterministic
     # fallback; the application never calls out unless all four values are configured.
