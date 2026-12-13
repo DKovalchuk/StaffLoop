@@ -23,6 +23,10 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Offboarding (T10): `CompleteOffboardingTask` now checks that a document evidence id exists
   and is readable by the caller (HR/director or the subject employee), matching the document
   download policy; a missing/foreign document is 404 and an unauthorized one is 403.
+- Spec alignment (T17, SPEC_VERSION 1.8.10): SPEC/05 §5.8 and the F-10 row now name the merged
+  manual CV profile route `POST /hr/candidates/{id}/profile` (HTML form, CSRF, idempotency,
+  303, citation-free profile) instead of the non-existent `POST /hr/candidates` update; the
+  interview row records the web slot/create page routes and the Tier-0 `location` limitation.
 
 ### Added
 
@@ -375,7 +379,12 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   "Parse CV", the F-10 manual form (current role, years, skills, notes) backed by the new
   `AttachManualProfile` use case, and the degraded parse path. The panel is read-only once the
   candidate leaves screening.
-
+- Hiring interviews UI (T17 slice D1): the candidate page shows the scheduled interview state
+  (slot, mode, panel, sealed scorecard counts) and the F-11 wizard — three ranked slots from the
+  server-side availability engine as radio cards, a 2–3 interviewer multi-select and
+  `onsite`/`video` — creating the interview through the existing `CreateInterview` use case
+  with CSRF and idempotency. The Tier-0 form omits `location` until the API persists it.
+  The blind scorecard forms (F-12) are the next slice.
 ### Changed
 
 - i18n (T12): `tests/unit/test_i18n_usage.py` statically scans Jinja `t("...")` and

@@ -9,8 +9,9 @@ UI-only ``_step`` marker; step 1 renders step 2, and the final submit calls
 from __future__ import annotations
 
 import hmac
+import json
 import re
-from datetime import date
+from datetime import date, datetime, timedelta
 from decimal import Decimal, InvalidOperation
 from typing import Annotated, Any
 from uuid import UUID, uuid4
@@ -21,14 +22,16 @@ from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from staffloop.application.hiring.pipeline import (
     AttachManualProfile,
     CreateCandidate,
+    CreateInterview,
     CreateRequisition,
     ListCandidates,
     ListRequisitions,
     ParseCv,
+    ProposeInterviewSlots,
 )
 from staffloop.application.identity.authenticate import SessionContext
 from staffloop.application.ports.identity import ApplicationError, AuthenticationFailed
-from staffloop.domain.hiring.candidate import CandidateStatus
+from staffloop.domain.hiring.candidate import CandidateStatus, InterviewMode, ProposedSlot
 from staffloop.domain.identity_access.access import AuthorizationDenied
 from staffloop.domain.people.contract import ContractTerm
 from staffloop.domain.shared.errors import (
@@ -37,6 +40,8 @@ from staffloop.domain.shared.errors import (
     InvalidTransition,
     InvariantViolation,
 )
+from staffloop.domain.shared.value_objects import DateRange
+from staffloop.infrastructure.availability.calendars import load_holiday_calendar
 from staffloop.interfaces.api.deps import canonical_request_hash
 from staffloop.interfaces.web.layout import render_page
 from staffloop.interfaces.web.pages import ClockDep, RequiredDep, UowDep, _ui
@@ -55,6 +60,7 @@ CANDIDATE_FRAGMENTS = {
     "candidates.board": "partials/hiring/candidate_board.html",
 }
 CANDIDATE_SOURCES = ("referral", "careers_page", "agency", "other")
+INTERVIEW_MODES = ("onsite", "video")
 _EMAIL = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 FRAGMENTS = {
     "requisitions.list": "partials/hiring/requisition_list.html",
@@ -437,7 +443,13 @@ def _candidate_board(
     items = board["items"] if isinstance(board["items"], list) else []
     counts = board["counts"] if isinstance(board["counts"], dict) else {}
     requisitions = board["requisitions"] if isinstance(board["requisitions"], list) else []
-    return {"items": items, "counts": counts, "requisitions": requisitions}
+    interviewers = board["interviewers"] if isinstance(board["interviewers"], list) else []
+    return {
+        "items": items,
+        "counts": counts,
+        "requisitions": requisitions,
+        "interviewers": interviewers,
+    }
 
 
 def _candidate_context(
@@ -453,11 +465,16 @@ def _candidate_context(
     profile_values: dict[str, str] | None = None,
     profile_errors: list[str] | None = None,
     profile_key: str | None = None,
+    interview_slots: list[dict[str, Any]] | None = None,
+    interview_values: dict[str, Any] | None = None,
+    interview_errors: list[str] | None = None,
+    interview_key: str | None = None,
 ) -> dict[str, Any]:
     items = board["items"]
     counts = board["counts"]
     codes = list(dict.fromkeys(errors or []))
     profile_codes = list(dict.fromkeys(profile_errors or []))
+    interview_codes = list(dict.fromkeys(interview_errors or []))
     rejected_status = CandidateStatus.REJECTED.value
     selected = (
         next((item for item in items if item.get("id") == candidate_id), None)
@@ -507,6 +524,18 @@ def _candidate_context(
             if ui.translator.has(f"hiring.candidates.error.{code}")
             else ui.translator.t("hiring.candidates.error.profile_generic")
             for code in profile_codes
+        ],
+        "interviewers": board["interviewers"],
+        "interview_modes": INTERVIEW_MODES,
+        "interview_slots": interview_slots or [],
+        "interview_slots_json": json.dumps(interview_slots or [], ensure_ascii=False),
+        "interview_values": interview_values or {},
+        "interview_key": interview_key or uuid4().hex,
+        "interview_errors": [
+            ui.translator.t(f"hiring.interview.error.{code}")
+            if ui.translator.has(f"hiring.interview.error.{code}")
+            else ui.translator.t("hiring.interview.error.generic")
+            for code in interview_codes
         ],
     }
 
@@ -871,6 +900,267 @@ def candidate_parse_cv(
         )
     return RedirectResponse(
         f"{CANDIDATES_ACTIVE}?candidate_id={candidate_id}&flash=cv_parsed",
+        status_code=303,
+    )
+
+
+def _interviewer_values(raw: list[str] | None, options: Any) -> tuple[UUID, ...]:
+    known = {str(item.get("value")) for item in options}
+    unique: list[str] = []
+    for item in raw or []:
+        value = str(item).strip()
+        if value and value in known and value not in unique:
+            unique.append(value)
+    return tuple(UUID(value) for value in unique)
+
+
+def _interview_errors(raw: list[str] | None, mode: str, options: Any) -> list[str]:
+    errors: list[str] = []
+    if not 2 <= len(_interviewer_values(raw, options)) <= 3:
+        errors.append("interviewers")
+    if mode not in INTERVIEW_MODES:
+        errors.append("mode")
+    return errors
+
+
+def _parse_slots(value: str) -> tuple[tuple[datetime, datetime], ...] | None:
+    try:
+        payload = json.loads(value)
+    except (TypeError, ValueError):
+        return None
+    if not isinstance(payload, list) or len(payload) != 3:
+        return None
+    parsed: list[tuple[datetime, datetime]] = []
+    for item in payload:
+        if not isinstance(item, dict):
+            return None
+        try:
+            parsed.append(
+                (
+                    datetime.fromisoformat(str(item["start_at"])),
+                    datetime.fromisoformat(str(item["end_at"])),
+                )
+            )
+        except (KeyError, TypeError, ValueError):
+            return None
+    return tuple(parsed)
+
+
+def _candidate_interview_error(
+    request: Request,
+    ui: UiContext,
+    current: SessionContext,
+    board: dict[str, Any],
+    candidate_id: UUID,
+    *,
+    slots: list[dict[str, Any]] | None = None,
+    values: dict[str, Any] | None = None,
+    codes: list[str],
+    status_code: int,
+    key: str | None = None,
+) -> Response:
+    context = _candidate_context(
+        board,
+        ui,
+        status_filter=None,
+        candidate_id=str(candidate_id),
+        offline=request.app.state.settings.offline,
+        interview_slots=slots,
+        interview_values=values,
+        interview_errors=codes,
+        interview_key=key,
+    )
+    return render_page(
+        request,
+        ui,
+        "pages/hiring/candidates.html",
+        current=current,
+        active=CANDIDATES_ACTIVE,
+        context=context,
+        status_code=status_code,
+    )
+
+
+@router.post("/hr/candidates/{candidate_id}/interview/slots")
+def candidate_interview_slots(
+    request: Request,
+    current: RequiredDep,
+    clock: ClockDep,
+    uow: UowDep,
+    candidate_id: UUID,
+    interviewer_employee_ids: Annotated[list[str] | None, Form()] = None,
+    mode: Annotated[str, Form()] = "",
+    csrf: Annotated[str, Form(alias="_csrf")] = "",
+) -> Response:
+    ui = _ui(request, current)
+    if not _csrf_ok(request, current, csrf):
+        raise AuthenticationFailed("csrf_failed", status=403)
+    values: dict[str, Any] = {
+        "interviewer_employee_ids": interviewer_employee_ids or [],
+        "mode": mode,
+    }
+    board = _candidate_board(request, current, status=None)
+    if not any(item.get("id") == str(candidate_id) for item in board["items"]):
+        raise ApplicationError("not_found", status=404)
+    errors = _interview_errors(interviewer_employee_ids, mode, board["interviewers"])
+    if errors:
+        return _candidate_interview_error(
+            request, ui, current, board, candidate_id, values=values, codes=errors, status_code=422
+        )
+    now = clock.now()
+    window = DateRange(starts_on=now.date(), ends_on=now.date() + timedelta(days=7))
+    try:
+        slots = list(
+            ProposeInterviewSlots(uow, clock=clock, calendars=load_holiday_calendar).execute(
+                actor_user_id=current.profile.user_id,
+                interviewer_employee_ids=_interviewer_values(
+                    interviewer_employee_ids, board["interviewers"]
+                ),
+                window=window,
+                duration_minutes=60,
+                request_id=request.state.request_id,
+            )
+        )
+    except DomainError as exc:
+        code = exc.code if ui.translator.has(f"hiring.interview.error.{exc.code}") else "generic"
+        return _candidate_interview_error(
+            request,
+            ui,
+            current,
+            board,
+            candidate_id,
+            values=values,
+            codes=[code],
+            status_code=_status_for(exc),
+        )
+    if not slots:
+        return _candidate_interview_error(
+            request,
+            ui,
+            current,
+            board,
+            candidate_id,
+            values=values,
+            codes=["no_slots"],
+            status_code=422,
+        )
+    context = _candidate_context(
+        board,
+        ui,
+        status_filter=None,
+        candidate_id=str(candidate_id),
+        offline=request.app.state.settings.offline,
+        interview_slots=slots,
+        interview_values=values,
+    )
+    return render_page(
+        request,
+        ui,
+        "pages/hiring/candidates.html",
+        current=current,
+        active=CANDIDATES_ACTIVE,
+        context=context,
+    )
+
+
+@router.post("/hr/candidates/{candidate_id}/interview")
+def candidate_interview_create(
+    request: Request,
+    current: RequiredDep,
+    clock: ClockDep,
+    uow: UowDep,
+    candidate_id: UUID,
+    interviewer_employee_ids: Annotated[list[str] | None, Form()] = None,
+    mode: Annotated[str, Form()] = "",
+    selected_slot_index: Annotated[str, Form()] = "",
+    slots: Annotated[str, Form()] = "",
+    csrf: Annotated[str, Form(alias="_csrf")] = "",
+    idempotency_key: Annotated[str, Form(alias="_idempotency_key")] = "",
+) -> Response:
+    ui = _ui(request, current)
+    if not _csrf_ok(request, current, csrf):
+        raise AuthenticationFailed("csrf_failed", status=403)
+    values: dict[str, Any] = {
+        "interviewer_employee_ids": interviewer_employee_ids or [],
+        "mode": mode,
+    }
+    board = _candidate_board(request, current, status=None)
+    selected = next((item for item in board["items"] if item.get("id") == str(candidate_id)), None)
+    if selected is None:
+        raise ApplicationError("not_found", status=404)
+    parsed = _parse_slots(slots)
+    errors = _interview_errors(interviewer_employee_ids, mode, board["interviewers"])
+    try:
+        index = int(selected_slot_index)
+    except (TypeError, ValueError):
+        index = -1
+    if not 0 <= index <= 2:
+        errors.append("slot")
+    if parsed is None:
+        errors.append("slot")
+        parsed = ()
+    proposed = [{"start_at": start.isoformat(), "end_at": end.isoformat()} for start, end in parsed]
+    if errors:
+        return _candidate_interview_error(
+            request,
+            ui,
+            current,
+            board,
+            candidate_id,
+            slots=proposed,
+            values=values,
+            codes=errors,
+            status_code=422,
+        )
+    key = idempotency_key or request.headers.get("Idempotency-Key", "")
+    if not _IDEMPOTENCY.match(key):
+        raise ApplicationError("invalid_idempotency_key", status=400)
+    body: dict[str, object] = {
+        "interviewer_employee_ids": [
+            str(item)
+            for item in _interviewer_values(interviewer_employee_ids, board["interviewers"])
+        ],
+        "mode": mode,
+        "selected_slot_index": index,
+        "slots": [dict(item) for item in proposed],
+        "round": 1,
+        "duration_minutes": 60,
+    }
+    try:
+        CreateInterview(uow, clock=clock, calendars=load_holiday_calendar).execute(
+            actor_user_id=current.profile.user_id,
+            candidate_id=candidate_id,
+            requisition_id=UUID(str(selected["requisition_id"])),
+            round_no=1,
+            interviewer_employee_ids=_interviewer_values(
+                interviewer_employee_ids, board["interviewers"]
+            ),
+            proposed_slots=tuple(ProposedSlot(start_at=start, end_at=end) for start, end in parsed),
+            selected_slot_index=index,
+            duration_minutes=60,
+            mode=InterviewMode(mode),
+            idempotency_key=key,
+            request_hash=canonical_request_hash("POST", request.url.path, body),
+            method="POST",
+            path=request.url.path,
+            request_id=request.state.request_id,
+        )
+    except DomainError as exc:
+        code = exc.code if ui.translator.has(f"hiring.interview.error.{exc.code}") else "generic"
+        return _candidate_interview_error(
+            request,
+            ui,
+            current,
+            board,
+            candidate_id,
+            slots=proposed,
+            values=values,
+            codes=[code],
+            status_code=_status_for(exc),
+            key=key,
+        )
+    return RedirectResponse(
+        f"{CANDIDATES_ACTIVE}?candidate_id={candidate_id}&flash=interview_created",
         status_code=303,
     )
 

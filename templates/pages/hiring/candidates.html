@@ -16,6 +16,9 @@
 
   {% include "partials/hiring/candidate_form.html" %}
 
-  {% if selected %}{% include "partials/hiring/candidate_profile.html" %}{% endif %}
+  {% if selected %}
+    {% include "partials/hiring/candidate_profile.html" %}
+    {% include "partials/hiring/interview_panel.html" %}
+  {% endif %}
 </div>
 {% endblock %}

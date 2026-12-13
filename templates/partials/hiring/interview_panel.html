@@ -1,0 +1,94 @@
+{% from "components/icon.html" import icon %}
+{% from "components/ui.html" import chip %}
+<section class="card" id="candidate-interview" data-testid="interview-panel" aria-labelledby="candidate-interview-title">
+  <div class="card__head">
+    <h2 id="candidate-interview-title" class="card__title">{{ t("hiring.interview.title") }}</h2>
+    {% if selected.interview_id %}{{ chip(t("hiring.interview.scheduled"), "success") }}{% endif %}
+  </div>
+
+  {% if interview_errors %}
+    <div class="alert alert--danger" role="alert" tabindex="-1" id="candidate-interview-errors">
+      <span class="alert__icon">{{ icon("alert", 18) }}</span>
+      <div>
+        <p class="alert__title">{{ t("hiring.form.error_title") }}</p>
+        <ul class="error-list">{% for message in interview_errors %}<li>{{ message }}</li>{% endfor %}</ul>
+      </div>
+    </div>
+  {% endif %}
+
+  {% if selected.interview_id %}
+    <dl class="case-facts">
+      <div><dt>{{ t("hiring.interview.scheduled") }}</dt><dd>{{ fmt.datetime(selected.interview_scheduled_at) }}</dd></div>
+      <div><dt>{{ t("hiring.interview.mode") }}</dt><dd>{{ t("hiring.interview.mode." ~ selected.interview_mode) }}</dd></div>
+      <div>
+        <dt>{{ t("hiring.interview.interviewers") }}</dt>
+        <dd>
+          {% for option in interviewers %}
+            {% if option.value in selected.interview_interviewer_ids %}{{ option.label }}{% if not loop.last %}, {% endif %}{% endif %}
+          {% endfor %}
+        </dd>
+      </div>
+      <div>
+        <dt>{{ t("hiring.interview.scorecards") }}</dt>
+        <dd data-testid="interview-scorecards">
+          {%- if 0 < selected.scorecards_done < selected.scorecards_total -%}
+            {{ t("hiring.candidates.scorecards_sealed", done=selected.scorecards_done, total=selected.scorecards_total) }}
+          {%- else -%}
+            {{ t("hiring.candidates.scorecards_value", done=selected.scorecards_done, total=selected.scorecards_total) }}
+          {%- endif -%}
+        </dd>
+      </div>
+    </dl>
+    <p class="field__hint">{{ t("hiring.interview.locked_note") }}</p>
+  {% elif selected.status == "screening" %}
+    {% if interview_slots %}
+      <form method="post" action="/hr/candidates/{{ selected.id }}/interview" class="stack"
+            data-testid="interview-create-form">
+        <input type="hidden" name="_csrf" value="{{ csrf_token }}">
+        <input type="hidden" name="_idempotency_key" value="{{ interview_key }}">
+        <input type="hidden" name="slots" value="{{ interview_slots_json }}">
+        <input type="hidden" name="mode" value="{{ interview_values.get('mode', '') }}">
+        {% for interviewer in interview_values.get('interviewer_employee_ids', []) %}
+          <input type="hidden" name="interviewer_employee_ids" value="{{ interviewer }}">
+        {% endfor %}
+        <fieldset class="stack">
+          <legend class="field__label">{{ t("hiring.interview.slots") }}</legend>
+          {% for slot in interview_slots %}
+            <label class="field field--inline">
+              <input type="radio" name="selected_slot_index" value="{{ loop.index0 }}" {% if loop.first %}checked{% endif %}>
+              <span>{{ fmt.datetime(slot.start_at) }} – {{ fmt.datetime(slot.end_at) }}</span>
+            </label>
+          {% endfor %}
+        </fieldset>
+        <button class="btn btn--primary" type="submit">{{ t("hiring.interview.create") }}</button>
+      </form>
+    {% else %}
+      <form method="post" action="/hr/candidates/{{ selected.id }}/interview/slots" class="stack"
+            data-testid="interview-propose-form">
+        <input type="hidden" name="_csrf" value="{{ csrf_token }}">
+        <fieldset class="stack">
+          <legend class="field__label">{{ t("hiring.interview.interviewers") }}</legend>
+          <p class="field__hint">{{ t("hiring.interview.interviewers_hint") }}</p>
+          {% for option in interviewers %}
+            <label class="field field--inline">
+              <input type="checkbox" name="interviewer_employee_ids" value="{{ option.value }}"
+                     {% if option.value in interview_values.get('interviewer_employee_ids', []) %}checked{% endif %}>
+              <span>{{ option.label }}</span>
+            </label>
+          {% endfor %}
+        </fieldset>
+        <div class="field">
+          <label class="field__label" for="interview-mode">{{ t("hiring.interview.mode") }}</label>
+          <select class="select" id="interview-mode" name="mode">
+            {% for code in interview_modes %}
+              <option value="{{ code }}" {% if interview_values.get('mode', 'onsite') == code %}selected{% endif %}>{{ t("hiring.interview.mode." ~ code) }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <button class="btn btn--primary" type="submit">{{ t("hiring.interview.propose") }}</button>
+      </form>
+    {% endif %}
+  {% else %}
+    <p class="empty__hint">{{ t("hiring.interview.not_available") }}</p>
+  {% endif %}
+</section>
