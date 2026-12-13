@@ -25,14 +25,15 @@ is authoritative for execution, but the change must be reflected here in the sam
 | AC-15 | Effective-dated policy | `AC-15-policy-version.feature` | T05, T14 | unit + acceptance |
 | AC-16 | Leave validity | `AC-16-leave-validity.feature` | T02, T04, T05, T14, T16 | unit + acceptance |
 
-Conditional T05 evidence: T05 delivers the policy-engine, trace/replay, veto and alternatives
-acceptance at the domain boundary for AC-02/AC-03/AC-10/AC-15/AC-16. The API-bound
-AC-02/AC-03/AC-16 evidence is verified by T16. T06 delivers the request/approval workflow,
-policy header + rule persistence and append-only DecisionTrace persistence; demo-seed
-DecisionTrace regeneration is re-scoped to T07 with the trace viewer (D-38). T09 delivers
-AC-05 and the offboarding half of AC-06 at the application/API boundary, including the
-scheduled date-X revocation; the UI path for offboarding is T07 and the dossier/order
-documents are T10.
+T04/T05/T06 evidence: T05 delivers the policy-engine, trace/replay, veto and alternatives
+acceptance at the domain and API boundaries for AC-02/AC-03/AC-10/AC-15/AC-16. T06 delivers
+the request/approval workflow, policy header + rule persistence and append-only DecisionTrace
+persistence; demo-seed DecisionTrace regeneration is re-scoped to T07 with the trace viewer
+(D-38). T16 rebinds AC-02/AC-03/AC-13/AC-16 acceptance to the request API and records the
+result in `docs/checkpoints/F-T04-availability-2026-12-14.md`; T04 coverage/blackout/conflict
+facts are consumed unchanged. T09 delivers AC-05 and the offboarding half of AC-06 at the
+application/API boundary, including the scheduled date-X revocation; the UI path for
+offboarding is T07 and the dossier/order documents are T10.
 
 ## AC-01 — Hire end-to-end
 
@@ -177,6 +178,13 @@ transfers are configurable, and no holiday is double-counted.
 
 Key assertions: 2026 fixed list; computed Easter test vectors; transfer overrides; timezone.
 
+**API evidence (T16b).** Annual requests through the request API charge calendar days
+excluding the 2026 public holidays, including Easter Sunday, Easter Monday and the memorial
+Monday; the trace exposes `request.calendar_days`, `request.charged_amount`,
+`request.working_days` and `calendar.holiday_dates`. The local-hram and transferred-Saturday
+scenario runs at the same API boundary with a test calendar fixture; the production 2026
+calendar intentionally has no hram/transfer overrides (SPEC/14).
+
 ## AC-14 — Sick split cap
 
 Given sick episodes across a calendar year, when pay split is computed, then the first 5
@@ -207,13 +215,14 @@ Key assertions: balance affects eligibility; FTE/schedule; probation; document r
 clear rejection reasons. The split rule requires at least one part of at least 14 calendar days,
 not every part: 13+15 is valid and 10+10+8 is rejected (Codul muncii art. 115(5)).
 
-**API evidence (T16a / D-56).** The request API reads the active effective-dated
+**API evidence (T16a/T16b / D-56).** The request API reads the active effective-dated
 `accrual_rules` rule; at five completed months an annual request is rejected with
 `FIRST_YEAR_NOT_ELIGIBLE` and a zero accrual balance, at six months it is eligible with
 `14.00` available for the 28-day rule, and a 15-day request is rejected with
 `BALANCE_INSUFFICIENT`. The per-year ledger caps the cumulative calculator at the leave-year
-entitlement; `is_active` keeps the 2028 fixture out of 2026. The remaining AC-13/AC-16
-acceptance rebinding (split, unpaid, maternity, calendar fixtures) is T16b.
+entitlement; `is_active` keeps the 2028 fixture out of 2026. T16b adds the request-API
+evidence for split, unpaid 120/121, maternity entitlement, time-off quota and balance
+consumption; the T04 feature checkpoint records the complete flow.
 
 ## Non-functional acceptance (Phase 1 DoD)
 
