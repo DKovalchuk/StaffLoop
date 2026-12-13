@@ -18,6 +18,7 @@ health checks, and a tamper-evident audit log. External telemetry is off by defa
 | `level` | string | `debug`, `info`, `warning`, `error`, `critical` |
 | `version` | string | application version |
 | `request_id` | string | request correlation, from `X-Request-ID` or generated |
+| `correlation_id` | string | business-operation UUID, from `X-Correlation-ID` or derived |
 | `trace_id` | string | logical trace; equals `request_id` unless a trace spans jobs |
 | `actor_id` | string or null | user or agent-token principal UUID, never a name |
 | `action` | string | stable verb, for example `leave.submit` |
@@ -55,8 +56,11 @@ Example:
 
 ### 1.1 Request correlation
 
-- Middleware reads `X-Request-ID`. If it is missing or not a UUID, the server generates one.
-- The ID is returned in the response header and bound to the request context.
+- Middleware echoes a valid `X-Request-ID` (`^[A-Za-z0-9._:-]{8,128}$`) or generates one.
+- `X-Correlation-ID` is an RFC 4122 UUID: echoed when supplied, derived from the request id
+  when absent, and `400 validation_failed` (pointer `X-Correlation-ID`) when malformed.
+  Every response carries both headers; both are bound to the request state and structlog
+  context.
 - `trace_id` is a separate logical trace; for a normal request it equals `request_id`. For a
   scheduled job or an outbox consumer it is generated and stored on the event/audit record.
 - Outgoing LLM/HTTP calls propagate the trace ID where the protocol allows it.

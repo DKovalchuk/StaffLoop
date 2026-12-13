@@ -280,6 +280,14 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   tests, Docker dev/prod compose skeletons, Makefile, CI workflows, pre-commit and
   commitizen configuration.
 
+- Correlation foundation (T23): every HTTP response now carries `X-Request-ID` and
+  `X-Correlation-ID`; the middleware validates both headers, derives a UUID from the request
+  id when the client omits it, binds both to the request state and the structlog context, and
+  returns `400 validation_failed` with pointer `X-Correlation-ID` for a malformed value.
+  Problem details include `request_id` and `correlation_id`. SPEC/04 now documents the
+  `Problem.correlation_id` field and the transport-level 400 exception; SPEC_VERSION
+  `1.8.3`.
+
 ### Changed
 
 - Demo hiring seed (T18): SPEC/06 seeds the Technology department (`TECH`,

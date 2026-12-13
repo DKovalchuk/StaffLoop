@@ -585,14 +585,23 @@ x-error-model:
   required_fields: [type, title, status, code, request_id]
   type_uri: 'urn:staffloop:problem:<code>'
   stability: code is the stable contract; title/detail are English diagnostics
-  field_errors: JSON Pointer list for 422 responses
+  field_errors: >
+    JSON Pointer list for 422 responses; the transport-level 400 correlation error uses the
+    bare header name.
   request_id: echoed from X-Request-ID or generated
+  correlation_id: >
+    Present once the tracing middleware has established it (SPEC/20 §3); omitted only when
+    the failure happens before that point.
   trace_id: present when a policy or tool evaluation produced a trace
 
 x-error-codes:
   - code: validation_failed
     status: 422
     meaning: Request body, query, or path failed schema or domain validation.
+    transport_status: 400
+    transport_meaning: >
+      A malformed X-Correlation-ID header is rejected before the route, with pointer
+      X-Correlation-ID (SPEC/20 §3).
   - code: invalid_period
     status: 422
     meaning: Period is not YYYY-MM or is outside the allowed export range.
@@ -3287,6 +3296,12 @@ components:
           description: Path of the failed request.
         request_id:
           type: string
+        correlation_id:
+          type: string
+          format: uuid
+          description: >
+            Correlation UUID for the operation (SPEC/20); present once the tracing
+            middleware has established it.
         trace_id:
           type: [string, "null"]
         retry_after_seconds:
@@ -3305,7 +3320,9 @@ components:
       properties:
         pointer:
           type: string
-          description: JSON Pointer to the failing field.
+          description: >
+            JSON Pointer to the failing field, or the header name on a transport-level 400
+            correlation error.
           example: "/start_date"
         code:
           type: string
