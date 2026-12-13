@@ -211,9 +211,9 @@ tasks:
       correlation and the four read-only tools) and T11c (propose_leave, report_sick,
       decide_request with preview/replay) are merged in main (#46, #48, #49, #50); T11e
       (OpenAI-compatible adapter, offline guard, resilience, NL intake, explanations,
-      golden set) is implemented in its own slice. T11d (schedule_interview,
-      submit_scorecard; offer/CIM fields wait for T10) remains. The lead resolved
-      Q-13–Q-21 as D-41–D-51.
+      golden set) is implemented and merged. T11d's first slice (schedule_interview,
+      submit_scorecard) is implemented; make_offer/accept_offer and the offer/CIM fields
+      wait for T10 (T21). The lead resolved Q-13–Q-21 as D-41–D-51.
 
   - id: T12
     title: i18n_complete_glossary_lint

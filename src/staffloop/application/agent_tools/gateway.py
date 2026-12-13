@@ -31,6 +31,7 @@ from staffloop.domain.platform.audit import AuditRecord
 from staffloop.infrastructure.security.rate_limit import ToolRateLimiter
 
 IDEMPOTENCY_HEADER_PATTERN = r"^[A-Za-z0-9._:-]{8,128}$"
+ASSIGNMENT_SCOPES = frozenset({"interviewer", "task_owner", "candidate_token"})
 
 
 @dataclass(frozen=True, slots=True)
@@ -99,7 +100,9 @@ class InvokeAgentTool:
     # -- authorization and limits -------------------------------------------------
 
     def _authorize(self, tool: AgentTool, principal: AgentPrincipal) -> None:
-        effective = principal.profile.grant().scopes
+        # Assignment scopes are not role-derived; the token must carry them and the tool
+        # re-checks the concrete interview/task/offer assignment.
+        effective = principal.profile.grant().scopes | (principal.token.scopes & ASSIGNMENT_SCOPES)
         if not any(group <= effective for group in tool.scope_groups):
             raise ApplicationError("scope_insufficient", status=403)
 

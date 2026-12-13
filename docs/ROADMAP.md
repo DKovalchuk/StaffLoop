@@ -64,7 +64,7 @@ T23–T25: фундамент заголовков, персистентност
 | T08 | Hiring track: заявки, кандидаты, интервью, слепые scorecards, оффер, приём → сотрудник — **готово** (API/домен; UI — T17, сид — T18, evidence — T19) | T04 | 3,5 ч |
 | T09 | Offboarding, revocation, HR-disabled anchor | T06 | 3,5 ч |
 | T10 | DOCX, dossier ZIP, pontaj/borderou | T08, T09 | 3 ч |
-| T11 | AI layer, tool API, offline, circuit breaker/retry, evals — **T11a–T11c влиты, T11e готов**, T11d в работе; T09/T10-зависимые инструменты — T20/T21, финальный evidence — T22 | T06 | 12 ч |
+| T11 | AI layer, tool API, offline, circuit breaker/retry, evals — **T11a–T11c и T11e влиты**, T11d частично (schedule_interview/submit_scorecard; make_offer/accept_offer — T21/T10); T09/T10-зависимые инструменты — T20/T21, финальный evidence — T22 | T06 | 12 ч |
 | T12 | i18n complete, glossary, plural lint | T07 | 2,5 ч |
 | T13 | Observability, prod harness, backup/restore, runbook | T06 | 3 ч |
 | T14 | E2E, security, SBOM, release, README, AGENT_RUN | T10–T13 | 3,5 ч |
@@ -92,7 +92,7 @@ T20/T21 — после T09/T10 и T11; T22 — после T11, T20, T21; T23–T
 | T11a | **Готово.** Agent-token lifecycle: admin issue/list/revoke, `sl_agent_<id>.<secret>`, SHA-256 at rest, bearer authentication, scope intersection, отзыв при disable | T03, T06 |
 | T11b | **Основное готово.** Tool gateway `POST /api/v1/agent/tools/{tool}`: envelope, confirm-token store, two-phase, idempotency, audit `agent on_behalf_of`, rate limits, четыре read-only tool; parity multi-employee/org_unit/prefer_direction — T22 | T11a, T04, T05 |
 | T11c | **Готово.** Leave/sick mutation tools: `propose_leave`, `decide_request`, `report_sick` с preview/dry-run, повторной валидацией и idempotent replay | T11b, T06 |
-| T11d | Hiring mutation tools: `schedule_interview`, `submit_scorecard`, `make_offer`, `accept_offer`; offer/CIM-поля ждут T10 | T11b, T08, T10 |
+| T11d | **Частично.** `schedule_interview` и `submit_scorecard` готовы; `make_offer`/`accept_offer` и offer/CIM-поля ждут T10 (T21) | T11b, T08, T10 |
 | T11e | **Готово.** LLM: OpenAI-compatible adapter, structured outputs, offline guard, retry/circuit breaker/timeout/bulkhead, NL intake, explanations, golden set evals; live CV text — T10 | T11b |
 
 ### Решения Phase 1 по открытым вопросам

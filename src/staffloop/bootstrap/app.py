@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+from datetime import date, datetime
 from typing import Any
 from uuid import uuid4
 from zoneinfo import ZoneInfo
@@ -16,6 +17,10 @@ from staffloop.application.agent_tools.availability import (
 from staffloop.application.agent_tools.confirm_tokens import ConfirmTokenService
 from staffloop.application.agent_tools.contracts import ToolRegistry
 from staffloop.application.agent_tools.get_balance import GetBalanceTool
+from staffloop.application.agent_tools.hiring_tools import (
+    ScheduleInterviewTool,
+    SubmitScorecardTool,
+)
 from staffloop.application.agent_tools.leave_tools import (
     DecideRequestTool,
     ProposeLeaveTool,
@@ -24,6 +29,7 @@ from staffloop.application.agent_tools.leave_tools import (
 from staffloop.application.agent_tools.list_requests import ListRequestsTool
 from staffloop.bootstrap.settings import Settings, get_settings
 from staffloop.core.clock import SystemClock
+from staffloop.infrastructure.availability.calendars import load_holiday_calendar
 from staffloop.infrastructure.db import build_engine
 from staffloop.infrastructure.db.uow import SqlUnitOfWorkFactory
 from staffloop.infrastructure.llm.offline import OfflineLlm
@@ -49,6 +55,24 @@ from staffloop.interfaces.api.health import router as health_router
 _REQUEST_ID = re.compile(r"^[A-Za-z0-9._:-]{8,128}$")
 
 
+class _AppClock:
+    """Clock facade that reads the current ``app.state.clock`` at call time.
+
+    Tests and the demo panel replace ``app.state.clock`` after the app factory has built the
+    use cases; a captured SystemClock would otherwise keep the wall clock and break the
+    virtual-clock contract for the agent tools.
+    """
+
+    def __init__(self, app: FastAPI) -> None:
+        self._app = app
+
+    def now(self) -> datetime:
+        return self._app.state.clock.now()
+
+    def today(self) -> date:
+        return self._app.state.clock.today()
+
+
 def create_app(settings: Settings | None = None) -> FastAPI:
     """Build the application. Uvicorn uses this as a factory."""
     resolved = settings or get_settings()
@@ -58,6 +82,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.engine = engine
     app.state.uow_factory = SqlUnitOfWorkFactory(engine) if engine is not None else None
     app.state.clock = SystemClock(ZoneInfo(resolved.business_timezone))
+    tool_clock = _AppClock(app)
     app.state.tokens = SignedSessionTokenCodec(resolved.secret_key)
     hasher = Argon2idPasswordHasher()
     app.state.hasher = hasher
@@ -69,21 +94,19 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.agent_tools = ToolRegistry()
     app.state.tool_limiter = ToolRateLimiter()
     if app.state.uow_factory is not None:
-        app.state.agent_tools.register(
-            ListRequestsTool(app.state.uow_factory, clock=app.state.clock)
-        )
-        app.state.agent_tools.register(GetBalanceTool(app.state.uow_factory, clock=app.state.clock))
+        app.state.agent_tools.register(ListRequestsTool(app.state.uow_factory, clock=tool_clock))
+        app.state.agent_tools.register(GetBalanceTool(app.state.uow_factory, clock=tool_clock))
         app.state.agent_tools.register(
             CheckAvailabilityTool(
                 app.state.uow_factory,
-                clock=app.state.clock,
+                clock=tool_clock,
                 policies=app.state.policies,
             )
         )
         app.state.agent_tools.register(
             SuggestAlternativesTool(
                 app.state.uow_factory,
-                clock=app.state.clock,
+                clock=tool_clock,
                 policies=app.state.policies,
             )
         )
@@ -91,11 +114,19 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             app.state.agent_tools.register(
                 tool_class(
                     app.state.uow_factory,
-                    clock=app.state.clock,
+                    clock=tool_clock,
                     policies=app.state.policies,
                 )
             )
-        app.state.confirm_tokens = ConfirmTokenService(app.state.uow_factory, clock=app.state.clock)
+        for hiring_tool in (ScheduleInterviewTool, SubmitScorecardTool):
+            app.state.agent_tools.register(
+                hiring_tool(
+                    app.state.uow_factory,
+                    clock=tool_clock,
+                    calendars=load_holiday_calendar,
+                )
+            )
+        app.state.confirm_tokens = ConfirmTokenService(app.state.uow_factory, clock=tool_clock)
     else:
         app.state.confirm_tokens = None
     app.include_router(health_router)
