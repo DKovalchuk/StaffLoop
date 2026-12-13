@@ -28,6 +28,7 @@ dependencies = [
   "sqlalchemy>=2.0,<3",
   "structlog>=24.1,<26",
   "uvicorn[standard]>=0.30,<1",
+  "docxtpl>=0.20,<0.21",
 ]
 
 [dependency-groups]
