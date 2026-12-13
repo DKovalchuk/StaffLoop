@@ -49,6 +49,7 @@ from staffloop.infrastructure.db.repositories.offboarding import (
 from staffloop.infrastructure.db.repositories.offboarding_read import SqlOffboardingReadModel
 from staffloop.infrastructure.db.repositories.outbox import SqlOutboxRepository
 from staffloop.infrastructure.db.repositories.payroll import SqlPayrollRepository
+from staffloop.infrastructure.db.repositories.payroll_read import SqlPayrollExportReadModel
 from staffloop.infrastructure.db.repositories.reference import SqlReferenceRepository
 from staffloop.infrastructure.db.repositories.requests import SqlRequestRepository
 from staffloop.infrastructure.db.repositories.requests_read import SqlRequestReadModel
@@ -89,6 +90,7 @@ class SqlUnitOfWork:
         self.outbox = SqlOutboxRepository(self._session)
         self.notifications = SqlNotificationRepository(self._session)
         self.payroll = SqlPayrollRepository(self._session)
+        self.payroll_read = SqlPayrollExportReadModel(self._session)
         self.documents = SqlDocumentRepository(self._session)
         self.document_templates = SqlDocumentTemplateRepository(self._session)
         self.dossier_read = SqlDossierReadModel(self._session)
