@@ -1,0 +1,399 @@
+"""HTML routes for the hiring requisitions page (T17 P08a, SPEC/05_UI.md §5.8).
+
+The page is a thin rendering layer: authorization, validation and the mutation live in the
+application/domain layers. The two-step F-08 wizard posts to the canonical route with a
+UI-only ``_step`` marker; step 1 renders step 2, and the final submit calls
+``CreateRequisition`` with the idempotency key carried by the form.
+"""
+
+from __future__ import annotations
+
+import hmac
+import re
+from datetime import date
+from decimal import Decimal, InvalidOperation
+from typing import Annotated, Any
+from uuid import UUID, uuid4
+
+from fastapi import APIRouter, Form, Request
+from fastapi.responses import HTMLResponse, RedirectResponse, Response
+
+from staffloop.application.hiring.pipeline import CreateRequisition, ListRequisitions
+from staffloop.application.identity.authenticate import SessionContext
+from staffloop.application.ports.identity import ApplicationError, AuthenticationFailed
+from staffloop.domain.identity_access.access import AuthorizationDenied
+from staffloop.domain.people.contract import ContractTerm
+from staffloop.domain.shared.errors import (
+    ConcurrencyConflict,
+    DomainError,
+    InvalidTransition,
+    InvariantViolation,
+)
+from staffloop.interfaces.api.deps import canonical_request_hash
+from staffloop.interfaces.web.layout import render_page
+from staffloop.interfaces.web.pages import ClockDep, RequiredDep, UowDep, _ui
+from staffloop.interfaces.web.render import UiContext, render
+
+router = APIRouter(tags=["web"], include_in_schema=False)
+
+TERM_TYPES = ("indefinite", "fixed_term")
+ACTIVE = "/hr/requisitions"
+FRAGMENTS = {
+    "requisitions.list": "partials/hiring/requisition_list.html",
+    "requisitions.form": "partials/hiring/requisition_step1.html",
+}
+_IDEMPOTENCY = re.compile(r"^[A-Za-z0-9._:-]{8,128}$")
+
+
+def _csrf_ok(request: Request, current: SessionContext, token: str) -> bool:
+    token = token or request.headers.get("X-CSRF-Token", "")
+    if not token:
+        return False
+    codec: Any = request.app.state.tokens
+    return hmac.compare_digest(codec.token_hash(token), current.session.csrf_hash)
+
+
+def _status_for(exc: DomainError) -> int:
+    if isinstance(exc, AuthorizationDenied):
+        return int(getattr(exc, "status", 403))
+    if isinstance(exc, InvariantViolation):
+        return 422
+    if isinstance(exc, ConcurrencyConflict | InvalidTransition):
+        return 409
+    return int(getattr(exc, "status", 422))
+
+
+def _error_text(ui: UiContext, code: str) -> str:
+    key = f"hiring.error.{code}"
+    return (
+        ui.translator.t(key) if ui.translator.has(key) else ui.translator.t("hiring.error.generic")
+    )
+
+
+def _parse_iso(value: str) -> date | None:
+    try:
+        return date.fromisoformat(value)
+    except (TypeError, ValueError):
+        return None
+
+
+def _decimal(value: str) -> Decimal | None:
+    try:
+        return Decimal(value)
+    except (InvalidOperation, ValueError):
+        return None
+
+
+def _label(options: Any, group: str, value: str) -> str:
+    for item in options.get(group, []):
+        if item.get("value") == value:
+            return str(item.get("label", ""))
+    return ""
+
+
+def _step1_values(
+    *,
+    title: str,
+    org_unit_id: str,
+    position_id: str,
+    headcount: str,
+    term_type: str,
+) -> dict[str, str]:
+    return {
+        "title": title,
+        "org_unit_id": org_unit_id,
+        "position_id": position_id,
+        "headcount": headcount,
+        "term_type": term_type,
+    }
+
+
+def _step1_errors(values: dict[str, str], options: Any) -> list[str]:
+    errors: list[str] = []
+    if not 3 <= len(values["title"].strip()) <= 200:
+        errors.append("title")
+    if _label(options, "org_units", values["org_unit_id"]) == "":
+        errors.append("org_unit")
+    if _label(options, "positions", values["position_id"]) == "":
+        errors.append("position")
+    try:
+        headcount = int(values["headcount"])
+    except (TypeError, ValueError):
+        headcount = 0
+    if not 1 <= headcount <= 10:
+        errors.append("headcount")
+    if values["term_type"] not in TERM_TYPES:
+        errors.append("term_type")
+    return errors
+
+
+def _step2_errors(values: dict[str, str], options: Any) -> list[str]:
+    errors: list[str] = []
+    if _parse_iso(values["target_start_date"]) is None:
+        errors.append("target_start_date")
+    if not 10 <= len(values["reason"]) <= 2000:
+        errors.append("reason")
+    if _label(options, "managers", values["hiring_manager_employee_id"]) == "":
+        errors.append("hiring_manager")
+    if values["salary_min"] or values["salary_max"]:
+        salary_min = _decimal(values["salary_min"])
+        salary_max = _decimal(values["salary_max"])
+        if (
+            salary_min is None
+            or salary_max is None
+            or not salary_min.is_finite()
+            or not salary_max.is_finite()
+            or salary_min < 0
+            or salary_max < 0
+            or salary_min > salary_max
+        ):
+            errors.append("salary_range")
+    return errors
+
+
+def _step1_review(values: dict[str, str], options: Any) -> dict[str, str]:
+    if not values:
+        return {}
+    return {
+        "title": values.get("title", ""),
+        "org_unit": _label(options, "org_units", values.get("org_unit_id", "")),
+        "position": _label(options, "positions", values.get("position_id", "")),
+        "headcount": values.get("headcount", ""),
+        "term_type": values.get("term_type", ""),
+    }
+
+
+def _board(request: Request, current: SessionContext) -> dict[str, Any]:
+    """Load the P08a table model, the wizard choices and the authorization decision."""
+    board = ListRequisitions(
+        request.app.state.uow_factory,
+        clock=request.app.state.clock,
+    ).execute(
+        actor_user_id=current.profile.user_id,
+        org_unit_id=None,
+        open_only=False,
+        page=1,
+        page_size=100,
+        request_id=request.state.request_id,
+        include_board=True,
+    )
+    items = board["items"] if isinstance(board["items"], list) else []
+    options = board["options"] if isinstance(board["options"], dict) else {}
+    return {"items": items, "options": options, "meta": board.get("meta", {})}
+
+
+def _context(
+    board: dict[str, Any],
+    ui: UiContext,
+    *,
+    wizard_step: int = 1,
+    values: dict[str, str] | None = None,
+    errors: list[str] | None = None,
+    idempotency_key: str | None = None,
+) -> dict[str, Any]:
+    form_values = values or {}
+    codes = list(dict.fromkeys(errors or []))
+    return {
+        **board,
+        "wizard_step": wizard_step,
+        "form_values": form_values,
+        "form_errors": [_error_text(ui, code) for code in codes],
+        "idempotency_key": idempotency_key or uuid4().hex,
+        "step1_review": _step1_review(form_values, board["options"]),
+        "salary_open": bool(
+            form_values.get("salary_min")
+            or form_values.get("salary_max")
+            or "salary_range" in codes
+        ),
+        "term_types": TERM_TYPES,
+    }
+
+
+def _shell(
+    request: Request, ui: UiContext, current: SessionContext, context: dict[str, Any]
+) -> dict[str, object]:
+    from staffloop.interfaces.web.layout import shell_context
+
+    return shell_context(request, ui, current=current, active=ACTIVE, **context)
+
+
+def _render(
+    request: Request,
+    ui: UiContext,
+    current: SessionContext,
+    context: dict[str, Any],
+    *,
+    template: str | None = None,
+    status_code: int = 200,
+) -> Response:
+    if template is not None and request.headers.get("HX-Request") == "true":
+        return render(
+            request,
+            template,
+            _shell(request, ui, current, context),
+            status_code=status_code,
+        )
+    return render_page(
+        request,
+        ui,
+        "pages/hiring/requisitions.html",
+        current=current,
+        active=ACTIVE,
+        context=context,
+        status_code=status_code,
+    )
+
+
+@router.get(ACTIVE, name="requisitions", response_class=HTMLResponse)
+def requisitions_page(request: Request, current: RequiredDep) -> Response:
+    ui = _ui(request, current)
+    context = _context(_board(request, current), ui)
+    fragment = request.query_params.get("fragment")
+    if fragment is not None:
+        template = FRAGMENTS.get(fragment)
+        if template is None:
+            raise ApplicationError("unknown_fragment", status=422)
+        return render(request, template, _shell(request, ui, current, context))
+    return _render(request, ui, current, context)
+
+
+@router.post(ACTIVE)
+def requisitions_create(
+    request: Request,
+    current: RequiredDep,
+    clock: ClockDep,
+    uow: UowDep,
+    step: Annotated[str, Form(alias="_step")] = "1",
+    title: Annotated[str, Form()] = "",
+    org_unit_id: Annotated[str, Form()] = "",
+    position_id: Annotated[str, Form()] = "",
+    headcount: Annotated[str, Form()] = "",
+    term_type: Annotated[str, Form()] = "",
+    target_start_date: Annotated[str, Form()] = "",
+    reason: Annotated[str, Form()] = "",
+    hiring_manager_employee_id: Annotated[str, Form()] = "",
+    salary_min: Annotated[str, Form()] = "",
+    salary_max: Annotated[str, Form()] = "",
+    csrf: Annotated[str, Form(alias="_csrf")] = "",
+    idempotency_key: Annotated[str, Form(alias="_idempotency_key")] = "",
+) -> Response:
+    ui = _ui(request, current)
+    if not _csrf_ok(request, current, csrf):
+        raise AuthenticationFailed("csrf_failed", status=403)
+    if step not in {"1", "2"}:
+        raise ApplicationError("validation_failed", status=422)
+    values = {
+        **_step1_values(
+            title=title,
+            org_unit_id=org_unit_id,
+            position_id=position_id,
+            headcount=headcount,
+            term_type=term_type,
+        ),
+        "target_start_date": target_start_date,
+        "reason": reason,
+        "hiring_manager_employee_id": hiring_manager_employee_id,
+        "salary_min": salary_min,
+        "salary_max": salary_max,
+    }
+    board = _board(request, current)
+    options = board["options"]
+    step1 = _step1_errors(values, options)
+
+    if step == "1":
+        if step1:
+            context = _context(board, ui, wizard_step=1, values=values, errors=step1)
+            return _render(
+                request,
+                ui,
+                current,
+                context,
+                template="partials/hiring/requisition_step1.html",
+                status_code=422,
+            )
+        context = _context(board, ui, wizard_step=2, values=values)
+        return _render(
+            request,
+            ui,
+            current,
+            context,
+            template="partials/hiring/requisition_step2.html",
+        )
+
+    errors = step1 + _step2_errors(values, options)
+    if errors:
+        wizard_step = 1 if step1 else 2
+        template = (
+            "partials/hiring/requisition_step1.html"
+            if step1
+            else "partials/hiring/requisition_step2.html"
+        )
+        context = _context(board, ui, wizard_step=wizard_step, values=values, errors=errors)
+        return _render(request, ui, current, context, template=template, status_code=422)
+
+    key = idempotency_key or request.headers.get("Idempotency-Key", "")
+    if not _IDEMPOTENCY.match(key):
+        raise ApplicationError("invalid_idempotency_key", status=400)
+
+    body: dict[str, object] = {
+        "title": title.strip(),
+        "org_unit_id": org_unit_id,
+        "position_id": position_id,
+        "headcount": int(headcount),
+        "term_type": term_type,
+        "fte": 1.0,
+        "salary_range": (
+            {
+                "min": {"amount": f"{Decimal(salary_min):.2f}", "currency": "MDL"},
+                "max": {"amount": f"{Decimal(salary_max):.2f}", "currency": "MDL"},
+            }
+            if salary_min and salary_max
+            else None
+        ),
+        "target_start_date": target_start_date,
+        "reason": reason,
+        "hiring_manager_employee_id": hiring_manager_employee_id,
+        "locale": ui.locale,
+    }
+    try:
+        CreateRequisition(uow, clock=clock).execute(
+            actor_user_id=current.profile.user_id,
+            title=title.strip(),
+            org_unit_id=UUID(org_unit_id),
+            position_id=UUID(position_id),
+            headcount=int(headcount),
+            term_type=ContractTerm(term_type),
+            fte=Decimal("1.0"),
+            salary_min=Decimal(salary_min) if salary_min else None,
+            salary_max=Decimal(salary_max) if salary_max else None,
+            currency="MDL",
+            target_start_date=date.fromisoformat(target_start_date),
+            reason=reason,
+            hiring_manager_employee_id=UUID(hiring_manager_employee_id),
+            idempotency_key=key,
+            request_hash=canonical_request_hash("POST", request.url.path, body),
+            method="POST",
+            path=request.url.path,
+            request_id=request.state.request_id,
+        )
+    except DomainError as exc:
+        code = exc.code if ui.translator.has(f"hiring.error.{exc.code}") else "generic"
+        context = _context(
+            board, ui, wizard_step=2, values=values, errors=[code], idempotency_key=key
+        )
+        return _render(
+            request,
+            ui,
+            current,
+            context,
+            template="partials/hiring/requisition_step2.html",
+            status_code=_status_for(exc),
+        )
+
+    location = f"{ACTIVE}?flash=requisition_created"
+    if request.headers.get("HX-Request") == "true":
+        return Response(status_code=204, headers={"HX-Redirect": location})
+    return RedirectResponse(location, status_code=303)
+
+
+__all__ = ["router"]

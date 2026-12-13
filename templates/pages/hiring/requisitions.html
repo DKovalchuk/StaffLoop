@@ -1,0 +1,23 @@
+{% extends "layout/app.html" %}
+{% from "components/icon.html" import icon %}
+{% block title %}{{ t("hiring.title") }}{% endblock %}
+{% block content %}
+<div id="requisitions-board">
+  <div class="page-head">
+    <div>
+      <p class="eyebrow">{{ t("hiring.eyebrow") }}</p>
+      <h1 class="page-title">{{ t("hiring.title") }}</h1>
+      <p class="page-lead">{{ t("hiring.subtitle") }}</p>
+    </div>
+    <a class="btn btn--primary" href="#requisition-wizard">{{ icon("plus", 16) }}<span>{{ t("hiring.create") }}</span></a>
+  </div>
+
+  {% include "partials/hiring/requisition_list.html" %}
+
+  {% if wizard_step == 2 %}
+    {% include "partials/hiring/requisition_step2.html" %}
+  {% else %}
+    {% include "partials/hiring/requisition_step1.html" %}
+  {% endif %}
+</div>
+{% endblock %}

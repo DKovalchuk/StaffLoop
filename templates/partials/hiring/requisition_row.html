@@ -1,0 +1,12 @@
+{% from "components/ui.html" import chip %}
+{%- set tones = {"draft": "neutral", "open": "success", "filled": "info", "closed": "neutral"} -%}
+<tr data-testid="requisition-row-{{ row_index }}">
+  <td>{{ item.title }}</td>
+  <td>{{ item.org_unit_name or "—" }}</td>
+  <td>{{ item.position_name or "—" }}</td>
+  <td>{{ item.headcount }}</td>
+  <td>{{ t("hiring.term_type." ~ item.term_type) }}</td>
+  <td>{{ chip(t("hiring.status." ~ item.status), tones.get(item.status, "neutral")) }}</td>
+  <td>{{ item.age_days }}</td>
+  <td>{{ item.candidate_count }}</td>
+</tr>

@@ -1,0 +1,30 @@
+{% from "components/ui.html" import empty_state %}
+<section class="card" id="requisitions-list" aria-labelledby="requisitions-list-title">
+  <div class="card__head">
+    <h2 id="requisitions-list-title" class="card__title">{{ t("hiring.table.title") }}</h2>
+  </div>
+  {% if items %}
+    <div class="table-wrap">
+      <table class="table">
+        <caption class="visually-hidden">{{ t("hiring.table.caption") }}</caption>
+        <thead>
+          <tr>
+            <th scope="col">{{ t("hiring.table.requisition") }}</th>
+            <th scope="col">{{ t("hiring.table.org_unit") }}</th>
+            <th scope="col">{{ t("hiring.table.position") }}</th>
+            <th scope="col">{{ t("hiring.table.openings") }}</th>
+            <th scope="col">{{ t("hiring.table.term_type") }}</th>
+            <th scope="col">{{ t("hiring.table.status") }}</th>
+            <th scope="col">{{ t("hiring.table.age") }}</th>
+            <th scope="col">{{ t("hiring.table.candidates") }}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for item in items %}{% set row_index = loop.index %}{% include "partials/hiring/requisition_row.html" %}{% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% else %}
+    {{ empty_state(t("hiring.empty.title"), t("hiring.empty.hint"), action_href="#requisition-wizard", action_label=t("hiring.create"), icon_name="briefcase") }}
+  {% endif %}
+</section>
