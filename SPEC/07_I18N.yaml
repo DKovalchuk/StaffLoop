@@ -1,5 +1,5 @@
 spec: SPEC/07_I18N.yaml
-spec_version: "1.1.0"
+spec_version: "1.1.1"
 status: normative
 owner: W5
 date: "2026-12-11"
@@ -235,6 +235,7 @@ keys:
     manager: "inbox, decisions, alternatives, team calendar"
     director: "exceptions, batch sign, veto"
     hr: "requisitions, candidates, interviews, scorecards, offers, offboarding"
+    hiring: "the hiring pipeline: requisitions, candidates, interviews, scorecards, offers and the onboarding checklist"
     accountant: "exports, periods, pay codes"
     calendar: "calendars, holidays, coverage"
     policies: "policy viewer and thresholds"
@@ -256,6 +257,12 @@ keys:
   absence_type_key_rule: >
     Every absence type in SPEC/03_POLICIES.yaml must have `absence_type.<type>`; `time_off`
     must carry the policy-only qualifier in its label.
+  hiring_onboarding_task_keys: >
+    Every onboarding checklist task in
+    `staffloop.domain.hiring.onboarding.ONBOARDING_CHECKLIST` keeps its stable title key
+    `hiring.onboarding.task.<name>`: `cim_signed`, `account_created` and
+    `payroll_registered` exist in ru, ro and en. `tests/unit/test_i18n_usage.py` fails when
+    a checklist key is absent from any locale.
 
 # ---------------------------------------------------------------------------------------
 # 5. Lint rules (CI job `i18n-lint`, T12)
