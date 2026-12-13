@@ -148,8 +148,8 @@ enums:
       note: "Shared vocabulary with SPEC/03_POLICIES.yaml and SPEC/14_AVAILABILITY.md."
     position_role_family:
       canonical: false
-      values: [leadership, hr, document_specialist, client_coordinator, finance, support]
-      note: "Operational grouping used by coverage_requirements.applies_to_role; document_specialist and client_coordinator are deliberately distinct."
+      values: [leadership, hr, document_specialist, client_coordinator, finance, support, engineering]
+      note: "Operational grouping used by coverage_requirements.applies_to_role; document_specialist and client_coordinator are deliberately distinct; engineering groups the Technology unit's delivery roles."
     policy_domain:
       canonical: false
       values: [leave, sick, hiring, offboarding, documents]

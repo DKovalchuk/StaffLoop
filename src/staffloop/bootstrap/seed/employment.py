@@ -172,6 +172,9 @@ POSITIONS: tuple[PositionSeed, ...] = (
     PositionSeed(11, "FIN", "POS-011", "Head of Finance", "leadership", Decimal("1.00"), True, 1),
     PositionSeed(12, "FIN", "POS-012", "Accountant", "finance", Decimal("1.00"), False, 1),
     PositionSeed(13, "FIN", "POS-013", "Payroll Assistant", "finance", Decimal("1.00"), False, 1),
+    PositionSeed(
+        14, "TECH", "POS-014", "Backend Developer", "engineering", Decimal("1.00"), False, 1
+    ),
 )
 
 

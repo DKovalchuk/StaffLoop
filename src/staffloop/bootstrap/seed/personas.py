@@ -18,6 +18,7 @@ MGMT_UNIT_ID = UUID("02000000-0000-4000-8000-000000000001")
 HR_UNIT_ID = UUID("02000000-0000-4000-8000-000000000002")
 DOCS_UNIT_ID = UUID("02000000-0000-4000-8000-000000000003")
 FIN_UNIT_ID = UUID("02000000-0000-4000-8000-000000000004")
+TECH_UNIT_ID = UUID("02000000-0000-4000-8000-000000000005")
 
 CREATED_AT = datetime(2025, 12, 1, tzinfo=UTC)
 DEMO_INSTANT = datetime.fromisoformat(DEMO_CLOCK)
@@ -98,6 +99,21 @@ ORG_UNITS: tuple[dict[str, object], ...] = (
         "path": f"/{MGMT_UNIT_ID}/{FIN_UNIT_ID}/",
         "cost_center": "CC-400",
         "headcount_target": 5,
+        "is_active": True,
+        "created_at": CREATED_AT,
+        "updated_at": CREATED_AT,
+        "version": 0,
+    },
+    {
+        "id": TECH_UNIT_ID,
+        "organization_id": ORG_ID,
+        "parent_id": MGMT_UNIT_ID,
+        "code": "TECH",
+        "name": "Technology",
+        "unit_type": "department",
+        "path": f"/{MGMT_UNIT_ID}/{TECH_UNIT_ID}/",
+        "cost_center": "CC-500",
+        "headcount_target": 6,
         "is_active": True,
         "created_at": CREATED_AT,
         "updated_at": CREATED_AT,
