@@ -1,6 +1,6 @@
 # StaffLoop — Specification Index
 
-**SPEC_VERSION:** 1.8.8 (Phase 1, 2026-12-13)
+**SPEC_VERSION:** 1.8.9 (Phase 1, 2026-12-13)
 **Status:** Phase 1 active — T01 scaffold, T02 (domain, schema v2, audit chain, virtual clock,
 demo seed through hiring), T03 (authentication, sessions, RBAC/ABAC, SoD, delegation, admin
 API) and the T04 availability engine are merged; T04's AC-02/AC-03 acceptance verification is

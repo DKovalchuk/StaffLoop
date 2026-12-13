@@ -22,6 +22,10 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- i18n (T12): the onboarding checklist task titles
+  `hiring.onboarding.task.{cim_signed,account_created,payroll_registered}` are translated in
+  ru, ro and en using the glossary forms for CIM and payroll. SPEC/07 documents the keys and
+  namespace; SPEC_VERSION `1.8.9`.
 - Production harness (T13): the operator runbook `docs/runbook.md`, the read-only
   `prod_smoke` test pack used by `make prod-smoke`, and an explicit `make demo-seed` target
   that seeds the composed production database instead of relying on the developer database.
@@ -366,6 +370,11 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- i18n (T12): `tests/unit/test_i18n_usage.py` statically scans Jinja `t("...")` and
+  Python `translator.t("...")` calls and fails when a literal key is missing from any of the
+  three catalogs; dynamic keys are explicit allowlists with their producers documented, and a
+  separate test pins the onboarding checklist keys. The existing plural, glossary and DOCX
+  label tests remain green.
 - Annual accrual gate (T16a, D-56): the request path reads the active effective-dated
   `accrual_rules` rule and derives `annual.first_year_eligible`, `annual.entitlement_days`
   and the annual `balance.remaining_amount` from `calculate_annual_accrual`; the per-year
