@@ -1,5 +1,6 @@
 {% from "components/icon.html" import icon %}
 
+<div class="form-region" id="sick-form-region">
 {% if sick_form_errors %}
   <div class="alert alert--danger" role="alert" tabindex="-1" data-error-summary id="sick-form-errors">
     <span class="alert__icon">{{ icon("alert", 18) }}</span>
@@ -13,7 +14,7 @@
 {% endif %}
 
 <form method="post" action="/me/sick" class="stack"
-      hx-post="/me/sick" hx-target="closest form" hx-swap="outerHTML"
+      hx-post="/me/sick" hx-target="closest .form-region" hx-swap="outerHTML"
       hx-headers='{"X-CSRF-Token": "{{ csrf_token }}", "Idempotency-Key": "{{ idempotency_key }}"}'
       hx-disabled-elt="find button[type=submit]">
   <input type="hidden" name="_csrf" value="{{ csrf_token }}">
@@ -49,3 +50,4 @@
   <button class="btn btn--primary" type="submit">{{ t("requests.sick.submit") }}</button>
   <p class="field__hint">{{ t("requests.sick.hint") }}</p>
 </form>
+</div>

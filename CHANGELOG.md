@@ -77,6 +77,10 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Demo virtual clock (T07): a `DemoClock` reads the seeded `demo_state` instant with a system
   fallback, so clock changes affect cabinet, requests, calendars and the trace without a
   restart.
+- Browser e2e pack (T07): 95 Playwright tests covering auth/shell, cabinet, requests, both
+  calendars, manager inbox, trace, demo ledger/clock/reset, ru/ro/en, accessibility,
+  responsive/mobile, HTMX/no-JS and the 403/404/422/429 contracts. `make e2e-prepare` migrates
+  and seeds the demo; CI seeds before the suite and uploads screenshots/traces on failure.
 - UI deviation recorded for the lead: the repository has no Node build, so T07 ships a local
   design-token stylesheet with daisyUI-like semantic classes instead of a generated Tailwind
   bundle; no CDN, fonts or runtime build are added.
@@ -287,6 +291,12 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- T07 UI/UX hardening found by the Playwright pack: demo clock jumps no longer expire the
+  operator session (session lifetime follows real time in demo mode while business time stays
+  virtual); HTMX form validation responses are swapped and the error summary receives focus;
+  owner cabinets no longer show dead self-service links; request filters and tables stay
+  inside the mobile viewport; demo clock audit rows use virtual time so the ledger is
+  consistent; e2e preparation/seed is part of `make e2e-prepare` and CI.
 - T05 review fixes: replay now reproduces `G_FACTS_COMPLETE` and `G_SOD` guard traces; the
   engine rejects a forged/requester-containing chain and a `balance.unit` mismatch; policy
   documents verify their content hash, declared-fact closure, director owner role and trace

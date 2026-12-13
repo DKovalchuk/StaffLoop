@@ -4,7 +4,7 @@
 Checks, per test module:
 
 - every test function has a pytest marker (``unit``, ``integration``, ``acceptance``, ...);
-- every test function contains an assertion or an expected-error context;
+- every test function contains an assertion, a Playwright ``expect`` or an expected-error context;
 - no ``assert True`` / ``assert 1``;
 - no ``time.sleep`` in tests;
 - no ``pytest.skip`` call (use ``skipif`` with an environment reason);
@@ -34,7 +34,14 @@ MARKERS = {
     "slow",
     "llm_live",
 }
-ASSERTION_CALLS = {"pytest.raises", "pytest.warns", "pytest.fail", "pytest.xfail"}
+ASSERTION_CALLS = {
+    "pytest.raises",
+    "pytest.warns",
+    "pytest.fail",
+    "pytest.xfail",
+    # Playwright's auto-waiting assertion API is a real assertion in browser tests.
+    "expect",
+}
 
 
 def dotted(node: ast.expr) -> str:

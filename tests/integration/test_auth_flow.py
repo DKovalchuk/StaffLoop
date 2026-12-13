@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from uuid import UUID, uuid4
 from zoneinfo import ZoneInfo
 
@@ -177,7 +177,8 @@ def test_wrong_password_and_unknown_user_are_indistinguishable(seeded: MigratedD
 
 def test_disabled_hr_cannot_login_or_use_an_old_session(seeded: MigratedDb) -> None:
     tokens = SignedSessionTokenCodec(SECRET)
-    old_cookie = seed_session(seeded.engine, index=HR, token_codec=tokens, now=DEMO_INSTANT)
+    # Demo sessions follow real time (the virtual clock can jump), so seed a live session.
+    old_cookie = seed_session(seeded.engine, index=HR, token_codec=tokens, now=datetime.now(UTC))
     with api_client(seeded) as client:
         demo = client.post(
             "/api/v1/auth/login",
