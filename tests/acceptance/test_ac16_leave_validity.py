@@ -1,16 +1,20 @@
 """AC-16 acceptance: leave validity and the first-year accrual gate.
 
-The scenarios bind the AC-16 Gherkin to the validity/accrual domain services. T14/T16 rebind them
-to the request API when T05/T06 land; the boundary moves, the assertions do not.
+The API scenarios bind the AC-16 Gherkin to the request boundary (T16b): split plan, unpaid
+120/121, maternity entitlement, time-off policy quota and balance consumption. The 5/6-month
+accrual gate is pinned by tests/integration/test_request_workflow.py (also marked acceptance).
+Pure validity/classification assertions remain at the domain boundary where the API has no
+subtype field.
 """
 
 from __future__ import annotations
 
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal
 
 import pytest
 
+from staffloop.bootstrap.seed.documents import MATERNITY_DOCUMENT_ID
 from staffloop.domain.absences.absence_type import ABSENCE_TYPES, AbsenceCode
 from staffloop.domain.absences.accrual import AnnualAccrualRule, calculate_annual_accrual
 from staffloop.domain.absences.validity import (
@@ -18,6 +22,20 @@ from staffloop.domain.absences.validity import (
     LeaveValidityPolicy,
     MaternityClassification,
 )
+from tests.acceptance.request_api import (
+    EMPLOYEE,
+    MANAGER,
+    annual_balance,
+    client_for,
+    grant_time_off,
+    headers,
+    login,
+    read_trace,
+    set_annual_employee,
+    submit,
+    time_off_balance,
+)
+from tests.integration.support import MigratedDb
 
 pytestmark = pytest.mark.acceptance
 
@@ -241,3 +259,150 @@ def test_ac16_maternity_above_the_entitlement_is_rejected(
 
     assert decision.valid is False
     assert "leave.maternity.entitlement_exceeded" in decision.reason_codes
+
+
+@pytest.mark.parametrize(
+    ("first", "second", "status", "reason"),
+    [
+        (14, 14, "pending_manager", None),
+        (13, 15, "pending_manager", None),
+        (10, 10, "rejected", "SPLIT_PART_MIN_14"),
+    ],
+)
+def test_ac16_split_parts_are_validated_at_the_api(
+    seeded: MigratedDb,
+    first: int,
+    second: int,
+    status: str,
+    reason: str | None,
+) -> None:
+    set_annual_employee(seeded, hire_date=date(2025, 1, 15))
+    start = date(2026, 8, 10)
+    with client_for(seeded) as client:
+        csrf = login(client, EMPLOYEE)
+        created = submit(
+            client,
+            csrf,
+            "ac16-split-first-0001",
+            start.isoformat(),
+            (start + timedelta(days=first - 1)).isoformat(),
+        )
+        assert created.status_code == 201, created.text
+        assert created.json()["request"]["status"] == "pending_manager"
+
+        second_start = date(2026, 9, 10)
+        response = submit(
+            client,
+            csrf,
+            "ac16-split-second-0001",
+            second_start.isoformat(),
+            (second_start + timedelta(days=second - 1)).isoformat(),
+        )
+        assert response.status_code == 201, response.text
+        body = response.json()
+        assert body["request"]["status"] == status
+        trace = read_trace(client, body["request"]["id"])
+        if reason is not None:
+            assert trace["explanation"] == reason
+        else:
+            assert trace["facts"]["annual.parts_count"] == 2
+            assert trace["facts"]["annual.longest_part_days"] == str(max(first, second))
+            assert trace["facts"]["annual.split_plan_valid"] is True
+
+
+@pytest.mark.parametrize(
+    ("end", "status", "reason"),
+    [
+        ("2026-06-28", "pending_director", "UNPAID_LONG"),
+        ("2026-06-29", "rejected", "UNPAID_LIMIT_EXCEEDED"),
+    ],
+)
+def test_ac16_unpaid_cap_is_enforced_at_the_api(
+    seeded: MigratedDb, end: str, status: str, reason: str
+) -> None:
+    with client_for(seeded) as client:
+        csrf = login(client, EMPLOYEE)
+        response = submit(client, csrf, "ac16-unpaid-0001", "2026-03-01", end, absence="unpaid")
+        assert response.status_code == 201, response.text
+        body = response.json()
+        trace = read_trace(client, body["request"]["id"])
+        assert body["request"]["status"] == status
+        assert trace["explanation"] == reason
+
+
+@pytest.mark.parametrize(
+    ("days", "status", "reason", "within"),
+    [
+        (126, "pending_director", "MATERNITY_ORDER", True),
+        (127, "rejected", "MATERNITY_EXCEEDS_ENTITLEMENT", False),
+    ],
+)
+def test_ac16_maternity_entitlement_is_checked_at_the_api(
+    seeded: MigratedDb, days: int, status: str, reason: str, within: bool
+) -> None:
+    set_annual_employee(seeded, hire_date=date(2026, 1, 15))
+    start = date(2026, 4, 15)
+    with client_for(seeded) as client:
+        csrf = login(client, EMPLOYEE)
+        response = submit(
+            client,
+            csrf,
+            "ac16-maternity-0001",
+            start.isoformat(),
+            (start + timedelta(days=days - 1)).isoformat(),
+            absence="maternity",
+            supporting_document_ids=[str(MATERNITY_DOCUMENT_ID)],
+        )
+        assert response.status_code == 201, response.text
+        body = response.json()
+        assert body["request"]["status"] == status
+        trace = read_trace(client, body["request"]["id"])
+        assert trace["explanation"] == reason
+        assert trace["facts"]["maternity.entitlement_days"] == "126"
+        assert trace["facts"]["maternity.within_entitlement"] is within
+        assert trace["facts"]["annual.first_year_eligible"] is False
+
+
+def test_ac16_time_off_is_policy_only_at_the_api(seeded: MigratedDb) -> None:
+    grant_time_off(seeded, employee=5)
+    with client_for(seeded) as client:
+        csrf = login(client, 5)
+        response = submit(
+            client, csrf, "ac16-time-off-0001", "2026-08-10", "2026-08-10", absence="time_off"
+        )
+        assert response.status_code == 201, response.text
+        body = response.json()
+        assert body["request"]["status"] == "auto_approved"
+        assert body["request"]["unit"] == "hours"
+        assert body["request"]["hours_count"] == 8.0
+        trace = read_trace(client, body["request"]["id"])
+        assert trace["facts"]["request.absence_type"] == "time_off"
+        assert trace["facts"]["request.hours"] == "8"
+    assert time_off_balance(seeded, employee=5) == (Decimal("0.00"), Decimal("8.00"))
+
+
+def test_ac16_balance_consumption_follows_manager_approval_at_the_api(
+    seeded: MigratedDb,
+) -> None:
+    set_annual_employee(seeded, hire_date=date(2026, 1, 15))
+    with client_for(seeded) as client:
+        csrf = login(client, EMPLOYEE)
+        created = submit(client, csrf, "ac16-balance-0001", "2026-07-20", "2026-07-23")
+        assert created.status_code == 201, created.text
+        body = created.json()
+        assert body["request"]["status"] == "pending_manager"
+        assert annual_balance(seeded) == (Decimal("4.00"), Decimal("0.00"))
+
+        manager_csrf = login(client, MANAGER)
+        decided = client.post(
+            f"/api/v1/manager/requests/{body['request']['id']}/decide",
+            json={
+                "decision": "approve",
+                "comment": "approved",
+                "expected_version": body["request"]["version"],
+            },
+            headers=headers(manager_csrf, "ac16-balance-decide-0001"),
+        )
+        assert decided.status_code == 200, decided.text
+        assert decided.json()["request"]["status"] == "materialized"
+    assert annual_balance(seeded) == (Decimal("0.00"), Decimal("4.00"))

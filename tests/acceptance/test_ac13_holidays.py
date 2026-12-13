@@ -1,8 +1,8 @@
 """AC-13 acceptance: holidays, computed Easter, hram and rest-day transfers.
 
-These scenarios bind the AC-13 Gherkin to the availability engine boundary. T14/T16 rebind the
-same scenarios to the HTTP/application boundary when the request API lands; the behaviour and
-assertions stay the same.
+The API scenarios bind the AC-13 Gherkin to the request boundary (T16b): holidays, Easter,
+local hram and a transferred working Saturday are asserted from the submitted request and its
+trace. Pure calendar/schedule assertions remain at the availability-engine boundary.
 """
 
 from __future__ import annotations
@@ -24,6 +24,17 @@ from staffloop.domain.availability.coverage import (
 from staffloop.domain.availability.duration import calculate_duration
 from staffloop.domain.availability.schedule import ScheduleKind, WorkSchedule
 from staffloop.domain.shared.value_objects import DateRange
+from tests.acceptance.request_api import (
+    EARLY,
+    EMPLOYEE,
+    annual_balance,
+    client_for,
+    login,
+    read_trace,
+    set_annual_employee,
+    submit,
+)
+from tests.integration.support import MigratedDb
 
 pytestmark = pytest.mark.acceptance
 
@@ -200,3 +211,72 @@ def test_ac13_a_transferred_saturday_counts_for_coverage() -> None:
     assert result.checks[0].required is True
     assert result.checks[0].present_staff == 1
     assert result.ok is True
+
+
+def test_ac13_holidays_are_excluded_from_the_api_charge(seeded: MigratedDb) -> None:
+    before = annual_balance(seeded)
+    with client_for(seeded, now=EARLY) as client:
+        csrf = login(client, EMPLOYEE)
+        response = submit(client, csrf, "ac13-easter-0001", "2026-04-10", "2026-04-14")
+
+        assert response.status_code == 201, response.text
+        body = response.json()
+        assert body["request"]["status"] == "auto_approved"
+        assert body["request"]["days_count"] == 3.0
+        trace = read_trace(client, body["request"]["id"])
+        assert trace["facts"]["request.calendar_days"] == "5"
+        assert trace["facts"]["request.charged_amount"] == "3"
+        assert trace["facts"]["calendar.holiday_dates"] == ["2026-04-12", "2026-04-13"]
+
+    assert annual_balance(seeded)[1] == before[1] + 3
+
+
+def test_ac13_a_range_starting_on_a_holiday_is_charged_at_the_api(seeded: MigratedDb) -> None:
+    with client_for(seeded) as client:
+        csrf = login(client, EMPLOYEE)
+        response = submit(client, csrf, "ac13-holiday-start-0001", "2026-08-27", "2026-08-29")
+
+        assert response.status_code == 201, response.text
+        body = response.json()
+        assert body["request"]["status"] == "auto_approved"
+        assert body["request"]["days_count"] == 2.0
+        trace = read_trace(client, body["request"]["id"])
+        assert trace["facts"]["calendar.holiday_dates"] == ["2026-08-27"]
+        assert trace["facts"]["request.charged_amount"] == "2"
+
+
+def test_ac13_hram_and_a_transferred_saturday_are_reflected_at_the_api(
+    seeded: MigratedDb, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    hram = date(2026, 5, 14)
+    calendar = HolidayCalendar(
+        id=CALENDAR_ID,
+        country_code="MD",
+        year=2026,
+        version="test-2026",
+        fixed_dates=frozenset(),
+        transfers=(),
+        hram=hram,
+        working_day_overrides=frozenset({date(2026, 5, 16)}),
+        is_partial=True,
+    )
+    monkeypatch.setattr(
+        "staffloop.infrastructure.db.repositories.requests_read.load_calendar",
+        lambda year: calendar,
+    )
+    # Employee 5 has a weekly schedule and no split-rule pressure after the ledger reset.
+    set_annual_employee(seeded, hire_date=date(2020, 1, 20), employee=5)
+
+    with client_for(seeded, now=EARLY) as client:
+        csrf = login(client, 5)
+        response = submit(client, csrf, "ac13-hram-0001", "2026-05-11", "2026-05-25")
+
+        assert response.status_code == 201, response.text
+        body = response.json()
+        assert body["request"]["status"] == "pending_manager"
+        assert body["request"]["days_count"] == 14.0
+        trace = read_trace(client, body["request"]["id"])
+        assert trace["facts"]["request.calendar_days"] == "15"
+        assert trace["facts"]["request.charged_amount"] == "14"
+        assert trace["facts"]["request.working_days"] == "11"
+        assert trace["facts"]["calendar.holiday_dates"] == ["2026-05-14"]
