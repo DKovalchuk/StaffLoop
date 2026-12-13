@@ -12,6 +12,8 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `make prod-restore` now verifies the matching documents archive and the append-only audit
   hash chain in the restored database before dropping the check database. The harness docs
   match the implemented restore and smoke behaviour.
+- Exports (T21a): the role-only CSV route now also admits the `hr` role as specified in
+  `SPEC/13_RBAC_MATRIX.md` rows 24–25 (previously only accountant/director were allowed).
 - Offboarding (T09): the resignation response and case view now report the actual number of
   pending non-resignation requests instead of a hardcoded `0`.
 - Offboarding (T10): `CompleteOffboardingTask` now checks that a document evidence id exists
@@ -23,6 +25,9 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Production harness (T13): the operator runbook `docs/runbook.md`, the read-only
   `prod_smoke` test pack used by `make prod-smoke`, and an explicit `make demo-seed` target
   that seeds the composed production database instead of relying on the developer database.
+- Payroll export download route (T21a): `GET /exports/{kind}` accepts the one-time
+  `download_token`, generates the deterministic CSV, consumes the token atomically and writes
+  `read_access_export` with export id, period, kind, row count, SHA-256 and agent token id.
 - Payroll export download tokens (T21a): a new `export_tokens` store (schema v8) keeps only
   the SHA-256 of a 300-second single-use token bound to the principal, issuing agent token,
   month and export kind; consumption is an atomic version-checked transition.

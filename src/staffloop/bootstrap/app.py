@@ -18,6 +18,7 @@ from staffloop.application.agent_tools.availability import (
 )
 from staffloop.application.agent_tools.confirm_tokens import ConfirmTokenService
 from staffloop.application.agent_tools.contracts import ToolRegistry
+from staffloop.application.agent_tools.export_tokens import ExportTokenService
 from staffloop.application.agent_tools.get_balance import GetBalanceTool
 from staffloop.application.agent_tools.hiring_tools import (
     ScheduleInterviewTool,
@@ -190,8 +191,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             GetOffboardingStatusTool(app.state.uow_factory, clock=tool_clock)
         )
         app.state.confirm_tokens = ConfirmTokenService(app.state.uow_factory, clock=tool_clock)
+        app.state.export_tokens = ExportTokenService(app.state.uow_factory, clock=tool_clock)
     else:
         app.state.confirm_tokens = None
+        app.state.export_tokens = None
     app.state.document_storage = LocalDocumentStorage(Path(resolved.documents_root))
     app.state.document_templates = FileTemplateSource(Path(resolved.templates_root))
     app.state.document_generation = (

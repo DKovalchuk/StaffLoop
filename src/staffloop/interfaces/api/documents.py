@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from datetime import date
 from hashlib import sha256
 from typing import Annotated, Any, Literal
 from uuid import UUID
@@ -10,6 +9,7 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, Request
 from fastapi.responses import Response
 
+from staffloop.application.documents.export_download import DownloadPayrollExport
 from staffloop.application.ports.identity import ApplicationError
 from staffloop.domain.documents_notifications.document import Document
 from staffloop.domain.documents_notifications.payroll import ExportKind
@@ -18,7 +18,6 @@ from staffloop.interfaces.api.deps import CurrentSession, get_uow_factory
 
 router = APIRouter(prefix="/api/v1", tags=["documents"])
 _ALLOWED_ROLES = frozenset({"hr", "director"})
-_EXPORT_ROLES = frozenset({"accountant", "director"})
 
 
 @router.get("/documents/{document_id}")
@@ -102,31 +101,36 @@ def payroll_export(
     period: str,
     request: Request,
     current: CurrentSession,
+    uow_factory: Annotated[Any, Depends(get_uow_factory)],
+    download_token: str | None = None,
 ) -> Response:
-    """Stream a pontaj/borderou CSV for an accountant (or the director)."""
+    """Stream a pontaj/borderou CSV by role or by a one-time export token."""
     profile = current.profile
-    if not set(profile.role_codes) & _EXPORT_ROLES:
-        raise ApplicationError("not_found", status=404)
-    try:
-        year, month = (int(part) for part in period.split("-"))
-        period_month = date(year, month, 1)
-    except (ValueError, TypeError) as error:
-        raise ApplicationError("validation_failed", status=422) from error
-    today = request.app.state.clock.today()
-    if period_month > date(today.year, today.month, 1):
-        raise ApplicationError("period_in_future", status=422)
-    export = request.app.state.build_payroll_export.execute(
+    result = DownloadPayrollExport(
+        uow_factory,
+        clock=request.app.state.clock,
+        tokens=request.app.state.export_tokens,
+        builder=request.app.state.build_payroll_export,
+        calendars=load_holiday_calendar,
+    ).execute(
         organization_id=profile.organization_id,
-        period_month=period_month,
+        user_id=profile.user_id,
+        actor_roles=profile.role_codes,
+        actor_role=profile.primary_role_code,
+        period=period,
         kind=ExportKind(kind),
-        calendar=load_holiday_calendar(year),
+        download_token=download_token,
+        request_id=request.state.request_id,
+        correlation_id=getattr(request.state, "correlation_id", None),
     )
     return Response(
-        content=export.content,
+        content=result.content,
         media_type="text/csv; charset=utf-8",
         headers={
-            "Content-Disposition": f'attachment; filename="{export.file_name}"',
-            "X-Export-SHA256": export.sha256,
+            "Content-Disposition": f'attachment; filename="{result.file_name}"',
+            "X-Export-SHA256": result.sha256,
+            "X-Export-Row-Count": str(result.row_count),
+            "X-Export-Id": str(result.export_id),
             "X-Content-Type-Options": "nosniff",
         },
     )
