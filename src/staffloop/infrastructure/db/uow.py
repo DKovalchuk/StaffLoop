@@ -25,7 +25,10 @@ from staffloop.infrastructure.db.repositories.decision_traces import SqlDecision
 from staffloop.infrastructure.db.repositories.delegation import SqlDelegationRepository
 from staffloop.infrastructure.db.repositories.demo_read import SqlDemoReadModel
 from staffloop.infrastructure.db.repositories.demo_state import SqlDemoStateRepository
-from staffloop.infrastructure.db.repositories.documents import SqlDocumentRepository
+from staffloop.infrastructure.db.repositories.documents import (
+    SqlDocumentRepository,
+    SqlDocumentTemplateRepository,
+)
 from staffloop.infrastructure.db.repositories.employee import SqlEmployeeRepository
 from staffloop.infrastructure.db.repositories.hiring import (
     SqlCandidateRepository,
@@ -86,6 +89,7 @@ class SqlUnitOfWork:
         self.notifications = SqlNotificationRepository(self._session)
         self.payroll = SqlPayrollRepository(self._session)
         self.documents = SqlDocumentRepository(self._session)
+        self.document_templates = SqlDocumentTemplateRepository(self._session)
         self.absences = SqlAbsenceRepository(self._session)
         self.balances = SqlLeaveBalanceRepository(self._session)
         self.absence_types = SqlAbsenceTypeRepository(self._session)

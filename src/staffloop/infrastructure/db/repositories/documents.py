@@ -19,14 +19,17 @@ from staffloop.domain.documents_notifications.document import (
     DOCUMENT_PREFIX,
     Document,
     DocumentFamily,
+    DocumentTemplate,
     format_document_number,
 )
 from staffloop.domain.shared.errors import ConcurrencyConflict
 from staffloop.infrastructure.db.mappers.documents import (
+    document_template_to_domain,
+    document_template_to_row,
     document_to_domain,
     document_to_row,
 )
-from staffloop.infrastructure.db.tables.documents import documents
+from staffloop.infrastructure.db.tables.documents import document_templates, documents
 
 
 class SqlDocumentRepository:
@@ -93,3 +96,72 @@ class SqlDocumentRepository:
         ).scalar_one()
         sequence = int(str(highest).rsplit("-", 1)[1]) + 1 if highest else 1
         return format_document_number(family, year, sequence)
+
+
+class SqlDocumentTemplateRepository:
+    def __init__(self, session: Session) -> None:
+        self._session = session
+
+    def add(self, template: DocumentTemplate) -> None:
+        self._session.execute(
+            sa.insert(document_templates).values(**document_template_to_row(template))
+        )
+        self._session.flush()
+
+    def get(self, template_id: UUID) -> DocumentTemplate | None:
+        row = self._session.execute(
+            sa.select(document_templates).where(document_templates.c.id == template_id)
+        ).one_or_none()
+        return document_template_to_domain(row) if row is not None else None
+
+    def active(
+        self,
+        *,
+        organization_id: UUID,
+        family: DocumentFamily,
+        locale: str,
+    ) -> DocumentTemplate | None:
+        row = self._session.execute(
+            sa.select(document_templates).where(
+                document_templates.c.organization_id == organization_id,
+                document_templates.c.family == family.value,
+                document_templates.c.locale == locale,
+                document_templates.c.is_active.is_(True),
+            )
+        ).one_or_none()
+        return document_template_to_domain(row) if row is not None else None
+
+    def list_active(self, organization_id: UUID) -> tuple[DocumentTemplate, ...]:
+        rows = self._session.execute(
+            sa.select(document_templates)
+            .where(
+                document_templates.c.organization_id == organization_id,
+                document_templates.c.is_active.is_(True),
+            )
+            .order_by(
+                document_templates.c.family,
+                document_templates.c.locale,
+                document_templates.c.template_version,
+            )
+        ).all()
+        return tuple(document_template_to_domain(row) for row in rows)
+
+    def save(self, template: DocumentTemplate, *, expected_version: int) -> None:
+        row = document_template_to_row(template)
+        result = cast(
+            "CursorResult[Any]",
+            self._session.execute(
+                sa.update(document_templates)
+                .where(
+                    document_templates.c.id == template.id,
+                    document_templates.c.version == expected_version,
+                )
+                .values(**row)
+            ),
+        )
+        if result.rowcount == 0:
+            raise ConcurrencyConflict(
+                "document_template.version.stale",
+                details={"template_id": str(template.id)},
+            )
+        self._session.flush()
