@@ -15,6 +15,7 @@ from staffloop.domain.documents_notifications.document import (
     DocumentStatus,
     DocumentTemplate,
     OrderType,
+    format_document_number,
 )
 from staffloop.domain.shared.errors import InvariantViolation
 
@@ -213,3 +214,12 @@ def test_template_validation_reconstitute_and_repeated_retire() -> None:
     registered.retire(now=LATER)
     with pytest.raises(InvariantViolation, match="document_template.retire.status"):
         registered.retire(now=LATER)
+
+
+def test_document_number_formatting_boundaries() -> None:
+    assert format_document_number(DocumentFamily.OFFER, 2026, 1) == "OF-2026-0001"
+    for sequence in (0, 10000):
+        with pytest.raises(InvariantViolation, match="document.number.exhausted"):
+            format_document_number(DocumentFamily.OFFER, 2026, sequence)
+    with pytest.raises(InvariantViolation, match="document.number.family_invalid"):
+        format_document_number("offer", 2026, 1)  # type: ignore[arg-type]
