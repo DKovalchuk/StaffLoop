@@ -8,6 +8,14 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- AI layer (T11e): a provider-agnostic OpenAI-compatible adapter with JSON-schema
+  structured outputs, an offline guard that blocks before any HTTP call, retry with full
+  jitter, a five-failure/30-second circuit breaker with one half-open probe, the four-call
+  LLM bulkhead and typed failures. `POST /api/v1/me/requests/assist` returns a validated
+  natural-language leave draft or a `200 degraded` structured-form fallback; deterministic
+  `DecisionTrace` explanations state the facts and policy version without an LLM.
+  `/version` exposes `offline` and `ai`. `httpx` and `jsonschema` are runtime dependencies;
+  a golden fixture and fake adapter keep CI free of live provider calls.
 - Schema v6 / SPEC_VERSION `1.7.0`: a resignation withdrawn on or before the art. 85
   seven-day deadline moves the case to the additive `cancelled` status (new
   `offboarding_cases.cancelled_at`); the employee returns `leaving → active`. The Tier-0 UI

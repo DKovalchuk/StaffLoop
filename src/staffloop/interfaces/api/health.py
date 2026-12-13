@@ -36,13 +36,15 @@ def readyz(request: Request) -> JSONResponse:
 
 
 @router.get("/version")
-def version(request: Request) -> dict[str, str]:
+def version(request: Request) -> dict[str, object]:
     """Return the build identity without secrets."""
     settings: Settings = request.app.state.settings
     return {
         "name": settings.app_name,
         "version": settings.app_version,
         "env": settings.app_env,
+        "offline": settings.offline,
+        "ai": settings.ai_status,
     }
 
 

@@ -38,3 +38,50 @@ def test_secret_key_has_minimum_length() -> None:
 def test_production_refuses_the_development_secret_key() -> None:
     with pytest.raises(ValidationError, match="SECRET_KEY"):
         Settings(_env_file=None, app_env="prod_harness")
+
+
+@pytest.mark.unit
+def test_ai_is_disabled_by_default() -> None:
+    settings = Settings(_env_file=None)
+    assert settings.llm_provider == "none"
+    assert settings.ai_enabled is False
+    assert settings.ai_status == "disabled"
+    assert settings.log_llm == 0
+
+
+@pytest.mark.unit
+def test_ai_is_enabled_only_with_an_explicit_provider_and_key() -> None:
+    settings = Settings(
+        _env_file=None,
+        offline=False,
+        llm_provider="openai_compatible",
+        llm_base_url="https://llm.example.invalid/v1",
+        llm_model="test-model",
+        llm_api_key="test-key",
+    )
+    assert settings.ai_enabled is True
+    assert settings.ai_status == "enabled"
+    assert settings.llm_api_key is not None
+    assert settings.llm_api_key.get_secret_value() == "test-key"
+    assert "test-key" not in repr(settings)
+
+
+@pytest.mark.unit
+def test_offline_keeps_ai_disabled_even_with_a_key() -> None:
+    settings = Settings(
+        _env_file=None,
+        offline=True,
+        llm_provider="openai_compatible",
+        llm_base_url="https://llm.example.invalid/v1",
+        llm_model="test-model",
+        llm_api_key="test-key",
+    )
+    assert settings.ai_enabled is False
+
+
+@pytest.mark.unit
+def test_log_llm_unknown_values_fall_back_to_zero() -> None:
+    assert Settings(_env_file=None, log_llm=1).log_llm == 1
+    assert Settings(_env_file=None, log_llm=2).log_llm == 2
+    assert Settings(_env_file=None, log_llm=9).log_llm == 0
+    assert Settings(_env_file=None, log_llm="metadata").log_llm == 0
