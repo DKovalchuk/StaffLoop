@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+from typing import Any
 from uuid import uuid4
 from zoneinfo import ZoneInfo
 
@@ -25,6 +26,9 @@ from staffloop.bootstrap.settings import Settings, get_settings
 from staffloop.core.clock import SystemClock
 from staffloop.infrastructure.db import build_engine
 from staffloop.infrastructure.db.uow import SqlUnitOfWorkFactory
+from staffloop.infrastructure.llm.offline import OfflineLlm
+from staffloop.infrastructure.llm.openai import OpenAiCompatibleLlm
+from staffloop.infrastructure.llm.resilience import ResilientLlm
 from staffloop.infrastructure.policy.catalogue import FilePolicyCatalogue
 from staffloop.infrastructure.security.passwords import Argon2idPasswordHasher
 from staffloop.infrastructure.security.providers import LocalPasswordIdentityProvider
@@ -34,6 +38,7 @@ from staffloop.interfaces.api import (
     admin,
     agent_tokens,
     agent_tools_api,
+    assist,
     auth,
     hiring,
     requests,
@@ -59,6 +64,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.identity_providers = {"local": LocalPasswordIdentityProvider(hasher)}
     app.state.login_limiter = LoginRateLimiter()
     app.state.policies = FilePolicyCatalogue()
+    app.state.ai_limiter = ToolRateLimiter()
+    app.state.llm = _build_llm(resolved)
     app.state.agent_tools = ToolRegistry()
     app.state.tool_limiter = ToolRateLimiter()
     if app.state.uow_factory is not None:
@@ -98,6 +105,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(hiring.router)
     app.include_router(requests.router)
     app.include_router(agent_tools_api.router)
+    app.include_router(assist.router)
     install_error_handlers(app)
 
     @app.middleware("http")
@@ -119,3 +127,24 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         }
 
     return app
+
+
+def _build_llm(settings: Settings) -> Any:
+    """Select the offline or the OpenAI-compatible provider at the composition root."""
+    if not settings.ai_enabled:
+        return OfflineLlm()
+    assert settings.llm_base_url is not None
+    assert settings.llm_model is not None
+    assert settings.llm_api_key is not None
+    adapter = OpenAiCompatibleLlm(
+        base_url=settings.llm_base_url,
+        api_key=settings.llm_api_key.get_secret_value(),
+        model=settings.llm_model,
+        timeout_seconds=settings.llm_timeout_seconds,
+        offline=settings.offline,
+    )
+    return ResilientLlm(
+        adapter,
+        max_concurrency=settings.llm_max_concurrency,
+        log_llm=settings.log_llm,
+    )

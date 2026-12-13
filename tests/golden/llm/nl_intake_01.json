@@ -1,0 +1,13 @@
+{
+  "operation": "nl_intake",
+  "input": "I want annual leave from 10 to 12 August 2026.",
+  "locale": "en",
+  "payload": {
+    "absence_type": "annual",
+    "start_date": "2026-08-10",
+    "end_date": "2026-08-12",
+    "unit": "calendar_days",
+    "reason": "family visit",
+    "confidence": 0.92
+  }
+}
