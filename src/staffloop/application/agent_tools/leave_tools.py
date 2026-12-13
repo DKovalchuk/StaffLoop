@@ -169,9 +169,8 @@ class ProposeLeaveTool(_LeaveTool):
             unit=arguments.unit.value if arguments.unit else None,
             supporting_document_ids=tuple(arguments.supporting_document_ids),
             request_id=context.request_id,
-            request_id_header=(
-                str(context.correlation_id) if context.correlation_id is not None else None
-            ),
+            request_id_header=context.request_id,
+            correlation_id=context.correlation_id,
         )
         return self._preview(payload)
 
@@ -189,10 +188,9 @@ class ProposeLeaveTool(_LeaveTool):
             request_hash=sha256_hex(arguments.model_dump(mode="json")),
             method="POST",
             path=f"/api/v1/agent/tools/{self.name}",
-            request_id_header=(
-                str(context.correlation_id) if context.correlation_id is not None else None
-            ),
+            request_id_header=context.request_id,
             request_id=context.request_id,
+            correlation_id=context.correlation_id,
         )
         request = result.body["request"]
         assert isinstance(request, Mapping)
@@ -237,9 +235,8 @@ class ReportSickTool(_LeaveTool):
             certificate_issued_on=arguments.medical_certificate.issued_on,
             certificate_document_id=arguments.medical_certificate.document_id,
             request_id=context.request_id,
-            request_id_header=(
-                str(context.correlation_id) if context.correlation_id is not None else None
-            ),
+            request_id_header=context.request_id,
+            correlation_id=context.correlation_id,
         )
         return self._preview(payload)
 
@@ -257,10 +254,9 @@ class ReportSickTool(_LeaveTool):
             request_hash=sha256_hex(arguments.model_dump(mode="json")),
             method="POST",
             path=f"/api/v1/agent/tools/{self.name}",
-            request_id_header=(
-                str(context.correlation_id) if context.correlation_id is not None else None
-            ),
+            request_id_header=context.request_id,
             request_id=context.request_id,
+            correlation_id=context.correlation_id,
         )
         body = result.body
         request = body["request"]
@@ -307,6 +303,7 @@ class DecideRequestTool(_LeaveTool):
             alternative_id=arguments.alternative_id,
             expected_version=arguments.expected_version,
             request_id_header=context.request_id,
+            correlation_id=context.correlation_id,
         )
         trace_id = payload.pop("trace_id", None)
         digest = preview_digest(preview=payload)
@@ -329,7 +326,7 @@ class DecideRequestTool(_LeaveTool):
             method="POST",
             path=f"/api/v1/agent/tools/{self.name}",
             request_id_header=context.request_id,
-            correlation_id=str(context.correlation_id) if context.correlation_id else None,
+            correlation_id=context.correlation_id,
         )
         body = result.body
         request = body["request"]

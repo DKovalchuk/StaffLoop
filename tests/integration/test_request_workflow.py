@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import datetime
+from uuid import uuid4
 from zoneinfo import ZoneInfo
 
 import pytest
@@ -560,3 +561,109 @@ def test_manager_can_approve_with_a_ranked_alternative(seeded: MigratedDb) -> No
         assert decided_body["request"]["status"] == "materialized"
         assert decided_body["request"]["date_range"] == selected["date_range"]
         assert decided_body["selected_alternative"]["rank"] == selected["rank"]
+
+
+def test_supplied_correlation_id_joins_audit_event_trace_and_outbox(
+    seeded: MigratedDb,
+) -> None:
+    correlation_id = uuid4()
+    request_id = "trace-t24-request-0001"
+    with client_for(seeded) as client:
+        csrf = login(client, EMPLOYEE)
+        response = client.post(
+            "/api/v1/me/requests",
+            json={
+                "absence_type": "annual",
+                "start_date": "2026-08-10",
+                "end_date": "2026-08-12",
+            },
+            headers={
+                **headers(csrf, "t24-correlation-join-0001"),
+                "X-Request-ID": request_id,
+                "X-Correlation-ID": str(correlation_id),
+            },
+        )
+        assert response.status_code == 201, response.text
+        assert response.headers["X-Correlation-ID"] == str(correlation_id)
+        request_uuid = response.json()["request"]["id"]
+
+    with seeded.engine.connect() as connection:
+        audit = connection.execute(
+            text(
+                "SELECT request_id, correlation_id FROM audit_logs "
+                "WHERE action = 'request.submit' ORDER BY chain_seq DESC LIMIT 1"
+            )
+        ).one()
+        assert audit.request_id == request_id
+        assert audit.correlation_id == correlation_id
+
+        trace = connection.execute(
+            text("SELECT correlation_id FROM decision_traces WHERE request_id = :request"),
+            {"request": request_uuid},
+        ).scalar_one()
+        assert trace == correlation_id
+
+        event = connection.execute(
+            text(
+                "SELECT correlation_id, causation_id FROM events "
+                "WHERE aggregate_id = :request AND event_type LIKE 'request.%' "
+                "ORDER BY recorded_at DESC LIMIT 1"
+            ),
+            {"request": request_uuid},
+        ).one()
+        assert event.correlation_id == correlation_id
+
+        outbox_headers = connection.execute(
+            text(
+                "SELECT headers FROM outbox_events "
+                "WHERE aggregate_id = :request AND event_type LIKE 'request.%' "
+                "ORDER BY created_at DESC LIMIT 1"
+            ),
+            {"request": request_uuid},
+        ).scalar_one()
+        assert outbox_headers["correlation_id"] == str(correlation_id)
+        assert "causation_id" in outbox_headers
+
+
+def test_dispatcher_binds_the_event_correlation_and_a_job_run_id(
+    seeded: MigratedDb,
+) -> None:
+    from structlog.contextvars import get_contextvars
+
+    from staffloop.application.platform.dispatch_outbox import DispatchOutbox
+    from staffloop.infrastructure.db.uow import SqlUnitOfWorkFactory
+    from staffloop.infrastructure.notifications.email import StubEmailSender
+
+    correlation_id = uuid4()
+    captured: dict[str, object] = {}
+
+    def handler(uow: object, event: object) -> None:
+        captured.update(dict(get_contextvars()))
+
+    with client_for(seeded) as client:
+        csrf = login(client, EMPLOYEE)
+        response = client.post(
+            "/api/v1/me/requests",
+            json={
+                "absence_type": "annual",
+                "start_date": "2026-08-10",
+                "end_date": "2026-08-12",
+            },
+            headers={
+                **headers(csrf, "t24-dispatcher-0001"),
+                "X-Correlation-ID": str(correlation_id),
+            },
+        )
+        assert response.status_code == 201, response.text
+
+    dispatcher = DispatchOutbox(
+        SqlUnitOfWorkFactory(seeded.engine),
+        clock=FixedClock(DEMO),
+        email_sender=StubEmailSender(),
+        handlers={"request.submitted": handler},
+    )
+    report = dispatcher.execute()
+
+    assert report.published >= 1
+    assert captured["correlation_id"] == str(correlation_id)
+    assert captured["job_run_id"]

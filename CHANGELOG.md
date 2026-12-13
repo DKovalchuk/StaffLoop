@@ -301,6 +301,11 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- Correlation persistence (T24): one correlation id now joins the request/approval audit
+  rows, `DomainEvent` (`correlation_id`/`causation_id`), `DecisionTrace` and outbox headers,
+  including notification outbox rows; the dispatcher binds the event correlation and a
+  `job_run_id`. No migration is needed — `audit_logs.correlation_id` already exists from
+  migration `0007`.
 - Demo hiring seed (T18): SPEC/06 seeds the Technology department (`TECH`,
   `02000000-0000-4000-8000-000000000005`) under Management and the Backend Developer
   position (`POS-014`, `03000000-0000-4000-8000-000000000014`, role family `engineering`).

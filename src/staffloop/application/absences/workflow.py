@@ -98,6 +98,7 @@ class _WorkflowUseCase:
         permission: str,
         *,
         request_id: str | None = None,
+        correlation_id: UUID | None = None,
     ) -> AccessProfile:
         profile = uow.directory.load_profile(user_id, now=now)
         if profile is None:
@@ -119,6 +120,7 @@ class _WorkflowUseCase:
                     outcome="denied",
                     error_code=denied.code,
                     request_id=request_id,
+                    correlation_id=correlation_id,
                     after_state={"permission": permission},
                 )
             )
@@ -138,6 +140,7 @@ class _WorkflowUseCase:
         after_state: Mapping[str, object],
         before_state: Mapping[str, object] | None = None,
         request_id: str | None = None,
+        correlation_id: UUID | None = None,
         outcome: str = "success",
         error_code: str | None = None,
     ) -> None:
@@ -154,6 +157,7 @@ class _WorkflowUseCase:
                 before_state=before_state,
                 after_state=after_state,
                 request_id=request_id,
+                correlation_id=correlation_id,
                 outcome=outcome,  # type: ignore[arg-type]
                 error_code=error_code,
             )
@@ -167,6 +171,7 @@ class _WorkflowUseCase:
         organization_id: UUID,
         now: datetime,
         correlation_id: UUID | None,
+        causation_id: UUID | None = None,
     ) -> None:
         for event in aggregate.pull_events():
             self._append_event(
@@ -174,6 +179,7 @@ class _WorkflowUseCase:
                 event,
                 organization_id=organization_id,
                 correlation_id=correlation_id,
+                causation_id=causation_id,
             )
 
     def _append_event(
@@ -183,7 +189,13 @@ class _WorkflowUseCase:
         *,
         organization_id: UUID,
         correlation_id: UUID | None,
+        causation_id: UUID | None = None,
     ) -> None:
+        event = replace(
+            event,
+            correlation_id=event.correlation_id or correlation_id,
+            causation_id=event.causation_id or causation_id,
+        )
         uow.events.append(event, organization_id=organization_id)
         uow.outbox.add(
             OutboxEvent.create_pending(
@@ -194,7 +206,10 @@ class _WorkflowUseCase:
                 aggregate_id=event.aggregate_id,
                 event_type=event.event_type,
                 payload=event.payload,
-                headers={"correlation_id": str(correlation_id) if correlation_id else ""},
+                headers={
+                    "correlation_id": (str(event.correlation_id) if event.correlation_id else ""),
+                    "causation_id": str(event.causation_id) if event.causation_id else "",
+                },
                 available_at=event.occurred_at,
                 now=event.occurred_at,
             )
@@ -243,6 +258,7 @@ class _WorkflowUseCase:
         related_entity_id: UUID,
         now: datetime,
         locale: str = DEFAULT_LOCALE,
+        correlation_id: UUID | None = None,
     ) -> None:
         if recipient_user_id is None:
             return
@@ -267,7 +283,10 @@ class _WorkflowUseCase:
                 aggregate_id=notification.id,
                 event_type="notification.queued",
                 payload={"notification_id": str(notification.id)},
-                headers={},
+                headers={
+                    "correlation_id": (str(correlation_id) if correlation_id is not None else ""),
+                    "causation_id": "",
+                },
                 available_at=now,
                 now=now,
             )
@@ -650,8 +669,10 @@ class _WorkflowUseCase:
         return assembled.data.approval.employee_user_ids.get(selector_employee_id)
 
     @staticmethod
-    def _correlation(header: str | None) -> UUID:
-        return _as_uuid(header) or uuid4()
+    def _correlation(value: UUID | str | None) -> UUID:
+        if isinstance(value, UUID):
+            return value
+        return _as_uuid(value) or uuid4()
 
     @staticmethod
     def _manager_user_for(assembled: Any) -> UUID | None:
@@ -680,11 +701,18 @@ class SubmitLeaveRequest(_WorkflowUseCase):
         path: str,
         request_id_header: str | None = None,
         request_id: str | None = None,
+        correlation_id: UUID | None = None,
     ) -> MutationResult:
         now = self._clock.now()
+        correlation = self._correlation(correlation_id or request_id_header)
         with self._uow_factory() as uow:
             profile = self._actor(
-                uow, actor_user_id, now, "leave.request.create", request_id=request_id
+                uow,
+                actor_user_id,
+                now,
+                "leave.request.create",
+                request_id=request_id,
+                correlation_id=correlation,
             )
             if profile.employee_id is None:
                 raise AuthorizationDenied("not_found", status=404)
@@ -706,7 +734,6 @@ class SubmitLeaveRequest(_WorkflowUseCase):
                 raise ApplicationError("sick_uses_sick_endpoint", status=422)
             chosen_unit = AbsenceUnit(unit) if unit else absence_type.unit
             new_request_id = uuid4()
-            correlation_id = self._correlation(request_id_header)
             absence_type_id = uow.request_read.absence_type_id(
                 profile.organization_id, absence_type.code.value
             )
@@ -732,7 +759,7 @@ class SubmitLeaveRequest(_WorkflowUseCase):
                 assembled,
                 request_id=new_request_id,
                 profile=profile,
-                correlation_id=correlation_id,
+                correlation_id=correlation,
                 now=now,
             )
             days, hours = _charge_fields(chosen_unit, assembled.duration.charged_amount)
@@ -784,13 +811,13 @@ class SubmitLeaveRequest(_WorkflowUseCase):
                 organization_id=profile.organization_id,
                 policy_row_id=policy_row_id,
                 actor_user_id=profile.user_id,
-                correlation_id=correlation_id,
+                correlation_id=correlation,
             )
             self._emit_trace(
                 uow,
                 trace,
                 organization_id=profile.organization_id,
-                correlation_id=correlation_id,
+                correlation_id=correlation,
             )
             materialize_version = request.version
             absence = None
@@ -814,7 +841,7 @@ class SubmitLeaveRequest(_WorkflowUseCase):
                 request,
                 organization_id=profile.organization_id,
                 now=now,
-                correlation_id=correlation_id,
+                correlation_id=correlation,
             )
             if absence is not None:
                 self._emit(
@@ -822,7 +849,7 @@ class SubmitLeaveRequest(_WorkflowUseCase):
                     absence,
                     organization_id=profile.organization_id,
                     now=now,
-                    correlation_id=correlation_id,
+                    correlation_id=correlation,
                 )
             self._notify_leave(
                 uow,
@@ -832,6 +859,7 @@ class SubmitLeaveRequest(_WorkflowUseCase):
                 approver_user_id=approver_user_id,
                 employee_user_ids=assembled.data.approval.employee_user_ids,
                 now=now,
+                correlation_id=correlation,
             )
             self._audit(
                 uow,
@@ -847,6 +875,7 @@ class SubmitLeaveRequest(_WorkflowUseCase):
                     "absence_type": absence_type.code.value,
                 },
                 request_id=request_id,
+                correlation_id=correlation,
             )
             body = {
                 "request": self._request_body(uow, request),
@@ -902,12 +931,19 @@ class SubmitLeaveRequest(_WorkflowUseCase):
         supporting_document_ids: tuple[UUID, ...],
         request_id: str | None = None,
         request_id_header: str | None = None,
+        correlation_id: UUID | None = None,
     ) -> dict[str, object]:
         """Evaluate the request without writing anything (agent dry_run)."""
         now = self._clock.now()
+        correlation = self._correlation(correlation_id or request_id_header)
         with self._uow_factory() as uow:
             profile = self._actor(
-                uow, actor_user_id, now, "leave.request.create", request_id=request_id
+                uow,
+                actor_user_id,
+                now,
+                "leave.request.create",
+                request_id=request_id,
+                correlation_id=correlation,
             )
             if profile.employee_id is None:
                 raise AuthorizationDenied("not_found", status=404)
@@ -917,7 +953,6 @@ class SubmitLeaveRequest(_WorkflowUseCase):
             if absence_type.code is AbsenceCode.SICK:
                 raise ApplicationError("sick_uses_sick_endpoint", status=422)
             chosen_unit = AbsenceUnit(unit) if unit else absence_type.unit
-            correlation_id = self._correlation(request_id_header)
             absence_type_id = uow.request_read.absence_type_id(
                 profile.organization_id, absence_type.code.value
             )
@@ -943,7 +978,7 @@ class SubmitLeaveRequest(_WorkflowUseCase):
                 assembled,
                 request_id=uuid4(),
                 profile=profile,
-                correlation_id=correlation_id,
+                correlation_id=correlation,
                 now=now,
             )
             payload = leave_preview_payload(assembled, trace)
@@ -962,6 +997,7 @@ class SubmitLeaveRequest(_WorkflowUseCase):
         approver_user_id: UUID | None,
         employee_user_ids: Mapping[str, UUID],
         now: datetime,
+        correlation_id: UUID | None = None,
     ) -> None:
         locale = uow.request_read.user_locale(profile.user_id)
         manager_user = approver_user_id
@@ -995,6 +1031,7 @@ class SubmitLeaveRequest(_WorkflowUseCase):
             related_entity_id=request.id,
             now=now,
             locale=locale,
+            correlation_id=correlation_id,
         )
         self._notify(
             uow,
@@ -1007,6 +1044,7 @@ class SubmitLeaveRequest(_WorkflowUseCase):
             related_entity_id=request.id,
             now=now,
             locale=locale,
+            correlation_id=correlation_id,
         )
         self._notify(
             uow,
@@ -1019,6 +1057,7 @@ class SubmitLeaveRequest(_WorkflowUseCase):
             related_entity_id=request.id,
             now=now,
             locale=locale,
+            correlation_id=correlation_id,
         )
 
 
@@ -1041,11 +1080,18 @@ class RecordSickLeave(_WorkflowUseCase):
         path: str,
         request_id_header: str | None = None,
         request_id: str | None = None,
+        correlation_id: UUID | None = None,
     ) -> MutationResult:
         now = self._clock.now()
+        correlation = self._correlation(correlation_id or request_id_header)
         with self._uow_factory() as uow:
             profile = self._actor(
-                uow, actor_user_id, now, "leave.request.create", request_id=request_id
+                uow,
+                actor_user_id,
+                now,
+                "leave.request.create",
+                request_id=request_id,
+                correlation_id=correlation,
             )
             if profile.employee_id is None:
                 raise AuthorizationDenied("not_found", status=404)
@@ -1066,7 +1112,6 @@ class RecordSickLeave(_WorkflowUseCase):
             if absence_type is None:
                 raise ApplicationError("unknown_absence_type", status=422)
             new_request_id = uuid4()
-            correlation_id = self._correlation(request_id_header)
             absence_type_id = uow.request_read.absence_type_id(
                 profile.organization_id, absence_type.code.value
             )
@@ -1092,7 +1137,7 @@ class RecordSickLeave(_WorkflowUseCase):
                 assembled,
                 request_id=new_request_id,
                 profile=profile,
-                correlation_id=correlation_id,
+                correlation_id=correlation,
                 now=now,
             )
             if trace.request_status.value != RequestStatus.RECORDED.value:
@@ -1129,13 +1174,13 @@ class RecordSickLeave(_WorkflowUseCase):
                 organization_id=profile.organization_id,
                 policy_row_id=policy_row_id,
                 actor_user_id=profile.user_id,
-                correlation_id=correlation_id,
+                correlation_id=correlation,
             )
             self._emit_trace(
                 uow,
                 trace,
                 organization_id=profile.organization_id,
-                correlation_id=correlation_id,
+                correlation_id=correlation,
             )
             materialize_version = request.version
             split = assembled.sick_split
@@ -1179,14 +1224,14 @@ class RecordSickLeave(_WorkflowUseCase):
                 request,
                 organization_id=profile.organization_id,
                 now=now,
-                correlation_id=correlation_id,
+                correlation_id=correlation,
             )
             self._emit(
                 uow,
                 absence,
                 organization_id=profile.organization_id,
                 now=now,
-                correlation_id=correlation_id,
+                correlation_id=correlation,
             )
             self._notify(
                 uow,
@@ -1203,6 +1248,7 @@ class RecordSickLeave(_WorkflowUseCase):
                 related_entity_id=absence.id,
                 now=now,
                 locale=uow.request_read.user_locale(profile.user_id),
+                correlation_id=correlation,
             )
             self._notify(
                 uow,
@@ -1215,6 +1261,7 @@ class RecordSickLeave(_WorkflowUseCase):
                 related_entity_id=absence.id,
                 now=now,
                 locale=uow.request_read.user_locale(profile.user_id),
+                correlation_id=correlation,
             )
             self._notify(
                 uow,
@@ -1231,6 +1278,7 @@ class RecordSickLeave(_WorkflowUseCase):
                 related_entity_id=absence.id,
                 now=now,
                 locale=uow.request_read.user_locale(profile.user_id),
+                correlation_id=correlation,
             )
             self._audit(
                 uow,
@@ -1246,6 +1294,7 @@ class RecordSickLeave(_WorkflowUseCase):
                     "trace_id": str(trace.trace_id),
                 },
                 request_id=request_id,
+                correlation_id=correlation,
             )
             body = {
                 "request": self._request_body(uow, request),
@@ -1318,12 +1367,19 @@ class RecordSickLeave(_WorkflowUseCase):
         certificate_document_id: UUID | None = None,
         request_id: str | None = None,
         request_id_header: str | None = None,
+        correlation_id: UUID | None = None,
     ) -> dict[str, object]:
         """Evaluate the sick record without writing anything (agent dry_run)."""
         now = self._clock.now()
+        correlation = self._correlation(correlation_id or request_id_header)
         with self._uow_factory() as uow:
             profile = self._actor(
-                uow, actor_user_id, now, "leave.request.create", request_id=request_id
+                uow,
+                actor_user_id,
+                now,
+                "leave.request.create",
+                request_id=request_id,
+                correlation_id=correlation,
             )
             if profile.employee_id is None:
                 raise AuthorizationDenied("not_found", status=404)
@@ -1332,7 +1388,6 @@ class RecordSickLeave(_WorkflowUseCase):
             absence_type = uow.absence_types.get_by_code(profile.organization_id, "sick")
             if absence_type is None:
                 raise ApplicationError("unknown_absence_type", status=422)
-            correlation_id = self._correlation(request_id_header)
             absence_type_id = uow.request_read.absence_type_id(
                 profile.organization_id, absence_type.code.value
             )
@@ -1358,7 +1413,7 @@ class RecordSickLeave(_WorkflowUseCase):
                 assembled,
                 request_id=uuid4(),
                 profile=profile,
-                correlation_id=correlation_id,
+                correlation_id=correlation,
                 now=now,
             )
             if trace.request_status.value != RequestStatus.RECORDED.value:
@@ -1389,12 +1444,20 @@ class DecideRequest(_WorkflowUseCase):
         method: str,
         path: str,
         request_id_header: str | None = None,
-        correlation_id: str | None = None,
+        correlation_id: UUID | None = None,
     ) -> MutationResult:
         now = self._clock.now()
+        correlation = self._correlation(correlation_id or request_id_header)
         with self._uow_factory() as uow:
             permission = "leave.request.veto" if decision == "veto" else "leave.request.decide"
-            profile = self._actor(uow, actor_user_id, now, permission, request_id=correlation_id)
+            profile = self._actor(
+                uow,
+                actor_user_id,
+                now,
+                permission,
+                request_id=request_id_header,
+                correlation_id=correlation,
+            )
             replay = self._claim(
                 uow,
                 profile=profile,
@@ -1450,7 +1513,8 @@ class DecideRequest(_WorkflowUseCase):
                         "request_status": request.status.value,
                         "target_org_unit_id": str(request.org_unit_id),
                     },
-                    request_id=correlation_id,
+                    request_id=request_id_header,
+                    correlation_id=correlation,
                     outcome="denied",
                     error_code=denied.code,
                 )
@@ -1467,6 +1531,7 @@ class DecideRequest(_WorkflowUseCase):
                     now=now,
                     comment=comment,
                     alternative_id=alternative_id,
+                    correlation_id=correlation,
                 )
             elif decision == "reject":
                 request.reject(now=now, approver_user_id=profile.user_id, comment=comment or "")
@@ -1484,11 +1549,10 @@ class DecideRequest(_WorkflowUseCase):
                         absence,
                         organization_id=request.organization_id,
                         now=now,
-                        correlation_id=None,
+                        correlation_id=correlation,
                     )
             else:
                 raise ApplicationError("unknown_decision", status=422)
-            correlation = self._correlation(request_id_header or correlation_id)
             self._emit(
                 uow,
                 request,
@@ -1510,6 +1574,7 @@ class DecideRequest(_WorkflowUseCase):
                 related_entity_id=request.id,
                 now=now,
                 locale=uow.request_read.user_locale(request.requested_by_user_id),
+                correlation_id=correlation,
             )
             self._audit(
                 uow,
@@ -1526,7 +1591,8 @@ class DecideRequest(_WorkflowUseCase):
                     "alternative_id": alternative_id,
                     "trace_id": str(trace_id) if trace_id else None,
                 },
-                request_id=correlation_id,
+                request_id=request_id_header,
+                correlation_id=correlation,
             )
             absence_after = uow.absences.get_by_request(request.id)
             body = {
@@ -1583,12 +1649,21 @@ class DecideRequest(_WorkflowUseCase):
         alternative_id: str | None,
         expected_version: int,
         request_id_header: str | None = None,
+        correlation_id: UUID | None = None,
     ) -> dict[str, object]:
         """Re-run permission and SoD checks without writing a decision."""
         now = self._clock.now()
+        correlation = self._correlation(correlation_id or request_id_header)
         with self._uow_factory() as uow:
             permission = "leave.request.veto" if decision == "veto" else "leave.request.decide"
-            profile = self._actor(uow, actor_user_id, now, permission, request_id=request_id_header)
+            profile = self._actor(
+                uow,
+                actor_user_id,
+                now,
+                permission,
+                request_id=request_id_header,
+                correlation_id=correlation,
+            )
             request = uow.requests.get(request_id)
             if request is None:
                 raise ApplicationError("not_found", status=404)
@@ -1649,6 +1724,7 @@ class DecideRequest(_WorkflowUseCase):
         now: datetime,
         comment: str | None,
         alternative_id: str | None,
+        correlation_id: UUID,
     ) -> dict[str, object] | None:
         selected_item: dict[str, object] | None = None
         if alternative_id is not None:
@@ -1716,7 +1792,7 @@ class DecideRequest(_WorkflowUseCase):
                 absence,
                 organization_id=request.organization_id,
                 now=now,
-                correlation_id=None,
+                correlation_id=correlation_id,
             )
         return selected_item
 

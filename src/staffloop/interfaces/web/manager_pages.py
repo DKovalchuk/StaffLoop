@@ -228,7 +228,7 @@ def decide(
             method="POST",
             path=f"/manager/requests/{request_id}/decide",
             request_id_header=request.state.request_id,
-            correlation_id=request.state.request_id,
+            correlation_id=request.state.correlation_id,
         )
     except DomainError as exc:
         context = _context(

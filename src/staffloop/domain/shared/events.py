@@ -32,6 +32,8 @@ class DomainEvent:
     actor_id: UUID | None = None
     actor_type: str = "system"
     trace_id: str | None = None
+    correlation_id: UUID | None = None
+    causation_id: UUID | None = None
     payload: dict[str, Any] = field(default_factory=dict)
 
     def __post_init__(self) -> None:

@@ -205,6 +205,7 @@ def me_requests_create(
         path=request.url.path,
         request_id_header=request.state.request_id,
         request_id=request.state.request_id,
+        correlation_id=request.state.correlation_id,
     )
     body = dict(result.body)
     raw_evaluation = body.get("evaluation")
@@ -272,6 +273,7 @@ def me_sick_create(
         path=request.url.path,
         request_id_header=request.state.request_id,
         request_id=request.state.request_id,
+        correlation_id=request.state.correlation_id,
     )
     return _json(result)
 
@@ -336,7 +338,7 @@ def manager_request_decide(
         method="POST",
         path=request.url.path,
         request_id_header=request.state.request_id,
-        correlation_id=request.state.request_id,
+        correlation_id=request.state.correlation_id,
     )
     return _json(result)
 
