@@ -17,6 +17,7 @@ from staffloop.application.administration.demo_ports import DemoReadModel, DemoS
 from staffloop.application.agent_tools.ports import (
     AgentRequestReadModel,
     ConfirmTokenRepository,
+    ExportTokenRepository,
 )
 from staffloop.application.ports.hiring import (
     CandidateRepository,
@@ -317,6 +318,7 @@ class UnitOfWork(Protocol):
     references: ReferenceLabelRepository
     agent_tokens: AgentTokenRepository
     confirm_tokens: ConfirmTokenRepository
+    export_tokens: ExportTokenRepository
     agent_read: AgentRequestReadModel
     directory: AccessDirectory
     audit: AuditLog

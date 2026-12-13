@@ -19,12 +19,12 @@ from tests.integration.support import ROOT, MigratedDb, database_url
 
 pytestmark = pytest.mark.integration
 
-CANONICAL_TABLE_COUNT = 59
+CANONICAL_TABLE_COUNT = 60
 
 
 def test_single_head() -> None:
     script = ScriptDirectory.from_config(Config(str(ROOT / "alembic.ini")))
-    assert script.get_heads() == ["0007"]
+    assert script.get_heads() == ["0008"]
 
 
 def test_upgrade_creates_every_canonical_table(migrated_db: MigratedDb) -> None:
@@ -45,7 +45,7 @@ def test_upgrade_creates_every_canonical_table(migrated_db: MigratedDb) -> None:
             {"schema": migrated_db.schema},
         ).scalar_one()
 
-    assert version == "0007"
+    assert version == "0008"
     assert len(names - {"alembic_version"}) == CANONICAL_TABLE_COUNT
     assert {"organizations", "employees", "audit_logs", "outbox_events"} <= names
     assert triggers == 3
@@ -466,4 +466,176 @@ def test_0004_downgrade_succeeds_after_t03_role_events() -> None:
         engine.dispose()
         with admin.connect() as connection:
             connection.execute(text(f'DROP SCHEMA "{schema}" CASCADE'))
+        admin.dispose()
+
+
+def test_v8_export_tokens_shape(migrated_db: MigratedDb) -> None:
+    with migrated_db.engine.connect() as connection:
+        columns = {
+            row.column_name: row
+            for row in connection.execute(
+                text(
+                    "SELECT column_name, is_nullable FROM information_schema.columns "
+                    "WHERE table_schema = :schema AND table_name = 'export_tokens'"
+                ),
+                {"schema": migrated_db.schema},
+            ).mappings()
+        }
+        constraints = set(
+            connection.execute(
+                text(
+                    "SELECT conname FROM pg_constraint c "
+                    "JOIN pg_class t ON t.oid = c.conrelid "
+                    "JOIN pg_namespace n ON n.oid = t.relnamespace "
+                    "WHERE n.nspname = :schema AND t.relname = 'export_tokens'"
+                ),
+                {"schema": migrated_db.schema},
+            ).scalars()
+        )
+        indexes = set(
+            connection.execute(
+                text(
+                    "SELECT indexname FROM pg_indexes "
+                    "WHERE schemaname = :schema AND tablename = 'export_tokens'"
+                ),
+                {"schema": migrated_db.schema},
+            ).scalars()
+        )
+        comment = connection.execute(
+            text("SELECT obj_description(to_regclass(:table), 'pg_class')"),
+            {"table": f"{migrated_db.schema}.export_tokens"},
+        ).scalar_one()
+
+    assert {
+        "id",
+        "organization_id",
+        "agent_token_id",
+        "user_id",
+        "period_month",
+        "export_kind",
+        "token_hash",
+        "expires_at",
+        "consumed_at",
+        "created_at",
+        "version",
+    } <= set(columns)
+    assert columns["user_id"].is_nullable == "NO"
+    assert columns["period_month"].is_nullable == "NO"
+    assert columns["consumed_at"].is_nullable == "YES"
+    assert {
+        "uq_export_tokens_hash",
+        "ck_export_tokens_hash",
+        "ck_export_tokens_period",
+        "ck_export_tokens_expiry",
+    } <= constraints
+    assert {"ix_export_tokens_expiry", "ix_export_tokens_token"} <= indexes
+    assert comment is not None and "TTL 300 seconds" in comment
+
+
+def test_0008_upgrades_a_0007_database_and_enforces_token_constraints() -> None:
+    from sqlalchemy.exc import IntegrityError
+
+    admin = create_engine(database_url(), isolation_level="AUTOCOMMIT")
+    schema = f"t_{uuid4().hex[:12]}"
+    with admin.connect() as connection:
+        connection.execute(text(f'CREATE SCHEMA "{schema}"'))
+    url = make_url(database_url()).set(query={"options": f"-csearch_path={schema}"})
+    engine = create_engine(url)
+    organization_id = uuid4()
+    person_id = uuid4()
+    user_id = uuid4()
+    token_id = uuid4()
+    try:
+        with engine.connect() as connection:
+            config = Config(str(ROOT / "alembic.ini"))
+            config.attributes["connection"] = connection
+            command.upgrade(config, "0007")
+            connection.commit()
+        with engine.begin() as connection:
+            connection.execute(
+                text(
+                    "INSERT INTO organizations "
+                    "(id, code, name, legal_name, country_code) "
+                    "VALUES (:id, 'ORG-T21', 'T21', 'T21 SRL', 'MD')"
+                ),
+                {"id": organization_id},
+            )
+            connection.execute(
+                text(
+                    "INSERT INTO people (id, organization_id, first_name, last_name) "
+                    "VALUES (:id, :org, 'Export', 'Owner')"
+                ),
+                {"id": person_id, "org": organization_id},
+            )
+            connection.execute(
+                text(
+                    "INSERT INTO users (id, organization_id, person_id, status) "
+                    "VALUES (:id, :org, :person, 'active')"
+                ),
+                {"id": user_id, "org": organization_id, "person": person_id},
+            )
+        with engine.connect() as connection:
+            config = Config(str(ROOT / "alembic.ini"))
+            config.attributes["connection"] = connection
+            command.upgrade(config, "head")
+            connection.commit()
+        with engine.begin() as connection:
+            version = connection.execute(
+                text("SELECT version_num FROM alembic_version")
+            ).scalar_one()
+            connection.execute(
+                text(
+                    "INSERT INTO export_tokens "
+                    "(id, organization_id, user_id, period_month, export_kind, token_hash, "
+                    " expires_at, created_at) "
+                    "VALUES (:id, :org, :user, '2026-03-01', 'pontaj', :hash, "
+                    "'2026-03-31T10:05:00Z', '2026-03-31T10:00:00Z')"
+                ),
+                {
+                    "id": token_id,
+                    "org": organization_id,
+                    "user": user_id,
+                    "hash": "a" * 64,
+                },
+            )
+        assert version == "0008"
+        with engine.connect() as connection:
+            count = connection.execute(text("SELECT count(*) FROM export_tokens")).scalar_one()
+        assert count == 1
+        with pytest.raises(IntegrityError), engine.begin() as connection:
+            connection.execute(
+                text(
+                    "INSERT INTO export_tokens "
+                    "(id, organization_id, user_id, period_month, export_kind, token_hash, "
+                    " expires_at, created_at) "
+                    "VALUES (:id, :org, :user, '2026-03-01', 'pontaj', :hash, "
+                    "'2026-03-31T10:05:00Z', '2026-03-31T10:00:00Z')"
+                ),
+                {
+                    "id": token_id,
+                    "org": organization_id,
+                    "user": user_id,
+                    "hash": "a" * 64,
+                },
+            )
+        with pytest.raises(IntegrityError), engine.begin() as connection:
+            connection.execute(
+                text(
+                    "INSERT INTO export_tokens "
+                    "(id, organization_id, user_id, period_month, export_kind, token_hash, "
+                    " expires_at, created_at) "
+                    "VALUES (:id, :org, :user, '2026-03-02', 'pontaj', :hash, "
+                    "'2026-03-31T10:05:00Z', '2026-03-31T10:00:00Z')"
+                ),
+                {
+                    "id": uuid4(),
+                    "org": organization_id,
+                    "user": user_id,
+                    "hash": "b" * 64,
+                },
+            )
+    finally:
+        engine.dispose()
+        with admin.connect() as connection:
+            connection.execute(text(f'DROP SCHEMA IF EXISTS "{schema}" CASCADE'))
         admin.dispose()

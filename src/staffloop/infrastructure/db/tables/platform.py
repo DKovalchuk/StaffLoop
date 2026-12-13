@@ -222,3 +222,22 @@ agent_confirm_tokens = sa.Table(
     ),
     sa.Column("version", sa.Integer, nullable=False, server_default=sa.text("0")),
 )
+
+
+export_tokens = sa.Table(
+    "export_tokens",
+    Base.metadata,
+    sa.Column("id", sa.Uuid, primary_key=True, server_default=sa.text("gen_random_uuid()")),
+    sa.Column("organization_id", sa.Uuid, sa.ForeignKey("organizations.id"), nullable=False),
+    sa.Column("agent_token_id", sa.Uuid, sa.ForeignKey("agent_tokens.id"), nullable=True),
+    sa.Column("user_id", sa.Uuid, sa.ForeignKey("users.id"), nullable=False),
+    sa.Column("period_month", sa.Date, nullable=False),
+    sa.Column("export_kind", sa.Text, sa.ForeignKey("export_kinds.code"), nullable=False),
+    sa.Column("token_hash", sa.Text, nullable=False),
+    sa.Column("expires_at", sa.DateTime(timezone=True), nullable=False),
+    sa.Column("consumed_at", sa.DateTime(timezone=True), nullable=True),
+    sa.Column(
+        "created_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.text("now()")
+    ),
+    sa.Column("version", sa.Integer, nullable=False, server_default=sa.text("0")),
+)
