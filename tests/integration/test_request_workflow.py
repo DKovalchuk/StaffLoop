@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import datetime
+from uuid import uuid4
 from zoneinfo import ZoneInfo
 
 import pytest
@@ -560,3 +561,154 @@ def test_manager_can_approve_with_a_ranked_alternative(seeded: MigratedDb) -> No
         assert decided_body["request"]["status"] == "materialized"
         assert decided_body["request"]["date_range"] == selected["date_range"]
         assert decided_body["selected_alternative"]["rank"] == selected["rank"]
+
+
+def test_supplied_correlation_id_joins_audit_event_trace_and_outbox(
+    seeded: MigratedDb,
+) -> None:
+    correlation_id = uuid4()
+    request_id = "trace-t24-request-0001"
+    with client_for(seeded) as client:
+        csrf = login(client, EMPLOYEE)
+        response = client.post(
+            "/api/v1/me/requests",
+            json={
+                "absence_type": "annual",
+                "start_date": "2026-08-10",
+                "end_date": "2026-08-12",
+            },
+            headers={
+                **headers(csrf, "t24-correlation-join-0001"),
+                "X-Request-ID": request_id,
+                "X-Correlation-ID": str(correlation_id),
+            },
+        )
+        assert response.status_code == 201, response.text
+        assert response.headers["X-Correlation-ID"] == str(correlation_id)
+        request_uuid = response.json()["request"]["id"]
+
+    with seeded.engine.connect() as connection:
+        audit = connection.execute(
+            text(
+                "SELECT request_id, correlation_id FROM audit_logs "
+                "WHERE action = 'request.submit' ORDER BY chain_seq DESC LIMIT 1"
+            )
+        ).one()
+        assert audit.request_id == request_id
+        assert audit.correlation_id == correlation_id
+
+        trace = connection.execute(
+            text("SELECT correlation_id FROM decision_traces WHERE request_id = :request"),
+            {"request": request_uuid},
+        ).scalar_one()
+        assert trace == correlation_id
+
+        event = connection.execute(
+            text(
+                "SELECT correlation_id, causation_id FROM events "
+                "WHERE aggregate_id = :request AND event_type LIKE 'request.%' "
+                "ORDER BY recorded_at DESC LIMIT 1"
+            ),
+            {"request": request_uuid},
+        ).one()
+        assert event.correlation_id == correlation_id
+
+        outbox_headers = connection.execute(
+            text(
+                "SELECT headers FROM outbox_events "
+                "WHERE aggregate_id = :request AND event_type LIKE 'request.%' "
+                "ORDER BY created_at DESC LIMIT 1"
+            ),
+            {"request": request_uuid},
+        ).scalar_one()
+        assert outbox_headers["correlation_id"] == str(correlation_id)
+        assert "causation_id" in outbox_headers
+
+
+def test_dispatcher_binds_the_event_correlation_and_a_job_run_id(
+    seeded: MigratedDb,
+) -> None:
+    from structlog.contextvars import get_contextvars
+
+    from staffloop.application.platform.dispatch_outbox import DispatchOutbox
+    from staffloop.infrastructure.db.uow import SqlUnitOfWorkFactory
+    from staffloop.infrastructure.notifications.email import StubEmailSender
+
+    correlation_id = uuid4()
+    captured: dict[str, object] = {}
+
+    def handler(uow: object, event: object) -> None:
+        captured.update(dict(get_contextvars()))
+
+    with client_for(seeded) as client:
+        csrf = login(client, EMPLOYEE)
+        response = client.post(
+            "/api/v1/me/requests",
+            json={
+                "absence_type": "annual",
+                "start_date": "2026-08-10",
+                "end_date": "2026-08-12",
+            },
+            headers={
+                **headers(csrf, "t24-dispatcher-0001"),
+                "X-Correlation-ID": str(correlation_id),
+            },
+        )
+        assert response.status_code == 201, response.text
+
+    dispatcher = DispatchOutbox(
+        SqlUnitOfWorkFactory(seeded.engine),
+        clock=FixedClock(DEMO),
+        email_sender=StubEmailSender(),
+        handlers={"request.submitted": handler},
+    )
+    report = dispatcher.execute()
+
+    assert report.published >= 1
+    assert captured["correlation_id"] == str(correlation_id)
+    assert captured["job_run_id"]
+
+
+def test_dispatcher_records_transient_and_unexpected_handler_failures(
+    seeded: MigratedDb,
+) -> None:
+    from staffloop.application.platform.dispatch_outbox import DispatchError, DispatchOutbox
+    from staffloop.infrastructure.db.uow import SqlUnitOfWorkFactory
+    from staffloop.infrastructure.notifications.email import StubEmailSender
+
+    with seeded.engine.begin() as connection:
+        for event_type, max_attempts in (("test.transient", 4), ("test.generic", 1)):
+            connection.execute(
+                text(
+                    "INSERT INTO outbox_events "
+                    "(id, organization_id, aggregate_type, aggregate_id, event_type, payload, "
+                    " headers, status, available_at, attempts, max_attempts, created_at, "
+                    " updated_at) VALUES (gen_random_uuid(), :org, 'test', gen_random_uuid(), "
+                    " :event_type, '{}', "
+                    "jsonb_build_object('correlation_id', 'test-correlation'), "
+                    " 'pending', :now, 0, :attempts, :now, :now)"
+                ),
+                {
+                    "org": "01000000-0000-4000-8000-000000000001",
+                    "event_type": event_type,
+                    "attempts": max_attempts,
+                    "now": DEMO,
+                },
+            )
+
+    def transient(uow: object, event: object) -> None:
+        raise DispatchError("test_transient", transient=True)
+
+    def unexpected(uow: object, event: object) -> None:
+        raise RuntimeError("boom")
+
+    dispatcher = DispatchOutbox(
+        SqlUnitOfWorkFactory(seeded.engine),
+        clock=FixedClock(DEMO),
+        email_sender=StubEmailSender(),
+        handlers={"test.transient": transient, "test.generic": unexpected},
+    )
+    report = dispatcher.execute()
+
+    assert report.failed == 2
+    assert report.dead_lettered == 1

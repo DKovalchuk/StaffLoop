@@ -381,6 +381,7 @@ def requests_create(
             path="/me/requests",
             request_id_header=request.state.request_id,
             request_id=request.state.request_id,
+            correlation_id=request.state.correlation_id,
         )
     except DomainError as exc:
         context = _request_context(request, ui, current, values=values, errors=[exc.code])
@@ -492,6 +493,7 @@ def sick_create(
             path="/me/sick",
             request_id_header=request.state.request_id,
             request_id=request.state.request_id,
+            correlation_id=request.state.correlation_id,
         )
     except DomainError as exc:
         context = _request_context(

@@ -30,5 +30,7 @@ class SqlEventLog(EventLog):
                 actor_user_id=event.actor_id if event.actor_type == "user" else None,
                 actor_type=event.actor_type,
                 occurred_at=event.occurred_at,
+                correlation_id=event.correlation_id,
+                causation_id=event.causation_id,
             )
         )

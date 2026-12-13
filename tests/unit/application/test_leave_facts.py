@@ -17,6 +17,7 @@ from staffloop.application.absences.ports import (
     CoverageContext,
     EmployeeSnapshot,
 )
+from staffloop.application.absences.workflow import _WorkflowUseCase
 from staffloop.domain.absences.absence_type import ABSENCE_TYPES, AbsenceCode, AbsenceUnit
 from staffloop.domain.absences.balance import LeaveBalance
 from staffloop.domain.availability.calendar import HolidayCalendar
@@ -359,3 +360,10 @@ def test_missing_calendar_fails_closed() -> None:
         assert getattr(error, "code", None) == "calendar_not_configured"
     else:  # pragma: no cover - the assertion above owns the behaviour
         raise AssertionError("missing calendar must fail closed")
+
+
+def test_workflow_correlation_accepts_a_uuid_or_a_header_string() -> None:
+    correlation = uuid4()
+    assert _WorkflowUseCase._correlation(correlation) == correlation
+    assert _WorkflowUseCase._correlation(str(correlation)) == correlation
+    assert isinstance(_WorkflowUseCase._correlation(None), UUID)

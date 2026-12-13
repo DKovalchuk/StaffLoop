@@ -13,6 +13,7 @@ from typing import Protocol
 from uuid import UUID, uuid4
 
 import structlog
+from structlog.contextvars import bind_contextvars, unbind_contextvars
 
 from staffloop.application.absences.ports import RequestUnitOfWork, RequestUnitOfWorkFactory
 from staffloop.core.clock import Clock
@@ -71,6 +72,7 @@ class DispatchOutbox:
 
     def execute(self) -> DispatchReport:
         now = self._clock.now()
+        job_run_id = uuid4()
         with self._uow_factory() as uow:
             events = uow.outbox.claim_due(worker=self._worker, now=now, batch_size=self._batch_size)
             published = 0
@@ -78,6 +80,11 @@ class DispatchOutbox:
             dead = 0
             for event in events:
                 handler = self._handlers.get(event.event_type)
+                bind_contextvars(
+                    job_run_id=str(job_run_id),
+                    correlation_id=_header_value(event, "correlation_id"),
+                    causation_id=_header_value(event, "causation_id"),
+                )
                 try:
                     if handler is None:
                         if event.event_type.startswith(
@@ -132,9 +139,11 @@ class DispatchOutbox:
                     event.mark_published(now=now)
                     published += 1
                 uow.outbox.save(event)
+                unbind_contextvars("job_run_id", "correlation_id", "causation_id")
             uow.commit()
             structlog.get_logger(__name__).info(
                 "outbox.dispatch",
+                job_run_id=str(job_run_id),
                 claimed=len(events),
                 published=published,
                 failed=failed,
@@ -167,6 +176,11 @@ class DispatchOutbox:
                 ) from error
         notification.mark_sent(now=self._clock.now())
         uow.notifications.save(notification)
+
+
+def _header_value(event: OutboxEvent, key: str) -> str | None:
+    value = event.headers.get(key)
+    return str(value) if value else None
 
 
 def _noop(uow: RequestUnitOfWork, event: OutboxEvent) -> None:
