@@ -29,6 +29,7 @@ from staffloop.infrastructure.db.repositories.documents import (
     SqlDocumentRepository,
     SqlDocumentTemplateRepository,
 )
+from staffloop.infrastructure.db.repositories.dossier_read import SqlDossierReadModel
 from staffloop.infrastructure.db.repositories.employee import SqlEmployeeRepository
 from staffloop.infrastructure.db.repositories.hiring import (
     SqlCandidateRepository,
@@ -90,6 +91,7 @@ class SqlUnitOfWork:
         self.payroll = SqlPayrollRepository(self._session)
         self.documents = SqlDocumentRepository(self._session)
         self.document_templates = SqlDocumentTemplateRepository(self._session)
+        self.dossier_read = SqlDossierReadModel(self._session)
         self.absences = SqlAbsenceRepository(self._session)
         self.balances = SqlLeaveBalanceRepository(self._session)
         self.absence_types = SqlAbsenceTypeRepository(self._session)

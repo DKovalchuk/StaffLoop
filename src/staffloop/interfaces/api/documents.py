@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from hashlib import sha256
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Request
@@ -51,3 +51,42 @@ def _can_read(document: Document, *, employee_id: UUID | None, roles: set[str]) 
     if roles & _ALLOWED_ROLES:
         return True
     return employee_id is not None and document.employee_id == employee_id
+
+
+@router.get("/employees/{employee_id}/dossier")
+def employee_dossier(
+    employee_id: UUID,
+    request: Request,
+    current: CurrentSession,
+    format: Literal["zip"] = "zip",
+    include_voided: bool = False,
+) -> Response:
+    """Build and stream the dossier ZIP for the employee or an HR/director reader."""
+    profile = current.profile
+    if not _can_read_employee(
+        employee_id, own_employee_id=profile.employee_id, roles=profile.role_codes
+    ):
+        raise ApplicationError("not_found", status=404)
+    archive = request.app.state.build_dossier.execute(
+        actor_user_id=profile.user_id,
+        actor_role=profile.primary_role_code,
+        employee_id=employee_id,
+        include_voided=include_voided,
+    )
+    return Response(
+        content=archive.content,
+        media_type="application/zip",
+        headers={
+            "Content-Disposition": f'attachment; filename="{archive.file_name}"',
+            "X-Dossier-SHA256": archive.manifest_digest,
+            "X-Content-Type-Options": "nosniff",
+        },
+    )
+
+
+def _can_read_employee(
+    target_id: UUID, *, own_employee_id: UUID | None, roles: tuple[str, ...]
+) -> bool:
+    if set(roles) & _ALLOWED_ROLES:
+        return True
+    return own_employee_id == target_id
