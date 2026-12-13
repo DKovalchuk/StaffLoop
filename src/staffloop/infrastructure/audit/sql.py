@@ -39,6 +39,7 @@ class SqlAuditLog(AuditLog):
         chain_seq: int = self._session.execute(
             insert(audit_logs)
             .values(
+                id=record.id,
                 organization_id=record.organization_id,
                 actor_user_id=record.actor_user_id,
                 actor_type=record.actor_type,
@@ -57,6 +58,7 @@ class SqlAuditLog(AuditLog):
                 prev_hash=prev_hash,
                 entry_hash=entry_hash,
                 request_id=record.request_id,
+                correlation_id=record.correlation_id,
                 trace_id=record.trace_id,
                 occurred_at=record.occurred_at,
             )
@@ -80,6 +82,7 @@ class SqlAuditLog(AuditLog):
 def _to_entry(row: Row[Any]) -> AuditEntry:
     values = row._mapping
     record = AuditRecord(
+        id=values["id"],
         organization_id=values["organization_id"],
         action=values["action"],
         entity_type=values["entity_type"],
@@ -91,6 +94,7 @@ def _to_entry(row: Row[Any]) -> AuditEntry:
         before_state=values["before_state"],
         after_state=values["after_state"],
         request_id=values["request_id"],
+        correlation_id=values["correlation_id"],
         trace_id=values["trace_id"],
         actor_role=values["actor_role"],
         on_behalf_of_user_id=values["on_behalf_of_user_id"],

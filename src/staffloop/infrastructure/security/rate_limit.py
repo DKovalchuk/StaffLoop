@@ -60,3 +60,38 @@ class LoginRateLimiter:
         while hits and hits[0] <= boundary:
             hits.popleft()
         return hits
+
+
+class ToolRateLimiter:
+    """Sliding-window limits for agent tools, keyed by token + tool.
+
+    The contract in SPEC/12 is per-tool (for example 30/minute for `propose_leave`). Tier-0
+    runs one process; a multi-worker deployment replaces this with a shared store and keeps
+    the 429 + Retry-After contract.
+    """
+
+    def __init__(self) -> None:
+        self._hits: dict[str, deque[datetime]] = defaultdict(deque)
+        self._lock = threading.Lock()
+
+    def retry_after(
+        self, *, key: str, limit: int, window_seconds: int, now: datetime
+    ) -> int | None:
+        """Return seconds to wait when the call is over the limit, else None."""
+        window = timedelta(seconds=window_seconds)
+        with self._lock:
+            hits = self._trim(self._hits[key], now, window)
+            if len(hits) >= limit:
+                return max(1, int((hits[0] + window - now).total_seconds()))
+            return None
+
+    def record(self, *, key: str, now: datetime) -> None:
+        with self._lock:
+            self._hits[key].append(now)
+
+    @staticmethod
+    def _trim(hits: deque[datetime], now: datetime, window: timedelta) -> deque[datetime]:
+        boundary = now - window
+        while hits and hits[0] <= boundary:
+            hits.popleft()
+        return hits

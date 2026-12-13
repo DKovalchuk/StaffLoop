@@ -15,11 +15,11 @@ import hashlib
 import json
 import re
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import UTC, date, datetime
 from decimal import Decimal
 from typing import Any, Literal
-from uuid import UUID
+from uuid import UUID, uuid4
 
 from staffloop.domain.shared.errors import InvariantViolation
 
@@ -70,6 +70,7 @@ def _require_hash(value: str, field: str) -> None:
 class AuditRecord:
     """What happened, before the chain links it to the previous entry."""
 
+    id: UUID = field(default_factory=uuid4)
     organization_id: UUID
     action: str
     entity_type: str
@@ -81,6 +82,7 @@ class AuditRecord:
     before_state: Mapping[str, Any] | None = None
     after_state: Mapping[str, Any] | None = None
     request_id: str | None = None
+    correlation_id: UUID | None = None
     trace_id: str | None = None
     actor_role: str | None = None
     on_behalf_of_user_id: UUID | None = None

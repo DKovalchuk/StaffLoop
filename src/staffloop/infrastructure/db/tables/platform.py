@@ -75,6 +75,7 @@ audit_logs = sa.Table(
     sa.Column("entry_hash", sa.Text, nullable=False),
     sa.Column("hash_algo", sa.Text, nullable=False, server_default=sa.text("'sha256'")),
     sa.Column("request_id", sa.Text, nullable=True),
+    sa.Column("correlation_id", sa.Uuid, nullable=True),
     sa.Column("trace_id", sa.Text, nullable=True),
     sa.Column("ip_address", INET, nullable=True),
     sa.Column("user_agent", sa.Text, nullable=True),
@@ -195,6 +196,29 @@ dead_letter_events = sa.Table(
     ),
     sa.Column(
         "updated_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.text("now()")
+    ),
+    sa.Column("version", sa.Integer, nullable=False, server_default=sa.text("0")),
+)
+
+
+agent_confirm_tokens = sa.Table(
+    "agent_confirm_tokens",
+    Base.metadata,
+    sa.Column("id", sa.Uuid, primary_key=True, server_default=sa.text("gen_random_uuid()")),
+    sa.Column("organization_id", sa.Uuid, sa.ForeignKey("organizations.id"), nullable=False),
+    sa.Column("agent_token_id", sa.Uuid, sa.ForeignKey("agent_tokens.id"), nullable=True),
+    sa.Column("offer_token_hash", sa.Text, nullable=True),
+    sa.Column("tool", sa.Text, nullable=False),
+    sa.Column("subject_user_id", sa.Uuid, sa.ForeignKey("users.id"), nullable=True),
+    sa.Column("token_hash", sa.Text, nullable=False),
+    sa.Column("arguments_hash", sa.Text, nullable=False),
+    sa.Column("preview_hash", sa.Text, nullable=False),
+    sa.Column("facts_hash", sa.Text, nullable=True),
+    sa.Column("correlation_id", sa.Uuid, nullable=True),
+    sa.Column("consumed_at", sa.DateTime(timezone=True), nullable=True),
+    sa.Column("expires_at", sa.DateTime(timezone=True), nullable=False),
+    sa.Column(
+        "created_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.text("now()")
     ),
     sa.Column("version", sa.Integer, nullable=False, server_default=sa.text("0")),
 )

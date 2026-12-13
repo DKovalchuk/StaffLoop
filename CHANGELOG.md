@@ -12,6 +12,14 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   seven-day deadline moves the case to the additive `cancelled` status (new
   `offboarding_cases.cancelled_at`); the employee returns `leaving → active`. The Tier-0 UI
   keeps the window read-only and exposes no withdrawal route.
+- Agent layer foundation (T11a/T11b): scoped agent tokens with an admin issue/list/revoke
+  API (`admin.agent_token.manage`, SHA-256 at rest, raw value returned once, revocation in
+  the same transaction as user disable), and the `POST /api/v1/agent/tools/{tool}` gateway
+  with the SPEC/12 envelope, bearer authentication, scope intersection, per-token rate
+  limits, the single-use `agent_confirm_tokens` store, gateway-level `actor=agent`
+  audit rows with `correlation_id`, and the four read-only tools `list_requests`,
+  `get_balance`, `check_availability` and `suggest_alternatives`. The canonical
+  `agent_tokens.scopes text[]` migration is `0007`.
 - Requests and approvals (T06): the `Request` aggregate owns the canonical Tier-0 state
   machine (submitted, auto-approved, pending manager/director, needs-doc, recorded, approved,
   rejected, materialized, closed, cancelled, vetoed), including `attach_document`, `escalate`

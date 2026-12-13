@@ -13,6 +13,10 @@ from datetime import date, datetime
 from typing import Protocol
 from uuid import UUID
 
+from staffloop.application.agent_tools.ports import (
+    AgentRequestReadModel,
+    ConfirmTokenRepository,
+)
 from staffloop.application.ports.hiring import (
     CandidateRepository,
     EmployeeRepository,
@@ -311,6 +315,8 @@ class UnitOfWork(Protocol):
     delegations: DelegationRepository
     references: ReferenceLabelRepository
     agent_tokens: AgentTokenRepository
+    confirm_tokens: ConfirmTokenRepository
+    agent_read: AgentRequestReadModel
     directory: AccessDirectory
     audit: AuditLog
     events: EventLog
