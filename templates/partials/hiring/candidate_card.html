@@ -35,5 +35,10 @@
   {% if not item.requisition_open %}
     <p class="field__hint">{{ t("hiring.candidates.read_only_reason") }}</p>
   {% endif %}
-  <a class="link link--quiet" href="/hr/candidates?candidate_id={{ item.id }}">{{ t("hiring.candidates.profile.open") }}</a>
+  <div class="field-row">
+    <a class="link link--quiet" href="/hr/candidates?candidate_id={{ item.id }}">{{ t("hiring.candidates.profile.open") }}</a>
+    {% if item.requisition_open and item.status in ("interview", "decision") %}
+      <a class="link" href="/hr/candidates/{{ item.id }}/offer" data-testid="candidate-offer-{{ item.id }}">{{ t("hiring.offer.entry") }}</a>
+    {% endif %}
+  </div>
 </article>

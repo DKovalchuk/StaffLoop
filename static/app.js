@@ -99,11 +99,33 @@
     }
   }
 
+  // Copy-to-clipboard for one-time links (CSP forbids inline handlers).
+  function initCopyButtons() {
+    document.addEventListener("click", function (event) {
+      var button = event.target && event.target.closest ? event.target.closest("[data-copy]") : null;
+      if (!button) return;
+      var source = document.querySelector(button.getAttribute("data-copy"));
+      if (!source) return;
+      var value = source.value || source.textContent || "";
+      var done = button.getAttribute("data-copy-done");
+      var original = button.textContent;
+      function feedback() {
+        if (!done) return;
+        button.textContent = done;
+        window.setTimeout(function () { button.textContent = original; }, 2000);
+      }
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(value).then(feedback).catch(function () {});
+      }
+    });
+  }
+
   document.addEventListener("DOMContentLoaded", function () {
     dismissToasts();
     focusFirstError();
     initTheme();
     initLocale();
+    initCopyButtons();
   });
 
   // Form validation errors must be swapped in, not dropped: HTMX skips 4xx bodies

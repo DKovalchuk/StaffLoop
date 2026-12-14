@@ -1,0 +1,22 @@
+{% extends "layout/app.html" %}
+{% block title %}{{ t("hiring.offer.title") }}{% endblock %}
+{% block content %}
+<div id="offer-page" data-testid="page-offer">
+  <div class="page-head">
+    <div>
+      <p class="eyebrow">{{ t("hiring.offer.title") }}</p>
+      <h1 class="page-title">{{ candidate.first_name }} {{ candidate.last_name }}</h1>
+      <p class="page-lead">{{ requisition.title }}</p>
+    </div>
+    <a class="btn btn--ghost" href="/hr/candidates?candidate_id={{ candidate.id }}">{{ t("hiring.candidates.profile.open") }}</a>
+  </div>
+
+  {% if wizard_step == "result" %}
+    {% include "partials/hiring/offer_result.html" %}
+  {% elif wizard_step == 2 %}
+    {% include "partials/hiring/offer_step2.html" %}
+  {% else %}
+    {% include "partials/hiring/offer_step1.html" %}
+  {% endif %}
+</div>
+{% endblock %}

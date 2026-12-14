@@ -332,6 +332,11 @@ def offer_view(offer: Offer, *, document: Mapping[str, Any] | None) -> dict[str,
     }
 
 
+def offer_accept_link(document_id: object, token: str) -> str:
+    """The P13 document URL carrying the one-time offer token (SPEC/05 §5.13)."""
+    return f"/documents/{document_id}?offer_token={token}"
+
+
 def lifecycle_task_view(task: OnboardingTask) -> dict[str, Any]:
     return {
         "id": str(task.id),

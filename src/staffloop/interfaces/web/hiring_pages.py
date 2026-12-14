@@ -15,11 +15,13 @@ from datetime import date, datetime, timedelta
 from decimal import Decimal, InvalidOperation
 from typing import Annotated, Any
 from uuid import UUID, uuid4
+from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Form, Request
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
 
 from staffloop.application.hiring.common import hr_allowed
+from staffloop.application.hiring.offers import OFFER_MANAGE, CreateOffer
 from staffloop.application.hiring.pipeline import (
     AttachManualProfile,
     CreateCandidate,
@@ -31,6 +33,7 @@ from staffloop.application.hiring.pipeline import (
     ProposeInterviewSlots,
     SubmitScorecard,
 )
+from staffloop.application.hiring.views import offer_accept_link
 from staffloop.application.identity.authenticate import SessionContext
 from staffloop.application.ports.identity import ApplicationError, AuthenticationFailed
 from staffloop.domain.hiring.candidate import (
@@ -1417,6 +1420,341 @@ def candidate_scorecard_submit(
     return RedirectResponse(
         f"{CANDIDATES_ACTIVE}?candidate_id={candidate_id}&flash=scorecard_submitted",
         status_code=303,
+    )
+
+
+def _offer_error_text(ui: UiContext, code: str) -> str:
+    key = f"hiring.offer.error.{code}"
+    return (
+        ui.translator.t(key)
+        if ui.translator.has(key)
+        else ui.translator.t("hiring.offer.error.generic")
+    )
+
+
+def _offer_error_code(exc: DomainError) -> str:
+    """Surface the domain reason behind a wrapped 409 (scorecards incomplete)."""
+    if exc.code == "state_conflict":
+        cause = exc.__cause__
+        if isinstance(cause, DomainError) and cause.code == "candidate.offer.scorecards_incomplete":
+            return "scorecards_incomplete"
+    return exc.code
+
+
+def _parse_datetime_local(value: str, tz: ZoneInfo) -> datetime | None:
+    try:
+        parsed = datetime.fromisoformat(value)
+    except (TypeError, ValueError):
+        return None
+    return parsed if parsed.tzinfo is not None else parsed.replace(tzinfo=tz)
+
+
+def _offer_data(request: Request, current: SessionContext, candidate_id: UUID) -> dict[str, Any]:
+    """Candidate, requisition and F-13 choices for the wizard (server-side reads)."""
+    if not hr_allowed(current.profile, OFFER_MANAGE):
+        raise ApplicationError("forbidden", status=403)
+    board = ListCandidates(
+        request.app.state.uow_factory,
+        clock=request.app.state.clock,
+    ).execute(
+        actor_user_id=current.profile.user_id,
+        requisition_id=None,
+        candidate_id=candidate_id,
+        interview_id=None,
+        assigned_to_me=False,
+        status=None,
+        query=None,
+        page=1,
+        page_size=1,
+        request_id=request.state.request_id,
+        include_board=True,
+    )
+    items = board["items"] if isinstance(board["items"], list) else []
+    if not items:
+        raise ApplicationError("not_found", status=404)
+    candidate = items[0]
+    requisition_board = _board(request, current)
+    requisition = next(
+        (
+            row
+            for row in requisition_board["items"]
+            if row.get("id") == candidate.get("requisition_id")
+        ),
+        None,
+    )
+    if requisition is None:
+        raise ApplicationError("not_found", status=404)
+    return {
+        "candidate": candidate,
+        "requisition": requisition,
+        "options": requisition_board["options"],
+        "offer_schedules": board.get("offer_schedules") or [],
+    }
+
+
+def _offer_step1_errors(values: dict[str, str], options: Any, requisition: Any) -> list[str]:
+    errors: list[str] = []
+    if _label(options, "positions", values.get("position_id", "")) == "":
+        errors.append("position")
+    if _parse_iso(values.get("start_date", "")) is None:
+        errors.append("start_date")
+    salary = _decimal(values.get("salary", ""))
+    if salary is None or not salary.is_finite() or salary <= 0:
+        errors.append("salary")
+    else:
+        low = requisition.get("salary_min") if isinstance(requisition, dict) else None
+        high = requisition.get("salary_max") if isinstance(requisition, dict) else None
+        if (
+            isinstance(low, dict)
+            and isinstance(high, dict)
+            and not Decimal(str(low["amount"])) <= salary <= Decimal(str(high["amount"]))
+        ):
+            errors.append("salary_range")
+    try:
+        probation = int(values.get("probation_months", ""))
+    except (TypeError, ValueError):
+        probation = -1
+    if not 0 <= probation <= 6:
+        errors.append("probation")
+    return errors
+
+
+def _offer_step2_errors(
+    values: dict[str, str],
+    schedules: Any,
+    requisition: Any,
+    *,
+    now: datetime,
+    tz: ZoneInfo,
+) -> list[str]:
+    errors: list[str] = []
+    known = {str(item.get("value")) for item in schedules}
+    if values.get("work_schedule_id", "") not in known:
+        errors.append("schedule")
+    expires = _parse_datetime_local(values.get("expires_at", ""), tz)
+    if expires is None or expires <= now:
+        errors.append("expires_at")
+    end_date = values.get("end_date", "")
+    term_type = requisition.get("term_type") if isinstance(requisition, dict) else None
+    if term_type == "fixed_term":
+        if _parse_iso(end_date) is None:
+            errors.append("end_date_required")
+    elif end_date:
+        errors.append("end_date_forbidden")
+    return errors
+
+
+def _offer_context(
+    data: dict[str, Any],
+    ui: UiContext,
+    *,
+    step: int | str = 1,
+    values: dict[str, str] | None = None,
+    errors: list[str] | None = None,
+    idempotency_key: str | None = None,
+    result: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    codes = list(dict.fromkeys(errors or []))
+    return {
+        **data,
+        "wizard_step": step,
+        "form_values": values or {},
+        "form_errors": [_offer_error_text(ui, code) for code in codes],
+        "idempotency_key": idempotency_key or uuid4().hex,
+        "offer_result": result,
+    }
+
+
+def _offer_shell(
+    request: Request, ui: UiContext, current: SessionContext, context: dict[str, Any]
+) -> dict[str, object]:
+    from staffloop.interfaces.web.layout import shell_context
+
+    return shell_context(request, ui, current=current, active=CANDIDATES_ACTIVE, **context)
+
+
+def _offer_render(
+    request: Request,
+    ui: UiContext,
+    current: SessionContext,
+    context: dict[str, Any],
+    *,
+    template: str,
+    status_code: int = 200,
+) -> Response:
+    if request.headers.get("HX-Request") == "true":
+        return render(
+            request,
+            template,
+            _offer_shell(request, ui, current, context),
+            status_code=status_code,
+        )
+    return render_page(
+        request,
+        ui,
+        "pages/hiring/offer.html",
+        current=current,
+        active=CANDIDATES_ACTIVE,
+        context=context,
+        status_code=status_code,
+    )
+
+
+@router.get("/hr/candidates/{candidate_id}/offer", response_class=HTMLResponse)
+def offer_wizard_page(request: Request, current: RequiredDep, candidate_id: UUID) -> Response:
+    ui = _ui(request, current)
+    data = _offer_data(request, current, candidate_id)
+    context = _offer_context(data, ui)
+    return render_page(
+        request,
+        ui,
+        "pages/hiring/offer.html",
+        current=current,
+        active=CANDIDATES_ACTIVE,
+        context=context,
+    )
+
+
+@router.post("/hr/candidates/{candidate_id}/offer")
+def offer_wizard_submit(
+    request: Request,
+    current: RequiredDep,
+    clock: ClockDep,
+    uow: UowDep,
+    candidate_id: UUID,
+    step: Annotated[str, Form(alias="_step")] = "1",
+    position_id: Annotated[str, Form()] = "",
+    start_date: Annotated[str, Form()] = "",
+    salary: Annotated[str, Form()] = "",
+    probation_months: Annotated[str, Form()] = "",
+    work_schedule_id: Annotated[str, Form()] = "",
+    expires_at: Annotated[str, Form()] = "",
+    end_date: Annotated[str, Form()] = "",
+    send: Annotated[str, Form()] = "",
+    csrf: Annotated[str, Form(alias="_csrf")] = "",
+    idempotency_key: Annotated[str, Form(alias="_idempotency_key")] = "",
+) -> Response:
+    ui = _ui(request, current)
+    if not _csrf_ok(request, current, csrf):
+        raise AuthenticationFailed("csrf_failed", status=403)
+    if step not in {"1", "2"}:
+        raise ApplicationError("validation_failed", status=422)
+    data = _offer_data(request, current, candidate_id)
+    values = {
+        "position_id": position_id,
+        "start_date": start_date,
+        "salary": salary,
+        "probation_months": probation_months,
+        "work_schedule_id": work_schedule_id,
+        "expires_at": expires_at,
+        "end_date": end_date,
+        "send": send,
+    }
+    tz = ZoneInfo(request.app.state.settings.business_timezone)
+    now = clock.now()
+    step1_errors = _offer_step1_errors(values, data["options"], data["requisition"])
+    if step == "1":
+        if step1_errors:
+            context = _offer_context(data, ui, step=1, values=values, errors=step1_errors)
+            return _offer_render(
+                request,
+                ui,
+                current,
+                context,
+                template="partials/hiring/offer_step1.html",
+                status_code=422,
+            )
+        context = _offer_context(data, ui, step=2, values=values)
+        return _offer_render(
+            request, ui, current, context, template="partials/hiring/offer_step2.html"
+        )
+    errors = step1_errors + _offer_step2_errors(
+        values, data["offer_schedules"], data["requisition"], now=now, tz=tz
+    )
+    if errors:
+        wizard_step = 1 if step1_errors else 2
+        template = (
+            "partials/hiring/offer_step1.html"
+            if step1_errors
+            else "partials/hiring/offer_step2.html"
+        )
+        context = _offer_context(data, ui, step=wizard_step, values=values, errors=errors)
+        return _offer_render(request, ui, current, context, template=template, status_code=422)
+    key = idempotency_key or request.headers.get("Idempotency-Key", "")
+    if not _IDEMPOTENCY.match(key):
+        raise ApplicationError("invalid_idempotency_key", status=400)
+    salary_value = _decimal(values["salary"])
+    expires = _parse_datetime_local(values["expires_at"], tz)
+    assert salary_value is not None and expires is not None
+    send_flag = bool(send)
+    body: dict[str, object] = {
+        "candidate_id": str(candidate_id),
+        "requisition_id": str(data["requisition"]["id"]),
+        "position_id": values["position_id"],
+        "start_date": values["start_date"],
+        "salary": {"amount": f"{salary_value:.2f}", "currency": "MDL"},
+        "probation_months": int(values["probation_months"]),
+        "work_schedule_id": values["work_schedule_id"],
+        "end_date": values["end_date"] or None,
+        "expires_at": expires.isoformat(),
+        "locale": ui.locale,
+        "send": send_flag,
+    }
+    try:
+        mutation = CreateOffer(
+            uow,
+            clock=clock,
+            documents=getattr(request.app.state, "hiring_documents", None),
+        ).execute(
+            actor_user_id=current.profile.user_id,
+            candidate_id=candidate_id,
+            requisition_id=UUID(str(data["requisition"]["id"])),
+            position_id=UUID(values["position_id"]),
+            start_date=date.fromisoformat(values["start_date"]),
+            salary=salary_value,
+            currency="MDL",
+            probation_months=int(values["probation_months"]),
+            work_schedule_id=UUID(values["work_schedule_id"]),
+            end_date=date.fromisoformat(values["end_date"]) if values["end_date"] else None,
+            expires_at=expires,
+            send=send_flag,
+            locale=ui.locale,
+            idempotency_key=key,
+            request_hash=canonical_request_hash("POST", request.url.path, body),
+            method="POST",
+            path=request.url.path,
+            request_id=request.state.request_id,
+        )
+    except DomainError as exc:
+        code = _offer_error_code(exc)
+        context = _offer_context(
+            data, ui, step=2, values=values, errors=[code], idempotency_key=key
+        )
+        return _offer_render(
+            request,
+            ui,
+            current,
+            context,
+            template="partials/hiring/offer_step2.html",
+            status_code=_status_for(exc),
+        )
+    document = mutation.body.get("document") if isinstance(mutation.body, dict) else None
+    document_id = document.get("id") if isinstance(document, dict) else None
+    link = (
+        offer_accept_link(document_id, mutation.token)
+        if mutation.token is not None and document_id is not None
+        else ""
+    )
+    result = {
+        "offer_no": mutation.body.get("offer_no", ""),
+        "accept_link": link,
+        "sent": send_flag,
+    }
+    context = _offer_context(
+        data, ui, step="result", values=values, idempotency_key=key, result=result
+    )
+    return _offer_render(
+        request, ui, current, context, template="partials/hiring/offer_result.html"
     )
 
 
