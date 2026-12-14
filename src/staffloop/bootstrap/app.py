@@ -82,6 +82,7 @@ from staffloop.interfaces.api.health import router as health_router
 from staffloop.interfaces.api.tracing import install_tracing
 from staffloop.interfaces.web.calendar_pages import router as calendar_pages_router
 from staffloop.interfaces.web.demo_pages import router as demo_pages_router
+from staffloop.interfaces.web.document_pages import router as document_pages_router
 from staffloop.interfaces.web.hiring_pages import router as hiring_pages_router
 from staffloop.interfaces.web.manager_pages import router as manager_pages_router
 from staffloop.interfaces.web.offboarding_pages import router as offboarding_pages_router
@@ -279,6 +280,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(request_pages_router)
     app.include_router(offboarding_pages_router)
     app.include_router(hiring_pages_router)
+    app.include_router(document_pages_router)
     app.include_router(calendar_pages_router)
     app.include_router(manager_pages_router)
     app.include_router(demo_pages_router)

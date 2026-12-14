@@ -25,6 +25,10 @@ _PYTHON_CALL = re.compile(r"\.t\(\s*([^)\n]*)\)")
 # producer; a new concatenation must be added here so the gap is reviewed, not silent.
 DYNAMIC_TEMPLATE_PREFIXES = {
     "absence_type.",  # absence type constant from SPEC/03, rendered in cards/calendars
+    "docs.field.",  # render-context field path mirrored from the DOCX field map
+    "docs.term.",  # contract term value localized on P13
+    "document.family.",  # document family enum
+    "document.status.",  # document lifecycle status enum
     "events.kind.",  # event kind constant from the workspace mock data
     "growth.review_status.",  # review status constant built by the growth page
     "growth.status.",  # goal status constant built by the growth page

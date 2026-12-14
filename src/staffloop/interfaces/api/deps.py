@@ -98,6 +98,24 @@ def get_session_context(
 CurrentSession = Annotated[SessionContext, Depends(get_session_context)]
 
 
+def get_optional_session_context(
+    request: Request,
+    clock: Annotated[Any, Depends(get_clock)],
+    tokens: Annotated[SessionTokenCodec, Depends(get_tokens)],
+    uow_factory: Annotated[UnitOfWorkFactory, Depends(get_uow_factory)],
+) -> SessionContext | None:
+    """The session when a cookie is present; tokenized reads must reach anonymous callers."""
+    try:
+        return get_session_context(request, clock=clock, tokens=tokens, uow_factory=uow_factory)
+    except AuthenticationFailed as exc:
+        if exc.code == "user_disabled":
+            raise
+        return None
+
+
+OptionalSession = Annotated[SessionContext | None, Depends(get_optional_session_context)]
+
+
 def require_csrf(request: Request, current: CurrentSession) -> None:
     """Validate the CSRF token and, when present, the browser origin."""
     header = request.headers.get("X-CSRF-Token")

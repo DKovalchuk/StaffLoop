@@ -37,6 +37,7 @@ from staffloop.application.ports.identity import (
 )
 from staffloop.core.clock import Clock
 from staffloop.domain.documents_notifications.document import (
+    Document,
     DocumentFamily,
     DocumentTemplate,
 )
@@ -46,6 +47,7 @@ from staffloop.domain.hiring.onboarding import ONBOARDING_CHECKLIST, OnboardingT
 from staffloop.domain.hiring.requisition import Requisition
 from staffloop.domain.people.contract import ContractTerm, EmploymentContract
 from staffloop.domain.people.employee import Employee
+from staffloop.domain.platform.audit import AuditRecord
 from staffloop.domain.shared.errors import DomainError
 from staffloop.domain.shared.events import DomainEvent
 from staffloop.domain.shared.ids import new_id
@@ -68,6 +70,44 @@ def _probation_months(start: date, end: date | None) -> Decimal | None:
         if add_months(start, months) == end:
             return Decimal(months)
     raise ApplicationError("validation_failed", status=422)
+
+
+def authorize_offer_document_read(
+    uow: Any,
+    *,
+    document: Document | None,
+    token: str,
+    now: datetime,
+    request_id: str | None = None,
+) -> Offer | None:
+    """Resolve the one-time candidate token for a P13 document read and audit it.
+
+    Returns the offer when the token is the document's own unexpired offer token; None means
+    the caller answers 404 without revealing whether the document exists (SPEC/04
+    documents_read, SPEC/16 §13.1). The audit row carries ``public_token: true``.
+    """
+    if document is None or document.family is not DocumentFamily.OFFER or document.offer_id is None:
+        return None
+    offer = uow.offers.get_by_token_hash(token_hash(token))
+    if offer is None or offer.id != document.offer_id:
+        return None
+    if offer.status is OfferStatus.EXPIRED or offer.is_expired(now=now):
+        return None
+    uow.audit.append(
+        AuditRecord(
+            organization_id=offer.organization_id,
+            action="read_access_sensitive",
+            entity_type="document",
+            actor_type="system",
+            occurred_at=now,
+            entity_id=document.id,
+            after_state={"public_token": True, "offer_id": str(offer.id)},
+            outcome="success",
+            request_id=request_id,
+        )
+    )
+    uow.commit()
+    return offer
 
 
 class CreateOffer(HiringUseCase):

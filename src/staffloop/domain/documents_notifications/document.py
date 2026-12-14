@@ -361,3 +361,15 @@ def format_document_number(family: DocumentFamily, year: int, sequence: int) -> 
     if sequence < 1 or sequence > 9999:
         raise InvariantViolation("document.number.exhausted")
     return f"{DOCUMENT_PREFIX[family]}-{year:04d}-{sequence:04d}"
+
+
+DOCUMENT_READER_ROLES = frozenset({"hr", "director"})
+
+
+def document_readable_by(
+    document: Document, *, employee_id: UUID | None, roles: set[str] | frozenset[str]
+) -> bool:
+    """SPEC/13 row 26: the owning employee, hr and director read a document; others get 404."""
+    if roles & DOCUMENT_READER_ROLES:
+        return True
+    return employee_id is not None and document.employee_id == employee_id

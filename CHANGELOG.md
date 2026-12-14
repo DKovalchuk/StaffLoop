@@ -430,6 +430,17 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   a replay returns null for both, and no GET re-exposes the token (SPEC/16 §13.1,
   SPEC_VERSION 1.8.13).
 
+- P13 offer document page (T17 slice E2, F-19): `GET /documents/{id}` now serves the tokenized
+  candidate view (`?offer_token=<raw>`, stateless, 404 on wrong/foreign/expired tokens without
+  an existence oracle, `read_access_sensitive` audit with `public_token: true`) alongside the
+  existing session rules for staff. The page renders the metadata block (family, locale,
+  template version, truncated SHA-256 with copy, generated at, subject, numbering, status,
+  immutability notice), the DOCX field map as HTML from the same builder, a `?format=docx`
+  download (ETag + `X-Template-Version`) and the F-19 accept form: full name + consent posted
+  to `POST /offers/{token}/accept` with 201/409/410/422/429 handling and the existing
+  `Retry-After` limiter. SPEC/04 documents_read, SPEC/13 row 26 and SPEC/05 §5.13 record the
+  tokenized access (SPEC_VERSION 1.8.15).
+
 ### Changed
 
 - Project documentation (T14): README.md, README.ru.md and `docs/PROJECT.md` describe the

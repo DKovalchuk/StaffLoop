@@ -337,7 +337,7 @@ operational role unless the cell says otherwise.
 | 23 | `GET /calendar/company` | `employee`, `manager`, `director`, `hr`, `accountant` | company-wide; category-only medical data | n/a | read | owner has no daily calendar access |
 | 24 | `GET /exports/pontaj` | `accountant`, `hr`, `director` | finance export; or one-time export token | n/a | read (export) | CSV; SHA-256 header |
 | 25 | `GET /exports/borderou` | `accountant`, `hr`, `director` | finance export; or one-time export token | n/a | read (export) | CSV; SHA-256 header |
-| 26 | `GET /documents/{id}` | `employee` (own), `hr`, `director`, `owner` | document owner or company-wide | n/a | read (sensitive) | ETag = SHA-256; no manager/accountant |
+| 26 | `GET /documents/{id}` | `employee` (own), `hr`, `director`, `owner`; candidate token (`offer_token`) for the offer family | document owner or company-wide; the offer document's own unexpired token | n/a | read (sensitive) | ETag = SHA-256; no manager/accountant; token mismatch or expiry is 404 |
 | 27 | `GET /employees/{id}/dossier` | `employee` (own), `hr`, `director`, `owner` | self or company-wide | n/a | read (sensitive) | ZIP; no manager/accountant |
 | 28 | `GET /requests/{id}/trace` | `employee` (own), `manager` (subtree), `hr`, `director`, `owner` | requester/subtree/company | n/a | read | accountant denied |
 | 29 | `GET /admin/audit/verify` | `owner` | governance only | n/a | read (audit) | hash-chain verification |

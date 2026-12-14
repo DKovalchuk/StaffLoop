@@ -8,7 +8,7 @@ from decimal import Decimal
 from typing import Any, Protocol
 from uuid import UUID
 
-from staffloop.application.documents.generation import GenerateDocument
+from staffloop.application.documents.generation import GenerateDocument, _render_context
 from staffloop.domain.documents_notifications.document import Document, DocumentFamily
 
 
@@ -107,6 +107,21 @@ def _base(payload: Mapping[str, Any], *, signer: str) -> dict[str, Any]:
             "date": _date(payload["start_date"]),
         },
     }
+
+
+def offer_body_context(payload: Mapping[str, Any], *, document: Document) -> dict[str, Any]:
+    """The frozen field map the offer DOCX renders, mirrored as HTML on P13 (DOC-05).
+
+    The page and the file come from the same builder, so the UI can never promise content
+    the document does not contain.
+    """
+    return _render_context(
+        _offer_context(payload),
+        number=document.doc_number,
+        locale=document.locale,
+        template_version=document.template_version,
+        fallback_date=document.issued_on,
+    )
 
 
 def _offer_context(payload: Mapping[str, Any]) -> dict[str, Any]:

@@ -120,12 +120,74 @@
     });
   }
 
+  // P13 offer acceptance (F-19): JSON POST to the public token endpoint; the page keeps
+  // every message server-rendered through data-msg-* so the copy stays in the catalogs.
+  function initOfferAccept() {
+    var form = document.querySelector("[data-accept-form]");
+    if (!form) return;
+    var status = form.querySelector("[data-accept-status]");
+    function show(message) {
+      if (status && message) status.textContent = message;
+    }
+    form.addEventListener("submit", function (event) {
+      event.preventDefault();
+      var tokenField = form.querySelector('[name="offer_token"]');
+      var token = tokenField ? tokenField.value : "";
+      var button = form.querySelector('button[type="submit"]');
+      var nameField = form.querySelector('[name="full_name"]');
+      var consentField = form.querySelector('[name="consent"]');
+      var key = "p13-accept-" + Date.now() + "-" + Math.random().toString(36).slice(2, 10);
+      if (button) button.disabled = true;
+      window.fetch("/api/v1/offers/" + encodeURIComponent(token) + "/accept", {
+        method: "POST",
+        credentials: "same-origin",
+        headers: {
+          "Content-Type": "application/json",
+          "Accept": "application/json",
+          "Idempotency-Key": key
+        },
+        body: JSON.stringify({
+          full_name: nameField ? nameField.value : "",
+          consent: Boolean(consentField && consentField.checked),
+          locale: form.getAttribute("data-locale") || "en"
+        })
+      }).then(function (response) {
+        if (response.ok) {
+          show(form.getAttribute("data-msg-accepted"));
+          if (nameField) nameField.disabled = true;
+          if (consentField) consentField.disabled = true;
+          if (button) button.disabled = true;
+          return;
+        }
+        if (button) button.disabled = false;
+        if (response.status === 409) {
+          show(form.getAttribute("data-msg-already"));
+        } else if (response.status === 410) {
+          show(form.getAttribute("data-msg-expired"));
+        } else if (response.status === 422) {
+          show(form.getAttribute("data-msg-validation"));
+        } else if (response.status === 401 || response.status === 404) {
+          show(form.getAttribute("data-msg-invalid"));
+        } else if (response.status === 429) {
+          var retry = response.headers.get("Retry-After") || "";
+          show((form.getAttribute("data-msg-rate") || "").replace("{seconds}", retry));
+        } else {
+          show(form.getAttribute("data-msg-generic"));
+        }
+      }).catch(function () {
+        if (button) button.disabled = false;
+        show(form.getAttribute("data-msg-generic"));
+      });
+    });
+  }
+
   document.addEventListener("DOMContentLoaded", function () {
     dismissToasts();
     focusFirstError();
     initTheme();
     initLocale();
     initCopyButtons();
+    initOfferAccept();
   });
 
   // Form validation errors must be swapped in, not dropped: HTMX skips 4xx bodies

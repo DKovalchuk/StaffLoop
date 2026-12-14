@@ -1,0 +1,122 @@
+{% extends "layout/app.html" %}
+{% from "components/ui.html" import chip %}
+{% from "components/icon.html" import icon %}
+{% block title %}{{ t("document.family." ~ document.family) }}{% endblock %}
+{% block content %}
+<div id="document-page" data-testid="page-document">
+  <div class="page-head">
+    <div>
+      <p class="eyebrow">{{ t("document.page.eyebrow") }}</p>
+      <h1 class="page-title">{{ t("document.family." ~ document.family) }}</h1>
+      <p class="page-lead">{{ document.doc_number }}</p>
+    </div>
+  </div>
+
+  <section class="card" aria-labelledby="document-meta-title" data-testid="region-document-meta">
+    <div class="card__head">
+      <h2 id="document-meta-title" class="card__title">{{ t("document.meta.title") }}</h2>
+      <span data-testid="status-{{ document.status }}">{{ chip(t("document.status." ~ document.status), "neutral") }}</span>
+    </div>
+    <dl class="case-facts">
+      <div><dt>{{ t("document.meta.family") }}</dt><dd>{{ t("document.family." ~ document.family) }}</dd></div>
+      <div>
+        <dt>{{ t("document.meta.locale") }}</dt>
+        <dd>{% for option in locale_options %}{% if option.code == document.locale %}{{ option.label }}{% endif %}{% endfor %}</dd>
+      </div>
+      <div><dt>{{ t("document.meta.template_version") }}</dt><dd>{{ document.template_version }}</dd></div>
+      <div><dt>{{ t("document.meta.generated_at") }}</dt><dd>{{ fmt.datetime(document.generated_at) }}</dd></div>
+      {% if subject %}
+        <div><dt>{{ t("document.meta.subject") }}</dt><dd>{{ subject }}</dd></div>
+      {% endif %}
+      <div><dt>{{ t("document.meta.numbering") }}</dt><dd data-testid="document-number">{{ document.doc_number }}</dd></div>
+      <div>
+        <dt>{{ t("document.meta.sha256") }}</dt>
+        <dd data-testid="document-sha">
+          <code>{{ document.sha_short }}…</code>
+          <input type="hidden" id="document-sha-full" value="{{ document.sha256 }}">
+          <button class="btn btn--ghost" type="button" data-testid="btn-copy-sha"
+                  data-copy="#document-sha-full"
+                  data-copy-done="{{ t('document.copied') }}">{{ t("document.copy_sha") }}</button>
+        </dd>
+      </div>
+    </dl>
+    <p class="field__hint">{{ t("document.meta.immutable") }}</p>
+  </section>
+
+  {% if body_rows %}
+    <section class="card" aria-labelledby="document-body-title" data-testid="region-document-body">
+      <div class="card__head">
+        <h2 id="document-body-title" class="card__title">{{ t("document.body.title") }}</h2>
+      </div>
+      <dl class="case-facts">
+        {% for row in body_rows %}
+          <div>
+            <dt>
+              {%- if has_key("docs.field." ~ row.path) -%}
+                {{ t("docs.field." ~ row.path) }}
+              {%- else -%}
+                {{ row.path }}
+              {%- endif -%}
+            </dt>
+            <dd>
+              {%- if row.path == "offer.term_type" and has_key("docs.term." ~ row.value) -%}
+                {{ t("docs.term." ~ row.value) }}
+              {%- else -%}
+                {{ row.value }}
+              {%- endif -%}
+            </dd>
+          </div>
+        {% endfor %}
+      </dl>
+    </section>
+  {% endif %}
+
+  <div class="field-row">
+    <a class="btn btn--secondary" href="{{ download_href }}" data-testid="btn-download-docx">
+      {{ icon("download", 16) }}<span>{{ t("document.download") }}</span>
+    </a>
+  </div>
+
+  {% if accept %}
+    {% if accept.status == "sent" %}
+      <section class="card" aria-labelledby="accept-title" data-testid="region-accept">
+        <div class="card__head">
+          <h2 id="accept-title" class="card__title">{{ t("document.accept.title") }}</h2>
+        </div>
+        <form class="stack" data-testid="form-accept-offer" data-accept-form
+              data-locale="{{ locale }}">
+              data-msg-accepted="{{ t('document.accept.accepted') }}"
+              data-msg-already="{{ t('document.accept.already') }}"
+              data-msg-expired="{{ t('document.accept.expired') }}"
+              data-msg-invalid="{{ t('document.accept.invalid') }}"
+              data-msg-validation="{{ t('document.accept.validation') }}"
+              data-msg-rate="{{ t('document.accept.rate_limited', seconds='{seconds}') }}"
+              data-msg-generic="{{ t('document.accept.generic') }}">
+          <input type="hidden" name="offer_token" value="{{ offer_token }}">
+          <div class="field">
+            <label class="field__label" for="accept-full-name">{{ t("document.accept.full_name") }}</label>
+            <input class="input" id="accept-full-name" name="full_name" type="text" required
+                   minlength="2" maxlength="200" value="{{ accept.full_name }}">
+            <p class="field__hint">{{ t("document.accept.name_hint") }}</p>
+          </div>
+          <label class="field field--inline">
+            <input type="checkbox" name="consent" required>
+            <span>{{ t("document.accept.consent") }}</span>
+          </label>
+          <div class="field-row">
+            <button class="btn btn--primary" type="submit" data-testid="btn-accept-offer">
+              {{ t("document.accept.submit") }}
+            </button>
+          </div>
+          <p class="field__hint" role="status" aria-live="polite" data-accept-status
+             data-testid="status-accept-pending"></p>
+        </form>
+      </section>
+    {% else %}
+      <p class="chip-row">
+        <span class="chip chip--success" data-testid="status-accepted">{{ t("document.accept.accepted") }}</span>
+      </p>
+    {% endif %}
+  {% endif %}
+</div>
+{% endblock %}
