@@ -1690,6 +1690,8 @@ tools:
       public_token: true
     trust_rules:
       - The offer token is the only credential; the client cannot supply an employee or candidate id.
+      - The bearer offer token is authoritative; when the input also carries offer_token, both must
+        hash to the same value.
       - The token must be unexpired, unconsumed, and match the candidate.
       - full_name must match the candidate name stored on the offer; it is a confirmation, not identity proof.
       - Acceptance creates exactly one employee and is atomic; partial states are not observable.

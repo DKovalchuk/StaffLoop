@@ -30,6 +30,11 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Hiring agent tool (T21c): `accept_offer` accepts the one-time offer token as a bearer
+  credential, previews the employee/onboarding result without writes, then atomically creates
+  the employee, contract, onboarding checklist and CIM and returns their identifiers. The
+  confirm token is bound to the offer token hash, the audit records `public_token=true` with
+  the offer id, and replay returns the same employee.
 - i18n (T12): the onboarding checklist task titles
   `hiring.onboarding.task.{cim_signed,account_created,payroll_registered}` are translated in
   ru, ro and en using the glossary forms for CIM and payroll. SPEC/07 documents the keys and

@@ -4,18 +4,82 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from dataclasses import dataclass
-from typing import Any, Protocol
+from typing import Any, Literal, Protocol
 from uuid import UUID
 
-from staffloop.application.identity.agent_tokens import AgentPrincipal
+from staffloop.application.identity.agent_tokens import AgentPrincipal, AgentToken
 from staffloop.application.ports.identity import ApplicationError
+
+
+@dataclass(frozen=True, slots=True)
+class ToolPrincipal:
+    kind: Literal["agent", "offer_token"]
+    organization_id: UUID
+    scopes: frozenset[str]
+    agent: AgentPrincipal | None = None
+    offer_id: UUID | None = None
+    offer_token_hash: str | None = None
+    candidate_id: UUID | None = None
+
+    @classmethod
+    def from_agent(cls, principal: AgentPrincipal) -> ToolPrincipal:
+        return cls(
+            kind="agent",
+            organization_id=principal.profile.organization_id,
+            scopes=frozenset(),
+            agent=principal,
+        )
+
+    @classmethod
+    def from_offer(
+        cls,
+        *,
+        organization_id: UUID,
+        offer_id: UUID,
+        offer_token_hash: str,
+        candidate_id: UUID,
+    ) -> ToolPrincipal:
+        return cls(
+            kind="offer_token",
+            organization_id=organization_id,
+            scopes=frozenset({"candidate_token"}),
+            offer_id=offer_id,
+            offer_token_hash=offer_token_hash,
+            candidate_id=candidate_id,
+        )
+
+    @property
+    def profile(self) -> Any:
+        if self.agent is None:
+            raise ApplicationError("scope_insufficient", status=403)
+        return self.agent.profile
+
+    @property
+    def token(self) -> AgentToken:
+        if self.agent is None:
+            raise ApplicationError("scope_insufficient", status=403)
+        return self.agent.token
+
+    @property
+    def idempotency_principal_id(self) -> UUID:
+        if self.agent is not None:
+            return self.agent.profile.user_id
+        assert self.candidate_id is not None
+        return self.candidate_id
+
+    @property
+    def idempotency_scope(self) -> str:
+        if self.agent is not None:
+            return str(self.agent.token.id)
+        assert self.offer_id is not None
+        return f"offer:{self.offer_id}"
 
 
 @dataclass(frozen=True, slots=True)
 class ToolContext:
     """Authenticated call context; no ambient mutable state."""
 
-    principal: AgentPrincipal
+    principal: ToolPrincipal
     request_id: str
     agent_call_id: UUID
     correlation_id: UUID | None = None
@@ -97,4 +161,4 @@ def derived_idempotency_key(context: ToolContext, tool_name: str) -> str | None:
     """The internal key passed to the transactional use case (D-46)."""
     if context.idempotency_key is None:
         return None
-    return f"{context.principal.token.id}:{tool_name}:{context.idempotency_key}"
+    return f"{context.principal.idempotency_scope}:{tool_name}:{context.idempotency_key}"

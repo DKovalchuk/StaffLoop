@@ -24,7 +24,8 @@ from staffloop.application.agent_tools.contracts import (
     validation_error,
 )
 from staffloop.application.documents.hiring import GenerateHiringDocument
-from staffloop.application.hiring.offers import CreateOffer
+from staffloop.application.hiring.common import token_hash
+from staffloop.application.hiring.offers import AcceptOffer, CreateOffer
 from staffloop.application.hiring.pipeline import (
     CreateInterview,
     ProposeInterviewSlots,
@@ -36,6 +37,7 @@ from staffloop.application.ports.identity import ApplicationError, UnitOfWorkFac
 from staffloop.core.clock import Clock
 from staffloop.domain.hiring.candidate import InterviewMode, ProposedSlot, Recommendation
 from staffloop.domain.shared.value_objects import DateRange
+from staffloop.i18n.catalog import CatalogSet, Translator
 
 
 class ProposedSlotInput(BaseModel):
@@ -87,6 +89,7 @@ class SubmitScorecardInput(BaseModel):
 
 
 class _HiringTool(AgentTool):
+    principal_binding = "agent"
     two_phase = True
 
     def __init__(
@@ -96,14 +99,17 @@ class _HiringTool(AgentTool):
         clock: Clock,
         calendars: CalendarProvider,
         documents: GenerateHiringDocument | None = None,
+        catalogs: CatalogSet | None = None,
     ) -> None:
         self._uow_factory = uow_factory
         self._clock = clock
         self._calendars = calendars
+        self._catalogs = catalogs
         self._propose = ProposeInterviewSlots(uow_factory, clock=clock, calendars=calendars)
         self._create = CreateInterview(uow_factory, clock=clock, calendars=calendars)
         self._scorecard = SubmitScorecard(uow_factory, clock=clock)
         self._offers = CreateOffer(uow_factory, clock=clock, documents=documents)
+        self._accept_offer = AcceptOffer(uow_factory, clock=clock, documents=documents)
 
     def _inner_key(self, context: ToolContext, tool: str) -> str:
         key = derived_idempotency_key(context, tool)
@@ -440,5 +446,94 @@ class MakeOfferTool(_HiringTool):
             entity_type="offer",
             entity_id=UUID(str(body["id"])),
             audit_fields={"document_hash": document["sha256"]},
+            replayed=result.replayed,
+        )
+
+
+class AcceptOfferInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    offer_token: str = Field(min_length=20, max_length=256)
+    full_name: str = Field(min_length=2, max_length=200)
+    consent: Literal[True]
+    locale: Literal["ru", "ro", "en"] = "ru"
+
+
+class AcceptOfferTool(_HiringTool):
+    """Offer-token tool: preview and atomically accept the offer with its CIM."""
+
+    principal_binding = "offer_token"
+    name = "accept_offer"
+    version = "1.0"
+    scope_groups = (frozenset({"candidate_token"}),)
+    rate_limit = (10, 60)
+
+    def validate(self, arguments: Mapping[str, Any]) -> AcceptOfferInput:
+        try:
+            return AcceptOfferInput.model_validate(dict(arguments))
+        except ValidationError as error:
+            raise validation_error("accept_offer arguments") from error
+
+    def _offer_hash(self, context: ToolContext, arguments: AcceptOfferInput) -> str:
+        offer_hash = context.principal.offer_token_hash
+        if offer_hash is None or token_hash(arguments.offer_token) != offer_hash:
+            raise ApplicationError("offer_token_invalid", status=401)
+        return offer_hash
+
+    def preview(self, context: ToolContext, arguments: AcceptOfferInput) -> ToolPreview:
+        offer_hash = self._offer_hash(context, arguments)
+        payload = self._accept_offer.preview(
+            offer_token_hash=offer_hash,
+            full_name=arguments.full_name,
+            consent=bool(arguments.consent),
+        )
+        assert self._catalogs is not None
+        translator = Translator(self._catalogs, arguments.locale)
+        payload["onboarding_task_titles"] = [
+            translator.t(key) for key in payload["onboarding_task_titles"]
+        ]
+        return ToolPreview(preview=payload, preview_hash=preview_digest(preview=payload))
+
+    def execute(self, context: ToolContext, arguments: AcceptOfferInput) -> ToolOutcome:
+        offer_hash = self._offer_hash(context, arguments)
+        result = self._accept_offer.execute(
+            offer_token_hash=offer_hash,
+            full_name=arguments.full_name,
+            consent=bool(arguments.consent),
+            locale=arguments.locale,
+            idempotency_key=self._inner_key(context, self.name),
+            request_hash=sha256_hex(arguments.model_dump(mode="json")),
+            method="POST",
+            path=f"/api/v1/agent/tools/{self.name}",
+            request_id=context.request_id,
+        )
+        body = result.body
+        documents = body.get("documents") or []
+        if not any(document.get("family") == "cim" for document in documents):
+            employee_id = UUID(str(body["employee"]["id"]))
+            with self._uow_factory() as uow:
+                stored_documents = cast(Any, uow).documents.list_for_employee(employee_id)
+            documents = [
+                document_meta_view(document)
+                for document in stored_documents
+                if document.family.value == "cim"
+            ]
+        if not any(document.get("family") == "cim" for document in documents):
+            raise ApplicationError("not_eligible", status=422)
+        return ToolOutcome(
+            result={
+                "offer_id": body["offer_id"],
+                "offer_status": body["offer_status"],
+                "candidate_id": body["candidate_id"],
+                "candidate_status": body["candidate_status"],
+                "employee_id": body["employee"]["id"],
+                "contract_id": body["contract_id"],
+                "onboarding_task_ids": [task["id"] for task in body["onboarding_tasks"]],
+                "document_ids": [document["id"] for document in documents],
+                "accepted_at": body["accepted_at"],
+            },
+            entity_type="offer",
+            entity_id=UUID(str(body["offer_id"])),
+            audit_fields={"document_ids": [document["id"] for document in documents]},
             replayed=result.replayed,
         )
