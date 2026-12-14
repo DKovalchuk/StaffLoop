@@ -407,6 +407,15 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   flag but never another interviewer's content. The scoped page is authorized by the existing
   interviewer read path; unassigned or unknown candidates return 404.
 
+- Hiring offer wizard (T17 slice E1, F-13): a decision-stage candidate card links to the
+  two-step F-13 wizard on `/hr/candidates/{id}/offer` — position, start date, salary within
+  the requisition range and probation first; work schedule (server-filtered by the requisition
+  FTE), expiry and send next, with the conditional contract end date. The result panel shows
+  the one-time acceptance link with a copy action. `POST /hr/offers` now answers
+  `OfferCreateResponse` = `OfferView` + `accept_token` (raw, exactly once) + `accept_link`;
+  a replay returns null for both, and no GET re-exposes the token (SPEC/16 §13.1,
+  SPEC_VERSION 1.8.13).
+
 ### Changed
 
 - Project documentation (T14): README.md, README.ru.md and `docs/PROJECT.md` describe the

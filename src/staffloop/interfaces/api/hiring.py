@@ -25,6 +25,7 @@ from staffloop.application.hiring.pipeline import (
     ParseCv,
     SubmitScorecard,
 )
+from staffloop.application.hiring.views import offer_accept_link
 from staffloop.application.ports.identity import RateLimited, UnitOfWorkFactory
 from staffloop.domain.hiring.candidate import InterviewMode, ProposedSlot, Recommendation
 from staffloop.domain.hiring.cv_profile import Citation, CvProfile
@@ -52,7 +53,7 @@ from staffloop.interfaces.api.hiring_schemas import (
     OfferAcceptRequest,
     OfferAcceptResponse,
     OfferCreateRequest,
-    OfferViewSchema,
+    OfferCreateResponse,
     RequisitionCreateRequest,
     RequisitionListSchema,
     RequisitionViewSchema,
@@ -320,7 +321,7 @@ def hr_scorecards_create(
     return _mutation_response(result)
 
 
-@router.post("/hr/offers", response_model=OfferViewSchema)
+@router.post("/hr/offers", response_model=OfferCreateResponse)
 def hr_offers_create(
     payload: OfferCreateRequest,
     request: Request,
@@ -356,7 +357,17 @@ def hr_offers_create(
         path=request.url.path,
         request_id=request.state.request_id,
     )
-    return _mutation_response(result)
+    body = dict(result.body)
+    document = body.get("document")
+    document_id = document.get("id") if isinstance(document, dict) else None
+    body["accept_token"] = result.token
+    body["accept_link"] = (
+        offer_accept_link(document_id, result.token)
+        if result.token is not None and document_id is not None
+        else None
+    )
+    headers = {"Idempotency-Replayed": "true"} if result.replayed else None
+    return JSONResponse(content=body, status_code=result.status_code, headers=headers)
 
 
 @router.post("/offers/{token}/accept", response_model=OfferAcceptResponse)

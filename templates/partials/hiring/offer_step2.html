@@ -1,0 +1,67 @@
+{% from "components/icon.html" import icon %}
+<div id="offer-wizard" class="card" data-testid="form-offer-step2" aria-labelledby="offer-wizard-title">
+  <div class="card__head">
+    <h2 id="offer-wizard-title" class="card__title">{{ t("hiring.offer.title") }}</h2>
+    <span class="muted">{{ t("hiring.offer.step2") }}</span>
+  </div>
+
+  {% if form_errors %}
+    <div class="alert alert--danger" role="alert" tabindex="-1" id="offer-form-errors" data-testid="form-errors">
+      <span class="alert__icon">{{ icon("alert", 18) }}</span>
+      <div>
+        <p class="alert__title">{{ t("hiring.form.error_title") }}</p>
+        <ul class="error-list">{% for message in form_errors %}<li>{{ message }}</li>{% endfor %}</ul>
+      </div>
+    </div>
+  {% endif %}
+
+  <form method="post" action="/hr/candidates/{{ candidate.id }}/offer" class="stack"
+        hx-post="/hr/candidates/{{ candidate.id }}/offer" hx-target="#offer-wizard" hx-swap="outerHTML"
+        hx-headers='{"X-CSRF-Token": "{{ csrf_token }}"}'
+        hx-disabled-elt="find button[type=submit]">
+    <input type="hidden" name="_csrf" value="{{ csrf_token }}">
+    <input type="hidden" name="_step" value="2">
+    <input type="hidden" name="_idempotency_key" value="{{ idempotency_key }}">
+    <input type="hidden" name="position_id" value="{{ form_values.get('position_id', '') }}">
+    <input type="hidden" name="start_date" value="{{ form_values.get('start_date', '') }}">
+    <input type="hidden" name="salary" value="{{ form_values.get('salary', '') }}">
+    <input type="hidden" name="probation_months" value="{{ form_values.get('probation_months', '') }}">
+
+    <div class="field">
+      <label class="field__label" for="offer-schedule">{{ t("hiring.offer.form.schedule") }}</label>
+      <select class="select" id="offer-schedule" name="work_schedule_id" required
+              {% if form_errors %}aria-invalid="true" aria-describedby="offer-form-errors"{% endif %}>
+        <option value="">{{ t("hiring.form.select_placeholder") }}</option>
+        {% for option in offer_schedules %}
+          <option value="{{ option.value }}" {% if form_values.get('work_schedule_id') == option.value %}selected{% endif %}>{{ option.label }}</option>
+        {% endfor %}
+      </select>
+    </div>
+
+    <div class="field">
+      <label class="field__label" for="offer-expires-at">{{ t("hiring.offer.form.expires_at") }}</label>
+      <input class="input" id="offer-expires-at" name="expires_at" type="datetime-local" required
+             value="{{ form_values.get('expires_at', '') }}"
+             {% if form_errors %}aria-invalid="true" aria-describedby="offer-form-errors"{% endif %}>
+    </div>
+
+    {% if requisition.term_type == "fixed_term" %}
+      <div class="field">
+        <label class="field__label" for="offer-end-date">{{ t("hiring.offer.form.end_date") }}</label>
+        <input class="input" id="offer-end-date" name="end_date" type="date"
+               value="{{ form_values.get('end_date', '') }}"
+               {% if form_errors %}aria-invalid="true" aria-describedby="offer-form-errors"{% endif %}>
+      </div>
+    {% endif %}
+
+    <label class="field field--inline">
+      <input type="checkbox" name="send" value="on" {% if form_values.get('send') %}checked{% endif %}>
+      <span>{{ t("hiring.offer.form.send") }}</span>
+    </label>
+
+    <div class="field-row">
+      <button class="btn btn--primary" type="submit" data-testid="btn-offer-submit">{{ t("hiring.offer.submit") }}</button>
+      <a class="btn btn--ghost" href="/hr/candidates?candidate_id={{ candidate.id }}">{{ t("hiring.wizard.cancel") }}</a>
+    </div>
+  </form>
+</div>

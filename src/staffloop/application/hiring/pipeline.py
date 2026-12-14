@@ -344,6 +344,23 @@ class CreateCandidate(HiringUseCase):
 
 
 class ListCandidates(HiringUseCase):
+    @staticmethod
+    def _offer_schedules(
+        uow: Any, *, organization_id: UUID, items: list[Any]
+    ) -> list[dict[str, str]]:
+        """F-13 choices for the wizard: active schedules matching the requisition FTE."""
+        if not items:
+            return []
+        requisition = uow.requisitions.get(items[0].requisition_id)
+        if requisition is None:
+            return []
+        return [
+            {"value": option.value, "label": option.label}
+            for option in uow.provisioning.active_schedules(
+                organization_id=organization_id, fte=requisition.fte.value
+            )
+        ]
+
     def execute(
         self,
         *,
@@ -416,6 +433,11 @@ class ListCandidates(HiringUseCase):
                                 organization_id=actor.organization_id
                             )
                         ],
+                        "offer_schedules": self._offer_schedules(
+                            uow, organization_id=actor.organization_id, items=items
+                        )
+                        if candidate_id is not None
+                        else [],
                     }
                 self._audit(
                     uow,

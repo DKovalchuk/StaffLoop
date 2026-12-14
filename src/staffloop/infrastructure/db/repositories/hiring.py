@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from collections import defaultdict
 from datetime import UTC, datetime, time, timedelta
+from decimal import Decimal
 from typing import Any, cast
 from uuid import UUID, uuid4
 from zoneinfo import ZoneInfo
@@ -650,6 +651,19 @@ class SqlHireProvisioning:
             sa.select(work_schedules).where(work_schedules.c.id == schedule_id)
         ).one_or_none()
         return schedule_to_domain(row) if row is not None else None
+
+    def active_schedules(self, *, organization_id: UUID, fte: Decimal) -> tuple[HiringOption, ...]:
+        """F-13 wizard choices: active schedules whose FTE matches the requisition."""
+        rows = self._session.execute(
+            sa.select(work_schedules.c.id, work_schedules.c.name)
+            .where(
+                work_schedules.c.organization_id == organization_id,
+                work_schedules.c.is_active.is_(True),
+                work_schedules.c.fte == fte,
+            )
+            .order_by(work_schedules.c.name)
+        ).all()
+        return tuple(HiringOption(value=str(row.id), label=row.name) for row in rows)
 
     def org_unit_exists(self, *, organization_id: UUID, org_unit_id: UUID) -> bool:
         return (

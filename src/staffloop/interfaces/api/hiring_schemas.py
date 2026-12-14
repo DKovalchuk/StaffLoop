@@ -287,6 +287,17 @@ class OfferViewSchema(_Model):
     version: int = Field(ge=0)
 
 
+class OfferCreateResponse(OfferViewSchema):
+    """POST /hr/offers answer: the offer plus the one-time candidate acceptance link.
+
+    The raw token is returned exactly once, by this create response only; no GET re-exposes
+    it and only its SHA-256 is stored (SPEC/04 hr_offers_create, SPEC/16 §16.1).
+    """
+
+    accept_token: str | None = None
+    accept_link: str | None = None
+
+
 class OfferAcceptRequest(_Model):
     full_name: str = Field(min_length=2, max_length=200)
     consent: Literal[True]

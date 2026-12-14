@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import date, datetime
+from decimal import Decimal
 from typing import Any, Protocol
 from uuid import UUID
 
@@ -159,6 +160,10 @@ class HireProvisioning(Protocol):
     def next_contract_no(self, *, organization_id: UUID, year: int) -> str: ...
 
     def schedule(self, schedule_id: UUID) -> Any | None: ...
+
+    def active_schedules(
+        self, *, organization_id: UUID, fte: Decimal
+    ) -> tuple[HiringOption, ...]: ...
 
     def org_unit_exists(self, *, organization_id: UUID, org_unit_id: UUID) -> bool: ...
 

@@ -2302,11 +2302,13 @@ paths:
               $ref: '#/components/schemas/OfferCreateRequest'
       responses:
         '201':
-          description: Offer created.
+          description: >
+            Offer created. The body carries the one-time candidate acceptance token and link
+            (`OfferCreateResponse`); no later GET re-exposes the raw token.
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/OfferView'
+                $ref: '#/components/schemas/OfferCreateResponse'
         '400':
           $ref: '#/components/responses/BadRequest'
         '401':
@@ -5556,6 +5558,26 @@ components:
         version:
           type: integer
           minimum: 0
+    OfferCreateResponse:
+      description: >
+        POST /hr/offers answer: the offer plus the one-time candidate acceptance link. The raw
+        token is returned exactly once by this create response; only its SHA-256 is stored, and
+        no GET route, list or log line re-exposes it (SPEC/16 §13.1).
+      allOf:
+        - $ref: '#/components/schemas/OfferView'
+        - type: object
+          required: [accept_token, accept_link]
+          properties:
+            accept_token:
+              description: >
+                The raw one-time acceptance token. Null when `send` is false and on an
+                idempotent replay of the create.
+              type: [string, "null"]
+            accept_link:
+              description: >
+                The P13 URL `/documents/{id}?offer_token=<raw>` for the generated offer
+                document; null when the document was not generated or on a replay.
+              type: [string, "null"]
     OfferAcceptRequest:
       type: object
       additionalProperties: false

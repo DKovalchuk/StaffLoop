@@ -1,0 +1,35 @@
+{% from "components/ui.html" import chip %}
+<div id="offer-result" class="card" data-testid="region-offer-result" aria-labelledby="offer-result-title">
+  <div class="card__head">
+    <h2 id="offer-result-title" class="card__title">{{ t("hiring.offer.result.title") }}</h2>
+    {% if offer_result.sent %}{{ chip(t("hiring.offer.result.sent"), "success") }}{% else %}{{ chip(t("hiring.offer.result.not_sent"), "neutral") }}{% endif %}
+  </div>
+
+  <dl class="case-facts">
+    <div>
+      <dt>{{ t("hiring.offer.result.offer_no") }}</dt>
+      <dd data-testid="offer-result-no">{{ offer_result.offer_no }}</dd>
+    </div>
+  </dl>
+
+  {% if offer_result.accept_link %}
+    <div class="field">
+      <label class="field__label" for="offer-accept-link">{{ t("hiring.offer.result.link_label") }}</label>
+      <input class="input" id="offer-accept-link" data-testid="input-accept-link" type="text" readonly
+             value="{{ offer_result.accept_link }}">
+      <p class="field__hint">{{ t("hiring.offer.result.link_hint") }}</p>
+    </div>
+    <button class="btn btn--secondary" type="button" id="btn-copy-accept-link"
+            data-testid="btn-copy-accept-link"
+            data-copy="#offer-accept-link"
+            data-copy-done="{{ t('hiring.offer.result.copied') }}">
+      {{ t("hiring.offer.result.copy") }}
+    </button>
+  {% endif %}
+
+  <div class="field-row">
+    <a class="btn btn--ghost" href="/hr/candidates?candidate_id={{ candidate.id }}" data-testid="btn-offer-back">
+      {{ t("hiring.offer.result.back") }}
+    </a>
+  </div>
+</div>
