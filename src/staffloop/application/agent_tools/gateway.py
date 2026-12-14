@@ -85,7 +85,11 @@ class InvokeAgentTool:
         tool = self._registry.get(tool_name)
         if tool is None:
             raise ApplicationError("not_found", status=404)
-        self._authorize(tool, principal)
+        try:
+            self._authorize(tool, principal)
+        except ApplicationError as error:
+            self._deny(principal, tool, error, request_id=request_id, correlation_id=correlation_id)
+            raise
         self._limit(tool, principal)
         context = ToolContext(
             principal=principal,
@@ -360,6 +364,45 @@ class InvokeAgentTool:
         )
 
     # -- audit --------------------------------------------------------------------
+
+    def _deny(
+        self,
+        principal: ToolPrincipal,
+        tool: AgentTool,
+        error: ApplicationError,
+        *,
+        request_id: str,
+        correlation_id: UUID | None,
+    ) -> None:
+        """Audit an authorization denial (SPEC/12 `audit: every_call`, SPEC/13 §11)."""
+        now = self._clock.now()
+        is_agent = principal.kind == "agent"
+        state: dict[str, Any] = {
+            "tool": tool.name,
+            "tool_version": tool.version,
+            "agent_call_id": str(uuid4()),
+        }
+        if not is_agent:
+            state["public_token"] = True
+            state["offer_id"] = str(principal.offer_id)
+        with self._uow_factory() as uow:
+            record = AuditRecord(
+                organization_id=principal.organization_id,
+                action=f"agent.{tool.name}",
+                entity_type="agent_tool",
+                actor_type="agent",
+                agent_token_id=principal.token.id if is_agent else None,
+                on_behalf_of_user_id=principal.profile.user_id if is_agent else None,
+                actor_role=principal.profile.primary_role_code if is_agent else None,
+                occurred_at=now,
+                request_id=request_id,
+                correlation_id=correlation_id,
+                outcome="denied",
+                error_code=error.code,
+                after_state=state,
+            )
+            uow.audit.append(record)
+            uow.commit()
 
     def _audit(
         self,
