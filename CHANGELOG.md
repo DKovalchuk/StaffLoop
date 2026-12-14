@@ -6,6 +6,20 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- Agent tools (T22): AC-07 and AC-12 acceptance suites at the offline and agent-tool API
+  boundaries — two-phase exactly-once, expired/consumed confirm tokens, fact re-validation,
+  revoked and scope denials, registry parity against the 15 `SPEC/12` tools, offline Tier-0
+  flows, degraded NL intake/CV parse and the blocked outbound guard (F-T11 checkpoint).
+
+### Changed
+
+- Agent tools (T22): a denied tool call (`scope_insufficient`) now writes an audit row per
+  `SPEC/12` `audit: every_call` and `SPEC/13` §11; `SPEC/12` `check_availability` matches the
+  implementation (`employee_ids` max 20, `include_alternatives` default true,
+  `coverage_by_unit` reserved) — `SPEC_VERSION` 1.8.14.
+
 ### Fixed
 
 - Offers (T21b): `/hr/offers` now generates the offer DOCX in the requested locale; a

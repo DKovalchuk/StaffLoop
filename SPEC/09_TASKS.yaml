@@ -208,21 +208,22 @@ tasks:
       T11b tool gateway envelope, confirm tokens, audit, idempotency and the four read-only
       tools (check_availability, get_balance, list_requests, suggest_alternatives);
       T11c leave/sick mutation tools (propose_leave, decide_request, report_sick);
-      T11d hiring mutation tools (schedule_interview, submit_scorecard, make_offer,
-      accept_offer; the offer/CIM document fields wait for T10);
+      T11d hiring mutation tools (schedule_interview, submit_scorecard; make_offer and
+      accept_offer landed with their offer/CIM document fields in T21b/T21c);
       T11e LLM provider adapter, offline guard, resilience, NL intake, explanations and
       golden evals.
-      T11 is conditionally complete until T20/T21 land: initiate_resignation, complete_task
-      and get_offboarding_status need T09, export_payroll and the offer/CIM document fields
-      need T10. T22 re-verifies AC-07/AC-12 at the agent-tool API boundary and removes the
-      conditional note.
+      Delivered: all 15 tools are merged (T11a-T11e plus T20/T21 offboarding, payroll and
+      offer tools), the offline/resilience layer is merged, and T22 verifies AC-07/AC-12 at
+      the agent-tool API boundary and records the F-T11 feature checkpoint; the conditional
+      completion note is removed.
       Progress: T11a (agent tokens + admin API), T11b (gateway, confirm tokens, audit,
-      correlation and the four read-only tools) and T11c (propose_leave, report_sick,
-      decide_request with preview/replay) are merged in main (#46, #48, #49, #50); T11e
-      (OpenAI-compatible adapter, offline guard, resilience, NL intake, explanations,
-      golden set) is implemented and merged. T11d's first slice (schedule_interview,
-      submit_scorecard) is implemented; make_offer/accept_offer and the offer/CIM fields
-      wait for T10 (T21). The lead resolved Q-13–Q-21 as D-41–D-51.
+      correlation and the four read-only tools), T11c (propose_leave, report_sick,
+      decide_request with preview/replay), T11d (schedule_interview, submit_scorecard) and
+      T11e (OpenAI-compatible adapter, offline guard, resilience, NL intake, explanations,
+      golden set) are merged; T20 and T21 added initiate_resignation, complete_task,
+      get_offboarding_status, export_payroll, make_offer and accept_offer. T22 records the
+      AC-07/AC-12 acceptance evidence and the F-T11 checkpoint. The lead resolved
+      Q-13–Q-21 as D-41–D-51.
 
   - id: T12
     title: i18n_complete_glossary_lint
