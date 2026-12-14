@@ -41,6 +41,8 @@ jobs:
         run: |
           uv run alembic upgrade head
           uv run python -m staffloop.bootstrap.seed --reset
+          uv run python -m staffloop.bootstrap.documents_registry
+          uv run python -m staffloop.bootstrap.demo_document
       - run: BASE_URL=http://127.0.0.1:8000 uv run pytest -m e2e --screenshot=only-on-failure --tracing=retain-on-failure
       - name: Compose logs on failure
         if: failure()
