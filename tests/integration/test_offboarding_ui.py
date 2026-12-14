@@ -257,6 +257,12 @@ def test_manager_and_accountant_complete_their_own_tasks(seeded: MigratedDb) -> 
             follow_redirects=False,
         )
         assert manager_response.status_code == 303, manager_response.text
+        manager_view = client.get(
+            f"/hr/offboarding?case_id={case_id}&flash=offboarding_task_completed&lang=en",
+            follow_redirects=True,
+        )
+        assert manager_view.status_code == 200, manager_view.text
+        assert "Hand over active cases" in manager_view.text
 
         accountant_csrf = login(client, ACCOUNTANT)
         accountant_response = client.post(
