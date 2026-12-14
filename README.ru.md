@@ -11,9 +11,12 @@ StaffLoop закрывает один жизненный цикл сотрудн
 Тезис демо: HR-специалист уходит в декрет, её аккаунт отключён, а найм, отпуска и увольнения
 продолжают работать через политики, делегирование и аудит.
 
-> **Статус:** Phase 1 — T01–T04 влиты (каркас, домен/схема/seed, auth/RBAC/SoD/delegation,
-> availability engine). Бизнес-потоки — в T05/T06. Репозиторий публичный, лицензия
-> PolyForm Noncommercial 1.0.0 (source-available, не OSI open source).
+> **Статус:** Phase 1 — три потока (найм, отсутствия, уход) работают на
+> application/API-границе поверх PostgreSQL 16: документы DOCX, все 15 agent tools,
+> hash-chain аудит, correlation ID, UI ru/ro/en и локальный production-like harness.
+> UI найма ещё в работе (T17); offboarding/HR-disabled e2e влит, hire e2e (T14) открыт;
+> видео (T15) не записано. Репозиторий публичный, лицензия PolyForm Noncommercial 1.0.0
+> (source-available, не OSI open source).
 
 ## Что показывает приложение
 
@@ -32,7 +35,7 @@ StaffLoop закрывает один жизненный цикл сотрудн
   человек решает и подписывает. LLM — только на границах. UI показывает, что сделала
   машина и что сделал человек.
 
-## Архитектура (план)
+## Архитектура
 
 - Python 3.12, FastAPI, синхронный SQLAlchemy 2, Alembic, PostgreSQL 16.
 - Jinja2 + HTMX + Tailwind/daisyUI; серверный рендеринг, без SPA.
@@ -59,6 +62,9 @@ StaffLoop закрывает один жизненный цикл сотрудн
 | [`SPEC/13_RBAC_MATRIX.md`](SPEC/13_RBAC_MATRIX.md) | роли, scopes, SoD, делегирование |
 | [`specs/features/`](specs/features/) | исполняемые Gherkin-сценарии |
 | [`docs/PROJECT.md`](docs/PROJECT.md) | продуктовый бриф (RU) |
+| [`AGENT_RUN.md`](AGENT_RUN.md) | runbook ревьюера: pinned image, harness, потоки, правила токена, ограничения |
+| [`docs/runbook.md`](docs/runbook.md) | runbook оператора prod harness |
+| [`SECURITY.md`](SECURITY.md) | сообщения об уязвимостях, scope и контроли |
 | [`docs/engineering/`](docs/engineering/) | DDD, spec flow, тесты, версии, ветки, CI/CD, надёжность, observability, prod harness |
 | [`docs/legal/`](docs/legal/) | заметки по Codul muncii и источники |
 | [`docs/adr/`](docs/adr/) | архитектурные решения |
@@ -66,21 +72,41 @@ StaffLoop закрывает один жизненный цикл сотрудн
 
 ## Быстрый старт
 
-T01 даёт каркас и локальный харнесс. Бизнес-потоки добавляются с T02+.
-
 ```bash
-make setup          # uv sync, .env из .env.example
-make dev            # приложение + postgres
+make setup          # uv sync и .env из .env.example
+make dev            # приложение + PostgreSQL (Docker Compose)
+make migrate        # alembic upgrade head
 make seed           # синтетические демо-данные
-make demo-reset     # сброс и повторный seed
-make verify         # lint, typecheck, тесты, coverage, spec lint, security
-make prod-up        # production-like compose
-make prod-smoke     # smoke-тест запущенного приложения
 ```
 
-Demo-режим не требует LLM-ключей. AI-режим использует OpenAI-compatible провайдера из
-локального `.env`; модель не оценивает правила согласования, балансы, preaviz,
-компенсации и право на отпуск.
+Откройте <http://127.0.0.1:8000> и используйте demo-переключатель персон (пароли не
+хранятся). **Maria Ionescu** — HR-специалист, её аккаунт отключён на время декрета, права
+делегированы директору **Andrei Rusu**. **Cristina Borta** — сотрудник для заявок,
+календаря и документов. `make demo-reset` сбрасывает демо-состояние.
+
+Production-like harness (digest-pinned образ, one-shot migrate, только loopback):
+
+```bash
+make prod-up        # db + migrate + app на 127.0.0.1:8000
+make demo-seed      # явный синтетический seed
+make prod-smoke     # health/ready/version/metrics/login
+make prod-down
+```
+
+Проверки (PostgreSQL на `localhost:5432`; `make verify` включает coverage):
+
+```bash
+make verify         # lint, type, test-quality, coverage 80/90/85, spec, i18n
+make security       # bandit, pip-audit, CycloneDX SBOM (gitleaks — в CI)
+make test-unit | make test-integration | make test-acceptance
+make test-e2e       # Playwright против запущенного приложения
+make verify-full    # verify + integration + e2e + security
+```
+
+CI прогоняет те же гейты на каждом PR и на `main`; текущее дерево собирает **1 211 unit**,
+**367 integration**, **181 acceptance** и **139 e2e** тестов. Demo-режим не требует LLM-ключей (`OFFLINE=1` по умолчанию);
+AI-режим использует OpenAI-compatible провайдера из локального `.env`, и модель не
+оценивает правила согласования, балансы, preaviz, компенсации и право на отпуск.
 
 ## Юридическая оговорка
 
@@ -99,7 +125,8 @@ Demo-режим не требует LLM-ключей. AI-режим исполь
 © 2026 Dmitry Kovalchuk, лицензия [PolyForm Noncommercial 1.0.0](LICENSE):
 source-available, **только некоммерческое использование**, не OSI open source. Коммерческое
 использование, сублицензирование или передача прав требуют отдельного письменного разрешения.
-Сторонние зависимости сохраняют свои лицензии; см. `uv.lock` и `sbom.cdx.json`.
+Сторонние зависимости сохраняют свои лицензии; см. `uv.lock`. CycloneDX SBOM
+(`sbom.cdx.json`) генерируется в CI и прикладывается к релизу.
 
 Приватные GHCR-образы отделены от исходников: для pull нужен `read:packages` token, пока
 package приватный.

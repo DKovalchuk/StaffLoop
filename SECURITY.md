@@ -91,8 +91,11 @@ scans that degrade the host.
 
 ## 7. Security controls in the repository
 
-- `gitleaks` in pre-commit and CI; no secret scanning is assumed from the GitHub plan.
-- `bandit`, `semgrep`, `trivy`, and `pip-audit` in CI.
+- `gitleaks` in CI with the repository-specific `.gitleaks.toml`; pre-commit runs the
+  `detect-private-key` hook. No secret scanning is assumed from the GitHub plan.
+- `bandit`, `pip-audit` and a CycloneDX SBOM in CI. `semgrep` and image scanning with `trivy`
+  are not wired in Tier-0; they are recorded as release-hardening follow-ups rather than
+  claimed as active controls.
 - Dependabot alerts and security updates for `uv`, GitHub Actions, and Docker.
 - Pinned GitHub Actions by commit SHA; minimal `permissions`; no `pull_request_target`.
 - Private GHCR images; reviewer access through a short-lived fine-grained PAT with
