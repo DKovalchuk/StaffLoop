@@ -43,9 +43,9 @@ viewer, ledger, P03 resignation, P09 offboarding и срезы найма P08a/P
 
 | Состояние | Задачи |
 |---|---|
-| **Готово** | T01–T07 (+T07b/e2e), T08 (API/домен; UI — T17), T09, T10, T12, T13, T14a, T16, T18, T19, T20, T21, T23–T25 |
-| **В работе** | T11 (15/15 tools; AC evidence — T22), T14 (e2e hire/offboarding и release/verify-full), T17 (UI найма) |
-| **Не начато** | T15 (видео), T22 (agent-tools acceptance evidence) |
+| **Готово** | T01–T07 (+T07b/e2e), T08 (API/домен; UI — T17), T09, T10, T11, T12, T13, T14a, T16, T18, T19, T20, T21, T22, T23–T25 |
+| **В работе** | T14 (e2e hire/offboarding и release/verify-full), T17 (UI найма) |
+| **Не начато** | T15 (видео) |
 
 ### Статус задач
 
@@ -61,7 +61,7 @@ viewer, ledger, P03 resignation, P09 offboarding и срезы найма P08a/P
 | T08 | Hiring: requisition → candidate → slots → scorecards → offer → hire | **Готово (API/домен)** | PR #39; UI — T17 |
 | T09 | Offboarding, notice/compensation, checklist, date-X revocation, P03/P09 | **Готово** | PR #45, #47, #53, #54; документы — T10 |
 | T10 | 4 семейства DOCX × 3 локали, dossier ZIP, pontaj/borderou | **Готово** | PR #60, #63–#66, #68–#73, #75–#84; AC-11; native RO review — DOC-P2 |
-| T11 | AI layer, tool gateway, offline, resilience, evals | **Условно (15/15 tools)** | #46, #48–#52; T20/T21 добавили offboarding, payroll, `make_offer` и `accept_offer` (T21c); остаётся AC evidence T22 |
+| T11 | AI layer, tool gateway, offline, resilience, evals | **Готово** | #46, #48–#52; T20/T21 добавили offboarding, payroll, `make_offer` и `accept_offer` (T21c); T22 — AC-07/AC-12 acceptance + checkpoint F-T11 |
 | T12 | i18n complete, glossary, plural lint, DOCX labels | **Готово** | PR #115: onboarding-ключи ru/ro/en, missing-key scan, SPEC/07 1.1.1 |
 | T13 | Observability, prod harness, backup/restore, runbook | **Готово** | PR #105, #107, #109: JSON logs, request/startup, prod smoke, runbook, restore chain, loopback ports |
 | T14 | E2E, security, SBOM, release, README, AGENT_RUN | **Частично** | T14a — #93; T14d — #122 (offboarding + HR-disabled e2e); README/README.ru/PROJECT/AGENT_RUN/SECURITY — #123; этот PR — release SBOM/SHA256SUMS, roadmap и VERSIONING; открыты hire e2e и `make verify-full` |
@@ -72,7 +72,7 @@ viewer, ledger, P03 resignation, P09 offboarding и срезы найма P08a/P
 | T19 | Hire decision evidence (AC-01) | **Готово** | PR #92: D-55 audit pair + integration test |
 | T20 | Offboarding agent tools | **Готово** | PR #98, #101, #102 + integration tests AC-05/06/09/12 |
 | T21 | Payroll export, download token, make_offer/accept_offer | **Готово** | T21a — #103, #104, #108; T21b — #116; T21c — #120 |
-| T22 | Agent tools acceptance evidence (AC-07/AC-12) | **Не начато** | T21 готов; нужен end-to-end evidence |
+| T22 | Agent tools acceptance evidence (AC-07/AC-12) | **Готово** | acceptance `test_ac07_offline`/`test_ac12_agent_tools`, denial audit, checkpoint F-T11; этот PR |
 | T23 | Correlation foundation | **Готово** | PR #80 |
 | T24 | Correlation persistence (audit/events/trace/outbox) | **Готово** | PR #85 |
 | T25 | Correlation в agent tools/LLM | **Готово** | PR #88 |
@@ -106,7 +106,6 @@ viewer, ledger, P03 resignation, P09 offboarding и срезы найма P08a/P
    `make verify-full`, финальный release checkpoint; README/AGENT_RUN влиты в #123, release
    SBOM/checksums закрывает этот PR.
 3. **T15:** запись ≤120 с, три субтитра, озвучка, raw manifest.
-4. **T22:** AC-07/AC-12 evidence на agent-tool API; T11 закрыт по tools (15/15).
 
 ## План до сдачи
 
@@ -134,7 +133,6 @@ viewer, ledger, P03 resignation, P09 offboarding и срезы найма P08a/P
 
 ## Остаточные риски и ограничения
 
-- T22 (AC-07/AC-12 evidence) ещё открыт; все 15 tools зарегистрированы.
 - T17 offer/P13 и e2e hire/offboarding — последний блокер критерия «видео без поддельных
   экранов»; критический путь T17 → T14 → T15.
 - `semgrep` и image-скан `trivy` не подключены в Tier-0; gitleaks, bandit, pip-audit и

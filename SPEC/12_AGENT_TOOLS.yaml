@@ -2068,13 +2068,16 @@ tools:
           format: uuid
         employee_ids:
           type: array
-          maxItems: 50
+          maxItems: 20
           items:
             type: string
             format: uuid
+          description: >
+            At most 20 ids; the computed view evaluates the first id under the caller's
+            scope rules.
         include_alternatives:
           type: boolean
-          default: false
+          default: true
         limit:
           type: integer
           minimum: 1
@@ -2163,6 +2166,8 @@ tools:
       pii: minimized
     trust_rules:
       - The server computes all availability values; client-supplied coverage or holidays are ignored.
+      - org_unit_id is accepted as the view filter; coverage_by_unit is reserved and currently
+        empty until per-unit aggregation lands.
       - Manager scope is limited to the org-unit subtree; employee scope is self only.
       - No balance is reserved and no request is created by this read.
     side_effects: []
