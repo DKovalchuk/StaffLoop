@@ -19,10 +19,10 @@ from staffloop.application.agent_tools.contracts import (
     AgentTool,
     ToolContext,
     ToolOutcome,
+    ToolPrincipal,
     ToolRegistry,
     derived_idempotency_key,
 )
-from staffloop.application.identity.agent_tokens import AgentPrincipal
 from staffloop.application.ports.identity import (
     ApplicationError,
     RateLimited,
@@ -75,7 +75,7 @@ class InvokeAgentTool:
     def execute(
         self,
         *,
-        principal: AgentPrincipal,
+        principal: ToolPrincipal,
         tool_name: str,
         envelope: ToolEnvelope,
         request_id: str,
@@ -102,17 +102,29 @@ class InvokeAgentTool:
 
     # -- authorization and limits -------------------------------------------------
 
-    def _authorize(self, tool: AgentTool, principal: AgentPrincipal) -> None:
-        # Assignment scopes are not role-derived; the token must carry them and the tool
-        # re-checks the concrete interview/task/offer assignment.
-        effective = principal.profile.grant().scopes | (principal.token.scopes & ASSIGNMENT_SCOPES)
+    def _authorize(self, tool: AgentTool, principal: ToolPrincipal) -> None:
+        binding = getattr(tool, "principal_binding", "agent")
+        if binding == "offer_token":
+            if principal.kind != "offer_token":
+                raise ApplicationError("scope_insufficient", status=403)
+            effective = principal.scopes
+        else:
+            if principal.kind != "agent":
+                raise ApplicationError("scope_insufficient", status=403)
+            effective = principal.profile.grant().scopes | (
+                principal.token.scopes & ASSIGNMENT_SCOPES
+            )
         if not any(group <= effective for group in tool.scope_groups):
             raise ApplicationError("scope_insufficient", status=403)
 
-    def _limit(self, tool: AgentTool, principal: AgentPrincipal) -> None:
+    def _limit(self, tool: AgentTool, principal: ToolPrincipal) -> None:
         limit, window = tool.rate_limit
         now = self._clock.now()
-        key = f"{principal.token.id}:{tool.name}"
+        key = (
+            f"{principal.token.id}:{tool.name}"
+            if principal.kind == "agent"
+            else f"offer:{principal.offer_id}:{tool.name}"
+        )
         retry_after = self._limiter.retry_after(
             key=key, limit=limit, window_seconds=window, now=now
         )
@@ -161,12 +173,21 @@ class InvokeAgentTool:
         preview = tool.preview(context, arguments)
         arguments_hash = sha256_hex(envelope.arguments)
         issued = self._confirm_tokens.issue(
-            organization_id=context.principal.profile.organization_id,
+            organization_id=context.principal.organization_id,
             tool=tool.name,
             arguments_hash=arguments_hash,
             preview_hash=preview.preview_hash,
-            agent_token_id=context.principal.token.id,
-            subject_user_id=context.principal.profile.user_id,
+            agent_token_id=(
+                context.principal.token.id if context.principal.kind == "agent" else None
+            ),
+            offer_token_hash=(
+                context.principal.offer_token_hash
+                if context.principal.kind == "offer_token"
+                else None
+            ),
+            subject_user_id=(
+                context.principal.profile.user_id if context.principal.kind == "agent" else None
+            ),
             facts_hash=preview.facts_hash,
             correlation_id=context.correlation_id,
         )
@@ -217,7 +238,7 @@ class InvokeAgentTool:
             raise ApplicationError("invalid_idempotency_key", status=400)
         token = self._confirm_tokens.lookup(
             raw_token=envelope.confirm_token,
-            organization_id=context.principal.profile.organization_id,
+            organization_id=context.principal.organization_id,
         )
         effective = replace(
             context,
@@ -229,7 +250,7 @@ class InvokeAgentTool:
         )
         with self._uow_factory() as uow:
             replay = uow.idempotency.find_completed(
-                principal_id=context.principal.profile.user_id, key=inner_key
+                principal_id=context.principal.idempotency_principal_id, key=inner_key
             )
         if replay is not None:
             outcome = tool.execute(effective, arguments)
@@ -259,12 +280,21 @@ class InvokeAgentTool:
         try:
             claimed = self._confirm_tokens.claim(
                 raw_token=envelope.confirm_token,
-                organization_id=context.principal.profile.organization_id,
+                organization_id=context.principal.organization_id,
                 tool=tool.name,
                 arguments_hash=arguments_hash,
                 preview_hash=_strip_prefix(envelope.preview_hash),
-                agent_token_id=context.principal.token.id,
-                subject_user_id=context.principal.profile.user_id,
+                agent_token_id=(
+                    context.principal.token.id if context.principal.kind == "agent" else None
+                ),
+                offer_token_hash=(
+                    context.principal.offer_token_hash
+                    if context.principal.kind == "offer_token"
+                    else None
+                ),
+                subject_user_id=(
+                    context.principal.profile.user_id if context.principal.kind == "agent" else None
+                ),
             )
         except ApplicationError as error:
             self._audit(
@@ -343,15 +373,28 @@ class InvokeAgentTool:
         error_code: str | None = None,
     ) -> dict[str, Any]:
         now = self._clock.now()
+        principal = context.principal
+        is_agent = principal.kind == "agent"
+        actor_user_id = principal.profile.user_id if is_agent else None
+        actor_role = principal.profile.primary_role_code if is_agent else None
+        state: dict[str, Any] = {
+            "tool": tool.name,
+            "tool_version": tool.version,
+            "agent_call_id": str(context.agent_call_id),
+            **(extra or {}),
+        }
+        if not is_agent:
+            state["public_token"] = True
+            state["offer_id"] = str(principal.offer_id)
         with self._uow_factory() as uow:
             record = AuditRecord(
-                organization_id=context.principal.profile.organization_id,
+                organization_id=principal.organization_id,
                 action=action,
                 entity_type=outcome.entity_type or "agent_tool",
                 actor_type="agent",
-                agent_token_id=context.principal.token.id,
-                on_behalf_of_user_id=context.principal.profile.user_id,
-                actor_role=context.principal.profile.primary_role_code,
+                agent_token_id=principal.token.id if is_agent else None,
+                on_behalf_of_user_id=actor_user_id,
+                actor_role=actor_role,
                 occurred_at=now,
                 entity_id=outcome.entity_id,
                 request_id=context.request_id,
@@ -359,12 +402,7 @@ class InvokeAgentTool:
                 trace_id=outcome.trace_id,
                 outcome="success" if success else "error",
                 error_code=error_code,
-                after_state={
-                    "tool": tool.name,
-                    "tool_version": tool.version,
-                    "agent_call_id": str(context.agent_call_id),
-                    **(extra or {}),
-                },
+                after_state=state,
             )
             entry = uow.audit.append(record)
             uow.commit()
@@ -375,15 +413,17 @@ class InvokeAgentTool:
             tool_version=tool.version,
             agent_call_id=str(context.agent_call_id),
             correlation_id=str(context.correlation_id) if context.correlation_id else None,
-            agent_token_id=str(context.principal.token.id),
+            principal_kind=principal.kind,
+            agent_token_id=str(principal.token.id) if is_agent else None,
+            offer_id=str(principal.offer_id) if not is_agent else None,
             outcome=record.outcome,
         )
         return {
             "audit_id": str(record.id),
             "hash": entry.entry_hash,
             "recorded_at": now.isoformat(),
-            "actor_user_id": str(context.principal.profile.user_id),
-            "actor_role": context.principal.profile.primary_role_code,
+            "actor_user_id": str(actor_user_id) if actor_user_id else None,
+            "actor_role": actor_role,
             "action": action,
             "entity_type": record.entity_type,
             "outcome": record.outcome,

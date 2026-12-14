@@ -22,6 +22,7 @@ from staffloop.application.agent_tools.export_payroll import ExportPayrollTool
 from staffloop.application.agent_tools.export_tokens import ExportTokenService
 from staffloop.application.agent_tools.get_balance import GetBalanceTool
 from staffloop.application.agent_tools.hiring_tools import (
+    AcceptOfferTool,
     MakeOfferTool,
     ScheduleInterviewTool,
     SubmitScorecardTool,
@@ -247,6 +248,16 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             )
         )
     app.state.catalogs = CatalogSet.load()
+    if app.state.uow_factory is not None and app.state.hiring_documents is not None:
+        app.state.agent_tools.register(
+            AcceptOfferTool(
+                app.state.uow_factory,
+                clock=tool_clock,
+                calendars=load_holiday_calendar,
+                documents=app.state.hiring_documents,
+                catalogs=app.state.catalogs,
+            )
+        )
     if engine is not None:
         app.state.demo_reset = _DemoResetAdapter(engine)
     else:

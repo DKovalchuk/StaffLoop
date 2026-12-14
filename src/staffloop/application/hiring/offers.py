@@ -41,7 +41,7 @@ from staffloop.domain.documents_notifications.document import (
     DocumentTemplate,
 )
 from staffloop.domain.hiring.candidate import Candidate, CandidateStatus, interview_summary
-from staffloop.domain.hiring.offer import Offer, add_months
+from staffloop.domain.hiring.offer import Offer, OfferStatus, add_months
 from staffloop.domain.hiring.onboarding import ONBOARDING_CHECKLIST, OnboardingTask
 from staffloop.domain.hiring.requisition import Requisition
 from staffloop.domain.people.contract import ContractTerm, EmploymentContract
@@ -387,10 +387,54 @@ class AcceptOffer(HiringUseCase):
         super().__init__(uow_factory, clock=clock)
         self._documents = documents
 
+    def preview(
+        self,
+        *,
+        offer_token_hash: str,
+        full_name: str,
+        consent: bool,
+    ) -> dict[str, Any]:
+        now = self._now()
+        with self._uow_factory() as uow:
+            offer = uow.offers.get_by_token_hash(offer_token_hash)
+            if offer is None:
+                raise ApplicationError("offer_token_invalid", status=401)
+            if offer.status in {OfferStatus.ACCEPTED, OfferStatus.DECLINED}:
+                raise ApplicationError("offer_already_accepted", status=409)
+            if offer.status is OfferStatus.EXPIRED or offer.is_expired(now=now):
+                raise ApplicationError("offer_expired", status=410)
+            if offer.status is not OfferStatus.SENT:
+                raise ApplicationError("state_conflict", status=409)
+            if not consent:
+                raise ApplicationError("validation_failed", status=422)
+            candidate = uow.candidates.get(offer.candidate_id)
+            if candidate is None:
+                raise ApplicationError("not_found", status=404)
+            expected_name = _normalise_name(f"{candidate.first_name} {candidate.last_name}")
+            if _normalise_name(full_name) != expected_name:
+                raise ApplicationError("validation_failed", status=422)
+            if offer.position_id is None:
+                raise ApplicationError("not_eligible", status=422)
+            return {
+                "offer_id": str(offer.id),
+                "candidate_id": str(candidate.id),
+                "candidate_full_name": f"{candidate.first_name} {candidate.last_name}",
+                "start_date": offer.start_date.isoformat(),
+                "position_id": str(offer.position_id),
+                "employee_preview": {
+                    "status": "active",
+                    "org_unit_id": str(offer.org_unit_id),
+                },
+                "onboarding_task_titles": [task.key for task in ONBOARDING_CHECKLIST],
+                "documents": [],
+                "warnings": [],
+            }
+
     def execute(
         self,
         *,
-        token: str,
+        token: str | None = None,
+        offer_token_hash: str | None = None,
         full_name: str,
         consent: bool,
         locale: str,
@@ -401,8 +445,12 @@ class AcceptOffer(HiringUseCase):
         request_id: str | None = None,
     ) -> HiringMutation:
         now = self._now()
+        if offer_token_hash is None:
+            if token is None:
+                raise ApplicationError("offer_token_invalid", status=401)
+            offer_token_hash = token_hash(token)
         with self._uow_factory() as uow:
-            offer = uow.offers.get_by_token_hash(token_hash(token))
+            offer = uow.offers.get_by_token_hash(offer_token_hash)
             if offer is None:
                 raise ApplicationError("offer_token_invalid", status=401)
             principal_id = offer.candidate_id
@@ -443,6 +491,8 @@ class AcceptOffer(HiringUseCase):
                     self._publish(uow, offer, organization_id=offer.organization_id)
                     uow.commit()
                 raise ApplicationError("offer_expired", status=410)
+            if offer.status is not OfferStatus.SENT:
+                raise ApplicationError("state_conflict", status=409)
             if not consent:
                 raise ApplicationError("validation_failed", status=422)
             candidate = uow.candidates.get(offer.candidate_id)
