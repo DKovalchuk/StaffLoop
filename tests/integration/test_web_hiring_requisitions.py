@@ -129,7 +129,9 @@ def test_hr_and_director_see_the_requisitions_board(seeded: MigratedDb) -> None:
         director_page = client.get("/hr/requisitions?lang=en")
         assert director_page.status_code == 200, director_page.text
         assert "Hiring requisitions" in director_page.text
-        assert 'data-testid="requisition-step1"' in director_page.text
+        assert 'id="requisitions-list"' in director_page.text
+        create_page = client.get("/hr/requisitions?view=create&lang=en")
+        assert 'data-testid="requisition-step1"' in create_page.text
         assert re.search(
             r'<a[^>]+href="/hr/requisitions"[^>]+aria-current="page"', director_page.text
         )

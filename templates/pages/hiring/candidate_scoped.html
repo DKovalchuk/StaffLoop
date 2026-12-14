@@ -2,7 +2,7 @@
 {% from "components/icon.html" import icon %}
 {% block title %}{{ candidate.first_name }} {{ candidate.last_name }} · {{ t("hiring.scorecard.title") }}{% endblock %}
 {% block content %}
-<div id="candidate-scoped" data-testid="candidate-scoped">
+<div id="candidate-scoped" class="page-stack" data-testid="candidate-scoped">
   <div class="page-head">
     <div>
       <p class="eyebrow">{{ t("hiring.scorecard.title") }}</p>

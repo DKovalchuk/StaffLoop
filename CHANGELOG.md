@@ -19,6 +19,13 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- UI/UX pass: the page stack now owns section rhythm; the authenticated shell has a native
+  grouped mobile menu; `/me/requests` separates history from focused leave/sick/resignation
+  views; `/hr/requisitions` and `/hr/candidates` separate list/create/detail views and stack
+  candidate stages; `/hr/offboarding` focuses a selected case and discloses one actionable
+  task form; Tier-1 demo actions are no longer rendered as dead controls; demo indicators are
+  consolidated. New allow-listed `view` presentation state is recorded in `SPEC/05_UI.md`
+  (`SPEC_VERSION` 1.8.17).
 - Release evidence (T14f): `make verify-full` from a clean checkout is recorded in the
   `R-0.1.0` release checkpoint; CP5 is closed, T14/T17 are marked complete and the SPEC/00
   and SPEC/09 notes match the merged slices. The release tag and publication remain with the
@@ -547,4 +554,3 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   data; delegation role/org scope and ambiguity are enforced; sick split requires the start
   year; alternatives carry `NO_VALID_ALTERNATIVE`/`BALANCE_INSUFFICIENT` reasons and a
   dimension-tested ranking. SPEC_VERSION `1.3.4`.
-

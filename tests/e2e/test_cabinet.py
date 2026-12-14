@@ -26,11 +26,11 @@ def test_cabinet_renders_identity_and_balances(page: Page) -> None:
     expect(page.locator(".balance").filter(has_text="Больничный")).to_contain_text("0")
 
 
-def test_cabinet_renders_empty_upcoming_and_document_states(page: Page) -> None:
+def test_cabinet_renders_empty_upcoming_state(page: Page) -> None:
     login_as(page, "Tatiana Lupu")
     expect(page.locator("#upcoming")).to_contain_text("Ближайших отсутствий нет")
     expect(page.locator("#upcoming")).to_contain_text("Создайте заявку на отпуск")
-    expect(page.locator("#pending-docs")).to_contain_text("Подписывать пока нечего")
+    expect(page.locator("#pending-docs")).to_have_count(0)
 
 
 def test_cabinet_shows_request_summary_and_full_count(page: Page) -> None:
@@ -46,29 +46,30 @@ def test_cabinet_shows_request_summary_and_full_count(page: Page) -> None:
 def test_cabinet_quick_actions_navigate_to_requests(page: Page) -> None:
     login_as(page, "Cristina Borta")
     page.locator("#quick-actions").get_by_role("link", name="Запросить отпуск").click()
-    expect(page).to_have_url(re.compile(r"/me/requests#new"))
+    expect(page).to_have_url(re.compile(r"/me/requests\?view=leave"))
     expect(page.locator("#new")).to_be_visible()
+    expect(page.locator("#requests-list")).to_have_count(0)
     goto(page, "/me")
     page.locator("#quick-actions").get_by_role("link", name="Сообщить о больничном").click()
-    expect(page).to_have_url(re.compile(r"/me/requests#sick"))
+    expect(page).to_have_url(re.compile(r"/me/requests\?view=sick"))
     expect(page.locator("#sick")).to_be_visible()
 
 
-def test_cabinet_offline_nl_box_explains_structured_fallback(page: Page) -> None:
+def test_cabinet_has_no_mock_controls(page: Page) -> None:
     login_as(page, "Cristina Borta")
-    nl = page.locator(".nl-box")
-    expect(nl).to_contain_text("Разбор свободного текста недоступен")
-    expect(nl).to_contain_text("Структурированная форма проведёт ту же проверку политики")
-    expect(nl.get_by_role("link", name="Открыть форму")).to_be_visible()
+    expect(page.locator("button[disabled]")).to_have_count(0)
+    expect(page.locator(".chip--mock")).to_have_count(0)
 
 
 def test_owner_cabinet_has_no_employee_regions(page: Page) -> None:
     login_as(page, "Elena Popescu")
+    expect(page.locator(".identity__notice")).to_have_count(1)
     expect(page.locator(".identity__notice")).to_contain_text(
         "У этой учётной записи нет карточки сотрудника"
     )
     expect(page.locator("#balance")).to_have_count(0)
     expect(page.locator("#quick-actions")).to_have_count(0)
+    expect(page.get_by_role("link", name="Запросить отпуск")).to_have_count(0)
     expect(
         page.get_by_role("navigation", name="Основная навигация").get_by_role(
             "link", name="Мои заявки"

@@ -381,7 +381,7 @@ def test_empty_board_renders_one_placeholder_per_column(seeded: MigratedDb) -> N
     for status in STATUSES:
         assert f'data-testid="candidate-column-{status}"' in page.text
     assert page.text.count("No candidates") == 8
-    assert page.text.count("New candidate") == 9
+    assert page.text.count("New candidate") == 1
 
 
 def test_board_renders_in_all_locales(seeded: MigratedDb) -> None:

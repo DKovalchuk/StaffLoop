@@ -30,5 +30,11 @@
     </table>
   </div>
 {% else %}
-  {{ empty_state(t("requests.list.empty"), t("requests.list.empty_hint"), "#new", t("requests.new"), "file") }}
+  {{ empty_state(
+       t("requests.list.empty"),
+       t("requests.list.empty_hint"),
+       "/me/requests?view=leave" if can_request else None,
+       t("requests.new") if can_request else None,
+       "file"
+     ) }}
 {% endif %}

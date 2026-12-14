@@ -32,7 +32,7 @@ def test_romanian_cabinet_and_navigation(page: Page) -> None:
 def test_english_requests_and_calendar(page: Page) -> None:
     login_as(page, "Cristina Borta")
     switch_locale(page, "en")
-    page.goto(f"{_base_url()}/me/requests")
+    page.goto(f"{_base_url()}/me/requests?view=leave")
     expect(page.locator("h1")).to_have_text("My requests")
     expect(page.get_by_role("button", name="Check and submit")).to_be_visible()
     page.goto(f"{_base_url()}/me/calendar")

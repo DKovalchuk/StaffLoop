@@ -15,12 +15,13 @@
     {% endfor %}
   </div>
 
-  <div class="case-columns">
+  <div class="candidate-stages">
     {% for column in columns %}{% include "partials/hiring/candidate_column.html" %}{% endfor %}
   </div>
 
   {% if show_rejected %}
-    <section class="card" data-testid="candidate-column-rejected" aria-labelledby="candidate-rejected-title">
+    <section class="card" data-testid="candidate-column-rejected" aria-labelledby="candidate-rejected-title"
+             {% if not rejected["items"] and status_filter != "rejected" %}hidden{% endif %}>
       <div class="card__head">
         <h2 id="candidate-rejected-title" class="card__title">
           <a class="link" href="/hr/candidates?status=rejected"
@@ -30,12 +31,11 @@
         <span class="chip chip--neutral" data-testid="candidate-count-rejected">{{ rejected.count }}</span>
       </div>
       {% if rejected["items"] %}
-        <div class="case-columns">
+        <div class="candidate-cards">
           {% for item in rejected["items"] %}{% include "partials/hiring/candidate_card.html" %}{% endfor %}
         </div>
       {% else %}
         <p class="empty__hint">{{ t("hiring.candidates.column_empty") }}</p>
-        <a class="btn btn--secondary btn--small" href="#candidate-form">{{ t("hiring.candidates.create") }}</a>
       {% endif %}
     </section>
   {% endif %}

@@ -107,7 +107,7 @@ def test_cabinet_renders_balances_and_empty_upcoming_state(seeded: MigratedDb) -
     assert "Ежегодный отпуск" in body
     assert "Осталось 14 дней" in body
     assert "Ближайших отсутствий нет" in body
-    assert "Подписывать пока нечего" in body
+    assert 'id="pending-docs"' not in body
     assert 'aria-current="page"' in body
 
 
@@ -235,16 +235,23 @@ def test_cabinet_html_does_not_leak_raw_translation_keys(seeded: MigratedDb) -> 
     assert "cabinet." not in body
 
 
-def test_requests_page_renders_the_wizard_and_sick_form(seeded: MigratedDb) -> None:
+def test_requests_page_separates_history_and_creation_views(seeded: MigratedDb) -> None:
     with web_client(seeded) as client:
         login(client, EMPLOYEE)
         response = client.get("/me/requests")
+        leave_view = client.get("/me/requests?view=leave")
+        sick_view = client.get("/me/requests?view=sick")
     assert response.status_code == 200
-    assert "Запросить отпуск" in response.text
-    assert "Сообщить о больничном" in response.text
-    assert 'name="_csrf"' in response.text
-    assert 'name="_idempotency_key"' in response.text
     assert 'id="requests-list"' in response.text
+    assert 'id="new"' not in response.text
+    assert leave_view.status_code == 200
+    assert "Запросить отпуск" in leave_view.text
+    assert 'id="new"' in leave_view.text
+    assert 'name="_csrf"' in leave_view.text
+    assert 'name="_idempotency_key"' in leave_view.text
+    assert sick_view.status_code == 200
+    assert "Сообщить о больничном" in sick_view.text
+    assert 'id="sick"' in sick_view.text
 
 
 def _leave_form(client: TestClient, **overrides: str) -> dict[str, str]:
@@ -835,7 +842,7 @@ def test_workspace_pages_render_mock_sections_for_an_employee(seeded: MigratedDb
     assert profile.status_code == 200
     assert "Мой профиль" in profile.text
     assert "cristina.borta@example.invalid" in profile.text
-    assert "banner--mock" in profile.text
+    assert 'data-mock="true"' not in profile.text
     assert directory.status_code == 200
     assert "Olga Bejan" in directory.text
     assert "Victor Spinei" not in directory.text
@@ -882,7 +889,7 @@ def test_overview_has_grouped_sidebar_and_mock_banner(seeded: MigratedDb) -> Non
     assert response.status_code == 200
     assert "Рабочее пространство" in response.text
     assert "Развитие и оплата" in response.text
-    assert "banner--mock" in response.text
+    assert 'id="quick-actions"' in response.text
     assert response.text.count('id="requests-summary"') == 1
     assert response.text.count('id="upcoming"') == 1
 

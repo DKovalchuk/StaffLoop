@@ -36,6 +36,9 @@ def restored_seed(page: Page):
 def _complete_task(page: Page, task_id: str, note: str) -> None:
     task = _task(page, task_id)
     expect(task).to_be_visible()
+    disclosure = task.locator("details.task-disclosure")
+    if disclosure.count() and disclosure.get_attribute("open") is None:
+        disclosure.locator("summary").click()
     task.locator('select[name="evidence_kind"]').select_option("note")
     task.locator('textarea[name="evidence_note"]').fill(note)
     task.get_by_role("button", name="Завершить задачу").click()
@@ -89,7 +92,7 @@ def test_employee_cannot_open_the_offboarding_board(page: Page) -> None:
 
 def test_employee_resignation_form_creates_a_visible_case(page: Page, restored_seed: None) -> None:
     login_as(page, "Cristina Borta")
-    goto(page, "/me/requests")
+    goto(page, "/me/requests?view=resignation")
     form = page.locator('[data-testid="resignation-form"]')
     expect(form).to_be_visible()
     expect(page.get_by_role("heading", name="Подать заявление об увольнении")).to_be_visible()

@@ -14,7 +14,7 @@
     <p class="muted">{{ t("calendar.day_empty") }}</p>
   {% endif %}
   <div class="calendar-panel__actions">
-    <a class="btn btn--secondary btn--small" href="/me/requests#new">{{ icon("plus", 14) }} {{ t("calendar.create_request") }}</a>
+    <a class="btn btn--secondary btn--small" href="/me/requests?view=leave">{{ icon("plus", 14) }} {{ t("calendar.create_request") }}</a>
     <a class="link link--quiet" href="/me/calendar?month={{ month_param }}">{{ t("calendar.close_day") }}</a>
   </div>
 {% else %}

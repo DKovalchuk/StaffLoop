@@ -1,6 +1,7 @@
 {% from "components/icon.html" import icon %}
 {% from "components/ui.html" import task_status %}
 
+{% set disclosure_state = namespace(opened=false) %}
 {% for task in tasks %}
   <article class="task-row" data-testid="task-{{ task.id }}">
     <div class="task-row__head">
@@ -21,7 +22,9 @@
     </div>
 
     {% if task.can_complete %}
-      <form class="stack task-form" method="post"
+      <details class="task-disclosure"{% if open_task_id == task.id|string %}{% set disclosure_state.opened = true %} open{% elif not disclosure_state.opened and not open_task_id %}{% set disclosure_state.opened = true %} open{% endif %}>
+        <summary class="btn btn--secondary btn--small">{{ t("offboarding.case.complete") }}</summary>
+        <form class="stack task-form" method="post"
             action="/hr/offboarding/{{ case_item.id }}/tasks/{{ task.id }}/complete"
             hx-post="/hr/offboarding/{{ case_item.id }}/tasks/{{ task.id }}/complete"
             hx-target="#offboarding-board" hx-swap="outerHTML"
@@ -48,7 +51,8 @@
           <textarea class="textarea" id="evidence-note-{{ task.id }}" name="evidence_note" rows="2" maxlength="2000"></textarea>
         </div>
         <button class="btn btn--primary btn--small" type="submit">{{ t("offboarding.case.complete") }}</button>
-      </form>
+        </form>
+      </details>
     {% elif task.status == "done" %}
       <p class="field__hint">
         {{ t("offboarding.case.completed_at") }}

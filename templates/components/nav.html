@@ -1,0 +1,18 @@
+{% from "components/icon.html" import icon %}
+
+{% macro render_nav(nav_groups, active, t, modifier="") -%}
+<nav class="sidebar{% if modifier %} {{ modifier }}{% endif %}" aria-label="{{ t('nav.primary') }}">
+  {% for group in nav_groups %}
+    <div class="sidebar__group">
+      <p class="sidebar__label">{{ t(group["key"]) }}</p>
+      {% for item in group["items"] %}
+        <a class="sidebar__link{% if active == item.href %} is-active{% endif %}" href="{{ item.href }}"
+           {% if active == item.href %}aria-current="page"{% endif %}>
+          {{ icon(item.icon, 18) }}<span>{{ t(item.key) }}</span>
+          {% if item.badge %}<span class="nav__badge">{{ item.badge }}</span>{% endif %}
+        </a>
+      {% endfor %}
+    </div>
+  {% endfor %}
+</nav>
+{%- endmacro %}

@@ -1,9 +1,12 @@
 {% from "components/icon.html" import icon %}
 {% from "components/ui.html" import empty_state, offboarding_status %}
 
-<div id="offboarding-board">
+<div id="offboarding-board" class="page-stack">
   <div class="page-head">
     <div>
+      {% if selected %}
+        <a class="back-link" href="/hr/offboarding">{{ icon("arrow-left", 15) }} {{ t("common.action.back") }}</a>
+      {% endif %}
       <p class="eyebrow">{{ t("offboarding.eyebrow") }}</p>
       <h1 class="page-title">{{ t("offboarding.title") }}</h1>
       <p class="page-lead">{{ t("offboarding.subtitle") }}</p>
@@ -19,7 +22,8 @@
   {% endif %}
 
   {% if board.can_view_all %}
-    <form class="filters" method="get" action="/hr/offboarding" data-testid="offboarding-filter">
+    {% if not selected %}
+    <form class="toolbar filters" method="get" action="/hr/offboarding" data-testid="offboarding-filter">
       <label class="field field--inline">
         <span class="field__label">{{ t("offboarding.filter.status") }}</span>
         <select class="select" name="status">
@@ -67,6 +71,7 @@
         {{ empty_state(t("offboarding.list.empty"), t("offboarding.list.empty_hint"), icon_name="exit") }}
       {% endif %}
     </section>
+    {% endif %}
 
     {% if selected %}
       {% include "partials/offboarding/case.html" %}

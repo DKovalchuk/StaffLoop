@@ -2,21 +2,30 @@
 {% from "components/icon.html" import icon %}
 {% block title %}{{ t("hiring.title") }}{% endblock %}
 {% block content %}
-<div id="requisitions-board">
+<div id="requisitions-board" class="page-stack">
   <div class="page-head">
     <div>
+      {% if view == "create" %}
+        <a class="back-link" href="/hr/requisitions">{{ icon("arrow-left", 15) }} {{ t("common.action.back") }}</a>
+      {% endif %}
       <p class="eyebrow">{{ t("hiring.eyebrow") }}</p>
       <h1 class="page-title">{{ t("hiring.title") }}</h1>
       <p class="page-lead">{{ t("hiring.subtitle") }}</p>
     </div>
-    <a class="btn btn--primary" href="#requisition-wizard">{{ icon("plus", 16) }}<span>{{ t("hiring.create") }}</span></a>
+    <div class="page-actions">
+      {% if view == "list" %}
+        <a class="btn btn--primary" href="/hr/requisitions?view=create">{{ icon("plus", 16) }}<span>{{ t("hiring.create") }}</span></a>
+      {% endif %}
+    </div>
   </div>
 
-  {% include "partials/hiring/requisition_list.html" %}
+  {% if view == "list" %}
+    {% include "partials/hiring/requisition_list.html" %}
+  {% endif %}
 
-  {% if wizard_step == 2 %}
+  {% if view == "create" and wizard_step == 2 %}
     {% include "partials/hiring/requisition_step2.html" %}
-  {% else %}
+  {% elif view == "create" %}
     {% include "partials/hiring/requisition_step1.html" %}
   {% endif %}
 </div>

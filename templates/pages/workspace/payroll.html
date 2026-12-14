@@ -3,7 +3,6 @@
 {% from "components/ws.html" import mock_badge, mock_button, page_head, stat with context %}
 {% block title %}{{ t("payroll.title") }}{% endblock %}
 {% block content %}
-{% include "partials/workspace/mock_banner.html" %}
 {{ page_head(t("payroll.eyebrow"), t("payroll.title"), t("payroll.subtitle")) }}
 
 <div class="ws-stats">
@@ -16,12 +15,11 @@
 <section class="card" aria-labelledby="payslips-title">
   <div class="card__head">
     <h2 id="payslips-title" class="card__title">{{ t("payroll.payslips") }}</h2>
-    {{ mock_badge() }}
   </div>
   <div class="table-wrap">
     <table class="table">
       <caption class="visually-hidden">{{ t("payroll.payslips") }}</caption>
-      <thead><tr><th scope="col">{{ t("payroll.period") }}</th><th scope="col">{{ t("payroll.gross") }}</th><th scope="col">{{ t("payroll.net") }}</th><th scope="col">{{ t("payroll.status") }}</th><th scope="col">{{ t("payroll.action") }}</th></tr></thead>
+      <thead><tr><th scope="col">{{ t("payroll.period") }}</th><th scope="col">{{ t("payroll.gross") }}</th><th scope="col">{{ t("payroll.net") }}</th><th scope="col">{{ t("payroll.status") }}</th></tr></thead>
       <tbody>
         {% for slip in payslips %}
           <tr>
@@ -29,7 +27,6 @@
             <td>{{ fmt.money(slip.gross) }}</td>
             <td>{{ fmt.money(slip.net) }}</td>
             <td><span class="chip chip--success">{{ t("payroll.paid") }}</span></td>
-            <td>{{ mock_button(t("payroll.download"), "download", "btn btn--ghost btn--small") }}</td>
           </tr>
         {% endfor %}
       </tbody>
@@ -38,15 +35,14 @@
   <p class="field__hint">{{ t("payroll.disclaimer") }}</p>
 </section>
 
-<div class="ws-grid ws-grid--two">
+<div class="page-grid page-grid--sidebar">
   <section class="card" aria-labelledby="review-title">
     <div class="card__head"><h2 id="review-title" class="card__title">{{ t("payroll.next_review") }}</h2>{{ icon("star", 18) }}</div>
     <p class="ws-stat__value">{{ fmt.date_long(person.next_review) }}</p>
     <p class="muted">{{ t("payroll.next_review_hint") }}</p>
-    {{ mock_button(t("payroll.prepare"), "document") }}
   </section>
   <section class="card" aria-labelledby="benefits-title">
-    <div class="card__head"><h2 id="benefits-title" class="card__title">{{ t("payroll.benefits") }}</h2>{{ mock_badge() }}</div>
+    <div class="card__head"><h2 id="benefits-title" class="card__title">{{ t("payroll.benefits") }}</h2></div>
     <ul class="ws-list">
       <li>{{ icon("check", 15) }} {{ t("payroll.benefit.medical") }}</li>
       <li>{{ icon("check", 15) }} {{ t("payroll.benefit.learning") }}</li>

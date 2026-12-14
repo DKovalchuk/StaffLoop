@@ -1,139 +1,181 @@
 {% from "components/icon.html" import icon %}
-{% from "components/ui.html" import request_status, empty_state, offboarding_status %}
+{% from "components/ui.html" import request_status, offboarding_status %}
 
 <div class="page-head">
   <div>
+    {% if view != "history" %}
+      <a class="back-link" href="/me/requests">{{ icon("arrow-left", 15) }} {{ t("common.action.back") }}</a>
+    {% endif %}
     <p class="eyebrow">{{ t("requests.title") }}</p>
     <h1 class="page-title">{{ t("requests.title") }}</h1>
     <p class="page-lead">{{ t("requests.subtitle") }}</p>
   </div>
   <div class="page-actions">
     <a class="btn btn--ghost" href="/me/calendar">{{ icon("calendar", 17) }}<span>{{ t("nav.calendar") }}</span></a>
-    <a class="btn btn--primary" href="#new">{{ icon("plus", 17) }}<span>{{ t("requests.new") }}</span></a>
+    {% if view == "history" and can_request %}
+      <a class="btn btn--primary" href="/me/requests?view=leave">{{ icon("plus", 17) }}<span>{{ t("requests.new") }}</span></a>
+    {% endif %}
   </div>
 </div>
 
-{% if result %}
-  <section id="request-result" class="card result-card" aria-labelledby="result-title">
-    <div class="card__head">
-      <h2 id="result-title" class="card__title">{{ t("requests.result.title") }}</h2>
-      {{ request_status(result.request.status, t) }}
+{% if view == "history" %}
+  {% if not can_request %}
+    <div class="alert alert--warning" role="status">
+      <span class="alert__icon">{{ icon("user", 18) }}</span>
+      <div>
+        <p class="alert__title">{% if has_employee %}{{ t("requests.no_self_service") }}{% else %}{{ t("requests.no_employee") }}{% endif %}</p>
+        <p class="alert__text">{% if has_employee %}{{ t("requests.no_self_service_hint") }}{% else %}{{ t("requests.no_employee_hint") }}{% endif %}</p>
+      </div>
     </div>
-    {% if result_reason %}<p class="card__meta">{{ result_reason }}</p>{% endif %}
-    <div class="result-grid">
-      <dl class="result-meta">
-        <div><dt>{{ t("requests.table.id") }}</dt><dd><code>{{ result.request.request_no }}</code></dd></div>
-        <div><dt>{{ t("requests.table.type") }}</dt><dd>{% if result.request.absence_type %}{{ t("absence_type." ~ result.request.absence_type) }}{% else %}{{ t("requests.type.leave") }}{% endif %}</dd></div>
-        <div><dt>{{ t("requests.table.dates") }}</dt><dd>{% if result.request.starts_on and result.request.ends_on %}{{ fmt.date_range(result.request.starts_on, result.request.ends_on) }}{% else %}—{% endif %}</dd></div>
-        <div><dt>{{ t("requests.table.days") }}</dt><dd>{{ fmt.days(result.request.days_count or 0) }}</dd></div>
-      </dl>
-      {% if result.trace and result.trace.alternatives and result.trace.alternatives["items"] %}
-        <div class="result-alternatives">
-          <p class="result-label">{{ t("requests.alternatives.title") }}</p>
-          {% include "partials/requests/alternatives.html" %}
+  {% endif %}
+  {% if result %}
+    <section id="request-result" class="card result-card" aria-labelledby="result-title">
+      <div class="card__head">
+        <h2 id="result-title" class="card__title">{{ t("requests.result.title") }}</h2>
+        {{ request_status(result.request.status, t) }}
+      </div>
+      {% if result_reason %}<p class="card__meta">{{ result_reason }}</p>{% endif %}
+      <div class="result-grid">
+        <dl class="result-meta">
+          <div><dt>{{ t("requests.table.id") }}</dt><dd><code>{{ result.request.request_no }}</code></dd></div>
+          <div><dt>{{ t("requests.table.type") }}</dt><dd>{% if result.request.absence_type %}{{ t("absence_type." ~ result.request.absence_type) }}{% else %}{{ t("requests.type.leave") }}{% endif %}</dd></div>
+          <div><dt>{{ t("requests.table.dates") }}</dt><dd>{% if result.request.starts_on and result.request.ends_on %}{{ fmt.date_range(result.request.starts_on, result.request.ends_on) }}{% else %}—{% endif %}</dd></div>
+          <div><dt>{{ t("requests.table.days") }}</dt><dd>{{ fmt.days(result.request.days_count or 0) }}</dd></div>
+        </dl>
+        {% if result.trace and result.trace.alternatives and result.trace.alternatives["items"] %}
+          <div class="result-alternatives">
+            <p class="result-label">{{ t("requests.alternatives.title") }}</p>
+            {% include "partials/requests/alternatives.html" %}
+          </div>
+        {% endif %}
+      </div>
+      {% if result.absence and result.absence.pay_split %}
+        <div class="split">
+          <p class="result-label">{{ t("requests.sick.split") }}</p>
+          <div class="split-grid">
+            <div><span class="split-value">{{ result.absence.pay_split.employer_days }}</span><span class="split-label">{{ t("requests.sick.employer") }}</span></div>
+            <div><span class="split-value">{{ result.absence.pay_split.cnas_days }}</span><span class="split-label">{{ t("requests.sick.cnas") }}</span></div>
+            <div><span class="split-value">{{ result.absence.pay_split.cap_days }}</span><span class="split-label">{{ t("requests.sick.cap") }}</span></div>
+          </div>
         </div>
       {% endif %}
+      <div class="result-actions">
+        <a class="btn btn--secondary btn--small" href="/requests/{{ result.request.id }}/trace">{{ t("requests.result.trace") }}</a>
+        <a class="btn btn--ghost btn--small" href="/me/requests">{{ t("requests.result.close") }}</a>
+      </div>
+    </section>
+  {% endif %}
+
+  {% if resignation_case %}
+    <section id="resignation-result" class="card result-card" data-testid="resignation-result" aria-labelledby="resignation-result-title">
+      <div class="card__head">
+        <h2 id="resignation-result-title" class="card__title">{{ t("resignation.result.title") }}</h2>
+        {{ offboarding_status(resignation_case.status, t) }}
+      </div>
+      <div class="result-grid">
+        <dl class="result-meta">
+          <div><dt>{{ t("resignation.result.notice") }}</dt><dd>{{ resignation_case.notice.notice_days }}</dd></div>
+          <div><dt>{{ t("resignation.result.last_day") }}</dt><dd>{{ fmt.date_long(resignation_case.last_working_day) }}</dd></div>
+          <div><dt>{{ t("resignation.result.compensation") }}</dt><dd>{{ fmt.decimal(resignation_case.compensation.unused_leave_days) }}</dd></div>
+          {% if resignation_case.withdrawal_deadline %}
+            <div><dt>{{ t("offboarding.case.withdrawal_deadline") }}</dt><dd>{{ fmt.date_long(resignation_case.withdrawal_deadline) }}</dd></div>
+          {% endif %}
+        </dl>
+      </div>
+      <p class="field__hint">{{ t("resignation.result.withdrawal") }}</p>
+      {% if resignation_case.status == "cancelled" %}
+        <div class="alert alert--warning" role="status"><div><p class="alert__text">{{ t("offboarding.case.cancelled_note") }}</p></div></div>
+      {% elif resignation_case.status in ("terminated", "archived") %}
+        <div class="alert alert--success" role="status"><div><p class="alert__text">{{ t("offboarding.case.archived_note") }}</p></div></div>
+      {% endif %}
+    </section>
+  {% endif %}
+
+  <section id="requests-list" class="card" aria-labelledby="list-title">
+    <div class="card__head">
+      <h2 id="list-title" class="card__title">{{ t("requests.list.title") }}</h2>
     </div>
-    {% if result.absence and result.absence.pay_split %}
-      <div class="split">
-        <p class="result-label">{{ t("requests.sick.split") }}</p>
-        <div class="split-grid">
-          <div><span class="split-value">{{ result.absence.pay_split.employer_days }}</span><span class="split-label">{{ t("requests.sick.employer") }}</span></div>
-          <div><span class="split-value">{{ result.absence.pay_split.cnas_days }}</span><span class="split-label">{{ t("requests.sick.cnas") }}</span></div>
-          <div><span class="split-value">{{ result.absence.pay_split.cap_days }}</span><span class="split-label">{{ t("requests.sick.cap") }}</span></div>
+    <form class="toolbar requests-toolbar" method="get" action="/me/requests">
+      <div class="field">
+        <label class="field__label" for="filter-status">{{ t("requests.table.status") }}</label>
+        <select id="filter-status" name="status" class="select select--compact">
+          <option value="">{{ t("common.filter.all") }}</option>
+          {% for status in ("pending_manager", "pending_director", "auto_approved", "approved", "rejected", "recorded", "cancelled", "vetoed") %}
+            <option value="{{ status }}" {% if request.query_params.get("status") == status %}selected{% endif %}>{{ t("status.request." ~ status) }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="field">
+        <label class="field__label" for="filter-type">{{ t("requests.table.type") }}</label>
+        <select id="filter-type" name="absence_type" class="select select--compact">
+          <option value="">{{ t("common.filter.all_types") }}</option>
+          {% for code in leave_types %}
+            <option value="{{ code }}" {% if request.query_params.get("absence_type") == code %}selected{% endif %}>{{ t("absence_type." ~ code) }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="toolbar__actions">
+        <button class="btn btn--secondary btn--small" type="submit">{{ t("common.action.apply") }}</button>
+        <a class="btn btn--ghost btn--small" href="/me/requests">{{ t("common.action.reset") }}</a>
+      </div>
+    </form>
+    {% include "partials/requests/list.html" %}
+  </section>
+{% else %}
+  {% if can_request %}
+    <nav class="view-tabs" aria-label="{{ t("requests.new") }}">
+      <a class="view-tab{% if view == 'leave' %} is-active{% endif %}" href="/me/requests?view=leave"
+         {% if view == 'leave' %}aria-current="page"{% endif %}>{{ t("requests.form.title") }}</a>
+      <a class="view-tab{% if view == 'sick' %} is-active{% endif %}" href="/me/requests?view=sick"
+         {% if view == 'sick' %}aria-current="page"{% endif %}>{{ t("requests.sick.title") }}</a>
+      {% if resignation.can_resign %}
+        <a class="view-tab{% if view == 'resignation' %} is-active{% endif %}" href="/me/requests?view=resignation"
+           {% if view == 'resignation' %}aria-current="page"{% endif %}>{{ t("resignation.form.title") }}</a>
+      {% endif %}
+    </nav>
+  {% endif %}
+
+  <div class="form-shell">
+    {% if view == "leave" and can_request %}
+      <section id="new" class="card" aria-labelledby="leave-form-title">
+        <div class="card__head">
+          <h2 id="leave-form-title" class="card__title">{{ t("requests.form.title") }}</h2>
+          {{ icon("calendar", 18) }}
+        </div>
+        {% include "partials/requests/form.html" %}
+      </section>
+    {% elif view == "sick" and can_request %}
+      <section id="sick" class="card" aria-labelledby="sick-form-title">
+        <div class="card__head">
+          <h2 id="sick-form-title" class="card__title">{{ t("requests.sick.title") }}</h2>
+          {{ icon("file", 18) }}
+        </div>
+        {% include "partials/requests/sick_form.html" %}
+      </section>
+    {% elif view == "resignation" and can_request and resignation.can_resign %}
+      <section id="resignation" class="card" data-testid="resignation-form-section" aria-labelledby="resignation-title">
+        <div class="card__head">
+          <h2 id="resignation-title" class="card__title">{{ t("resignation.form.title") }}</h2>
+          {{ icon("exit", 18) }}
+        </div>
+        {% include "partials/requests/resignation_form.html" %}
+      </section>
+    {% elif not has_employee or not can_request %}
+      <div class="alert alert--warning" role="status">
+        <span class="alert__icon">{{ icon("user", 18) }}</span>
+        <div>
+          <p class="alert__title">{% if has_employee %}{{ t("requests.no_self_service") }}{% else %}{{ t("requests.no_employee") }}{% endif %}</p>
+          <p class="alert__text">{% if has_employee %}{{ t("requests.no_self_service_hint") }}{% else %}{{ t("requests.no_employee_hint") }}{% endif %}</p>
+        </div>
+      </div>
+    {% else %}
+      <div class="alert alert--warning" role="status">
+        <span class="alert__icon">{{ icon("user", 18) }}</span>
+        <div>
+          <p class="alert__title">{{ t("resignation.form.unavailable") }}</p>
+          <p class="alert__text">{{ t("resignation.form.unavailable_hint") }}</p>
         </div>
       </div>
     {% endif %}
-    <div class="result-actions">
-      <a class="btn btn--secondary btn--small" href="/requests/{{ result.request.id }}/trace">{{ t("requests.result.trace") }}</a>
-      <a class="btn btn--ghost btn--small" href="/me/requests">{{ t("requests.result.close") }}</a>
-    </div>
-  </section>
-{% endif %}
-
-{% if resignation_case %}
-  <section id="resignation-result" class="card result-card" data-testid="resignation-result" aria-labelledby="resignation-result-title">
-    <div class="card__head">
-      <h2 id="resignation-result-title" class="card__title">{{ t("resignation.result.title") }}</h2>
-      {{ offboarding_status(resignation_case.status, t) }}
-    </div>
-    <div class="result-grid">
-      <dl class="result-meta">
-        <div><dt>{{ t("resignation.result.notice") }}</dt><dd>{{ resignation_case.notice.notice_days }}</dd></div>
-        <div><dt>{{ t("resignation.result.last_day") }}</dt><dd>{{ fmt.date_long(resignation_case.last_working_day) }}</dd></div>
-        <div><dt>{{ t("resignation.result.compensation") }}</dt><dd>{{ fmt.decimal(resignation_case.compensation.unused_leave_days) }}</dd></div>
-        {% if resignation_case.withdrawal_deadline %}
-          <div><dt>{{ t("offboarding.case.withdrawal_deadline") }}</dt><dd>{{ fmt.date_long(resignation_case.withdrawal_deadline) }}</dd></div>
-        {% endif %}
-      </dl>
-    </div>
-    <p class="field__hint">{{ t("resignation.result.withdrawal") }}</p>
-    {% if resignation_case.status == "cancelled" %}
-      <div class="alert alert--warning" role="status"><div><p class="alert__text">{{ t("offboarding.case.cancelled_note") }}</p></div></div>
-    {% elif resignation_case.status in ("terminated", "archived") %}
-      <div class="alert alert--success" role="status"><div><p class="alert__text">{{ t("offboarding.case.archived_note") }}</p></div></div>
-    {% endif %}
-  </section>
-{% endif %}
-
-<section id="requests-list" class="card" aria-labelledby="list-title">
-  <div class="card__head">
-    <h2 id="list-title" class="card__title">{{ t("requests.list.title") }}</h2>
-    <form class="filters" method="get" action="/me/requests">
-      <label class="visually-hidden" for="filter-status">{{ t("requests.table.status") }}</label>
-      <select id="filter-status" name="status" class="select select--compact">
-        <option value="">{{ t("common.filter.all") }}</option>
-        {% for status in ("pending_manager", "pending_director", "auto_approved", "approved", "rejected", "recorded", "cancelled", "vetoed") %}
-          <option value="{{ status }}" {% if request.query_params.get("status") == status %}selected{% endif %}>{{ t("status.request." ~ status) }}</option>
-        {% endfor %}
-      </select>
-      <label class="visually-hidden" for="filter-type">{{ t("requests.table.type") }}</label>
-      <select id="filter-type" name="absence_type" class="select select--compact">
-        <option value="">{{ t("common.filter.all_types") }}</option>
-        {% for code in leave_types %}
-          <option value="{{ code }}" {% if request.query_params.get("absence_type") == code %}selected{% endif %}>{{ t("absence_type." ~ code) }}</option>
-        {% endfor %}
-      </select>
-      <button class="btn btn--secondary btn--small" type="submit">{{ t("common.action.apply") }}</button>
-    </form>
   </div>
-  {% include "partials/requests/list.html" %}
-</section>
-
-{% if can_request %}
-<div class="grid grid--aside forms-grid">
-  <section id="new" class="card" aria-labelledby="leave-form-title">
-    <div class="card__head">
-      <h2 id="leave-form-title" class="card__title">{{ t("requests.form.title") }}</h2>
-      {{ icon("calendar", 18) }}
-    </div>
-    {% include "partials/requests/form.html" %}
-  </section>
-
-  <section id="sick" class="card" aria-labelledby="sick-form-title">
-    <div class="card__head">
-      <h2 id="sick-form-title" class="card__title">{{ t("requests.sick.title") }}</h2>
-      {{ icon("file", 18) }}
-    </div>
-    {% include "partials/requests/sick_form.html" %}
-  </section>
-</div>
-{% else %}
-<div class="alert alert--warning" role="status">
-  <span class="alert__icon">{{ icon("user", 18) }}</span>
-  <div>
-    <p class="alert__title">{% if has_employee %}{{ t("requests.no_self_service") }}{% else %}{{ t("requests.no_employee") }}{% endif %}</p>
-    <p class="alert__text">{% if has_employee %}{{ t("requests.no_self_service_hint") }}{% else %}{{ t("requests.no_employee_hint") }}{% endif %}</p>
-  </div>
-</div>
-{% endif %}
-
-{% if resignation.can_resign %}
-  <section id="resignation" class="card" data-testid="resignation-form-section" aria-labelledby="resignation-title">
-    <div class="card__head">
-      <h2 id="resignation-title" class="card__title">{{ t("resignation.form.title") }}</h2>
-      {{ icon("exit", 18) }}
-    </div>
-    {% include "partials/requests/resignation_form.html" %}
-  </section>
 {% endif %}

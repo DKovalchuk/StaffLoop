@@ -81,6 +81,7 @@ def _board_context(
     status: str | None,
     case_id: UUID | None,
     task_error: str | None = None,
+    open_task_id: str = "",
 ) -> dict[str, object]:
     board = ReadOffboardingBoard(
         request.app.state.uow_factory,
@@ -100,8 +101,6 @@ def _board_context(
         )
         if selected is None:
             raise ApplicationError("not_found", status=404)
-    elif items:
-        selected = items[0]
     return {
         "board": board,
         "items": items,
@@ -110,6 +109,7 @@ def _board_context(
         "status_options": STATUSES,
         "case_id": str(case_id) if case_id is not None else None,
         "task_error": task_error,
+        "open_task_id": open_task_id,
         "now": request.app.state.clock.now(),
     }
 
@@ -216,6 +216,7 @@ def complete_task(
             status=request.query_params.get("status") or None,
             case_id=case_id,
             task_error=ui.translator.t("errors.validation.detail"),
+            open_task_id=str(task_id),
         )
         return _render_board(request, ui, current, context, status_code=422)
     document_uuid: UUID | None = None
@@ -230,6 +231,7 @@ def complete_task(
                 status=request.query_params.get("status") or None,
                 case_id=case_id,
                 task_error=ui.translator.t("errors.validation.detail"),
+                open_task_id=str(task_id),
             )
             return _render_board(request, ui, current, context, status_code=422)
     body: dict[str, object] = {
@@ -266,6 +268,7 @@ def complete_task(
             status=request.query_params.get("status") or None,
             case_id=case_id,
             task_error=_error_text(ui, exc.code),
+            open_task_id=str(task_id),
         )
         return _render_board(request, ui, current, context, status_code=_status_for(exc))
     location = f"/hr/offboarding?case_id={case_id}&flash=offboarding_task_completed"

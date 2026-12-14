@@ -5,12 +5,10 @@
 {%- endmacro %}
 
 {% macro mock_button(label, icon_name="spark", class_name="btn btn--secondary btn--small") -%}
-<button class="{{ class_name }}" type="button" disabled title="{{ t('mock.disabled') }}">
-  {{ icon(icon_name, 15) }}<span>{{ label }}</span>{{ mock_badge() }}
-</button>
+{# Tier-1 demo actions are not implemented: never render them as controls. #}
 {%- endmacro %}
 
-{% macro page_head(eyebrow, title, lead, mock=true) -%}
+{% macro page_head(eyebrow, title, lead, mock=false) -%}
 <div class="page-head ws-head">
   <div>
     <p class="eyebrow">{{ eyebrow }}</p>
@@ -37,7 +35,6 @@
   </a>
   <div class="person-card__foot">
     <span class="status-dot status-dot--{{ person.status_tone }}">{{ t(person.status_key) }}</span>
-    {{ mock_badge() }}
   </div>
 </article>
 {%- endmacro %}
@@ -53,7 +50,6 @@
     <p class="event-card__meta">{{ event.time }} · {{ t(event.place_key) }} · {{ event.attendees }} {{ t("mock.people") }}</p>
     <p class="event-card__desc">{{ t(event.description_key) }}</p>
   </div>
-  {{ mock_badge() }}
 </article>
 {%- endmacro %}
 

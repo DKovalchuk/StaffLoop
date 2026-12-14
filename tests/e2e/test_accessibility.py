@@ -98,7 +98,7 @@ def test_demo_ledger_accessibility(page: Page) -> None:
 
 def test_invalid_form_focuses_the_error_summary(page: Page) -> None:
     login_as(page, "Cristina Borta")
-    page.goto(f"{_base_url()}/me/requests")
+    page.goto(f"{_base_url()}/me/requests?view=leave")
     page.locator("#start-date").fill("2026-08-13")
     page.locator("#end-date").fill("2026-08-12")
     page.get_by_role("button", name="Проверить и отправить").click()
@@ -129,6 +129,7 @@ def test_mobile_cabinet_and_requests_have_no_horizontal_overflow(mobile_page: Pa
 
 def test_mobile_navigation_remains_available(mobile_page: Page) -> None:
     login_as(mobile_page, "Cristina Borta")
+    mobile_page.locator(".mobile-nav__toggle").click()
     nav = mobile_page.get_by_role("navigation", name="Основная навигация")
     expect(nav).to_be_visible()
     expect(nav.get_by_role("link", name="Мои заявки")).to_be_visible()

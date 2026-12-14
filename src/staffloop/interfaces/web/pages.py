@@ -369,7 +369,7 @@ def cabinet_page(
     if request.headers.get("HX-Request") == "true":
         return render(
             request,
-            "partials/cabinet/content.html",
+            "partials/workspace/overview.html",
             _page_context(request, ui, current, page_context),
         )
     return render_page(

@@ -3,7 +3,6 @@
 {% from "components/ws.html" import event_card, mock_badge, page_head, stat with context %}
 {% block title %}{{ t("company.title") }}{% endblock %}
 {% block content %}
-{% include "partials/workspace/mock_banner.html" %}
 {{ page_head(t("company.eyebrow"), t("company.title"), t("company.subtitle")) }}
 <div class="ws-stats">
   {{ stat(t("company.headcount"), headcount, t("company.headcount_hint"), "primary") }}
@@ -11,14 +10,14 @@
   {{ stat(t("company.attrition"), attrition, t("company.attrition_hint"), "warning") }}
   {{ stat(t("company.engagement"), engagement, t("company.engagement_hint"), "success") }}
 </div>
-<div class="ws-grid ws-grid--main">
+<div class="page-grid page-grid--sidebar">
   <section class="card" aria-labelledby="company-events-title">
     <div class="card__head"><h2 id="company-events-title" class="card__title">{{ t("overview.events") }}</h2><a class="link" href="/company/events">{{ t("common.action.view_all") }}</a></div>
     <div class="event-list">{% for event in events %}{{ event_card(event) }}{% endfor %}</div>
   </section>
   <aside class="ws-side">
     <section class="card" aria-labelledby="company-announcements-title">
-      <div class="card__head"><h2 id="company-announcements-title" class="card__title">{{ t("events.announcements") }}</h2>{{ mock_badge() }}</div>
+      <div class="card__head"><h2 id="company-announcements-title" class="card__title">{{ t("events.announcements") }}</h2></div>
       <ul class="announcement-list">{% for item in announcements %}<li><p class="announcement__title">{{ t(item.title_key) }}</p><p class="muted">{{ t(item.body_key) }}</p></li>{% endfor %}</ul>
     </section>
     <section class="card" aria-labelledby="company-health-title">

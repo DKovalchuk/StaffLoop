@@ -3,7 +3,6 @@
 {% from "components/ws.html" import event_card, mock_badge, mock_button, page_head, stat with context %}
 {% block title %}{{ t("finance.title") }}{% endblock %}
 {% block content %}
-{% include "partials/workspace/mock_banner.html" %}
 {{ page_head(t("finance.eyebrow"), t("finance.title"), t("finance.subtitle")) }}
 <div class="ws-stats">
   {{ stat(t("finance.payroll_fund"), fmt.money(payroll_fund), t("finance.payroll_hint"), "primary") }}
@@ -11,9 +10,8 @@
   {{ stat(t("finance.invoices_open"), invoices_open, t("finance.invoices_hint"), "warning") }}
   {{ stat(t("finance.exports_due"), exports_due, t("finance.exports_hint"), "info") }}
 </div>
-<div class="ws-grid ws-grid--two">
-  <section class="card" aria-labelledby="finance-bars-title">
-    <div class="card__head"><h2 id="finance-bars-title" class="card__title">{{ t("finance.cost_structure") }}</h2>{{ mock_badge() }}</div>
+<section class="card" aria-labelledby="finance-bars-title">
+    <div class="card__head"><h2 id="finance-bars-title" class="card__title">{{ t("finance.cost_structure") }}</h2></div>
     <ul class="bar-list">
       <li><span>{{ t("finance.cost.salaries") }}</span><span class="bar"><i class="bar__fill bar__fill--72"></i></span><strong>72%</strong></li>
       <li><span>{{ t("finance.cost.taxes") }}</span><span class="bar"><i class="bar__fill bar__fill--18"></i></span><strong>18%</strong></li>
@@ -21,16 +19,6 @@
       <li><span>{{ t("finance.cost.other") }}</span><span class="bar"><i class="bar__fill bar__fill--3"></i></span><strong>3%</strong></li>
     </ul>
   </section>
-  <section class="card" aria-labelledby="finance-actions-title">
-    <div class="card__head"><h2 id="finance-actions-title" class="card__title">{{ t("finance.actions") }}</h2>{{ mock_badge() }}</div>
-    <div class="stack">
-      {{ mock_button(t("finance.action.payroll"), "wallet", "btn btn--secondary btn--block") }}
-      {{ mock_button(t("finance.action.pontaj"), "download", "btn btn--secondary btn--block") }}
-      {{ mock_button(t("finance.action.borderou"), "download", "btn btn--secondary btn--block") }}
-    </div>
-    <p class="field__hint">{{ t("finance.action_hint") }}</p>
-  </section>
-</div>
 <section class="card" aria-labelledby="finance-events-title">
   <div class="card__head"><h2 id="finance-events-title" class="card__title">{{ t("hr.upcoming") }}</h2></div>
   <div class="event-list">{% for event in events %}{{ event_card(event) }}{% endfor %}</div>

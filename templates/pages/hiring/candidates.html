@@ -1,20 +1,34 @@
 {% extends "layout/app.html" %}
+{% from "components/icon.html" import icon %}
 {% block title %}{{ t("hiring.candidates.title") }}{% endblock %}
 {% block content %}
-<div id="candidates-page">
+<div id="candidates-page" class="page-stack">
   <div class="page-head">
     <div>
+      {% if selected or view == "create" %}
+        <a class="back-link" href="/hr/candidates">{{ icon("arrow-left", 15) }} {{ t("common.action.back") }}</a>
+      {% endif %}
       <p class="eyebrow">{{ t("hiring.candidates.eyebrow") }}</p>
       <h1 class="page-title">{{ t("hiring.candidates.title") }}</h1>
       <p class="page-lead">{{ t("hiring.candidates.subtitle") }}</p>
     </div>
-    <a class="btn btn--primary" href="#candidate-form">{{ t("hiring.candidates.create") }}</a>
-    <a class="btn btn--ghost" href="/hr/requisitions">{{ t("hiring.candidates.to_requisitions") }}</a>
+    <div class="page-actions">
+      {% if view == "list" and not selected %}
+        <a class="btn btn--primary" href="/hr/candidates?view=create">{{ icon("plus", 16) }}<span>{{ t("hiring.candidates.create") }}</span></a>
+      {% endif %}
+      <a class="btn btn--ghost" href="/hr/requisitions">{{ t("hiring.candidates.to_requisitions") }}</a>
+    </div>
   </div>
 
-  {% include "partials/hiring/candidate_board.html" %}
+  <div {% if selected or view == "create" %}hidden{% endif %}>
+    {% include "partials/hiring/candidate_board.html" %}
+  </div>
 
-  {% include "partials/hiring/candidate_form.html" %}
+  {% if view == "create" and not selected %}
+    <div class="form-shell">
+      {% include "partials/hiring/candidate_form.html" %}
+    </div>
+  {% endif %}
 
   {% if selected %}
     {% include "partials/hiring/candidate_profile.html" %}

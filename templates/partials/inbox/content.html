@@ -24,17 +24,12 @@
   <div class="sla"><p class="sla__value">{{ counts.delegated }}</p><p class="sla__label">{{ t("manager.inbox.delegated") }}</p></div>
 </div>
 
-<section id="inbox-veto" class="card" aria-label="{{ t('manager.inbox.veto_open') }}">
-  {% include "partials/inbox/veto.html" %}
-</section>
+{% if counts.veto %}
+  <section id="inbox-veto" class="card" aria-label="{{ t('manager.inbox.veto_open') }}">
+    {% include "partials/inbox/veto.html" %}
+  </section>
+{% endif %}
 
 <div id="inbox-decision">
   {% include "partials/inbox/list.html" %}
 </div>
-
-<section id="inbox-impact" class="card" aria-labelledby="impact-title">
-  <div class="card__head">
-    <h2 id="impact-title" class="card__title">{{ t("manager.impact.title") }}</h2>
-  </div>
-  <p class="muted">{{ t("manager.impact.summary", pending=counts.pending, veto=counts.veto, delegated=counts.delegated) }}</p>
-</section>
