@@ -390,6 +390,13 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `onsite`/`video` — creating the interview through the existing `CreateInterview` use case
   with CSRF and idempotency. The Tier-0 form omits `location` until the API persists it.
   The blind scorecard forms (F-12) are the next slice.
+- Hiring blind scorecards (T17 slice D2, D-57): the assigned interviewer gets a scoped
+  `/hr/candidates?candidate_id=...` page with exactly one candidate and the F-12 form (five
+  competency ratings, recommendation, summary); submit uses `SubmitScorecard` with CSRF and an
+  idempotency key and seals the card. HR/director see `0/2`, `1/2 sealed`, `2/2` and the dissent
+  flag but never another interviewer's content. The scoped page is authorized by the existing
+  interviewer read path; unassigned or unknown candidates return 404.
+
 ### Changed
 
 - Leave acceptance evidence (T16b): AC-02/AC-03 and AC-13/AC-16 acceptance scenarios now run
