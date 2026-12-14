@@ -2647,6 +2647,11 @@ paths:
         Immutable generated document. Accessible to the employee it belongs to, hr,
         director, and owner. Response carries ETag = SHA-256 and the template version in
         headers. A missing or out-of-scope document returns 404.
+        With `offer_token` (the raw one-time candidate token, exactly as returned once by
+        `POST /hr/offers`) the read becomes the tokenized P13 path: the token must be the
+        document's own unexpired offer token, otherwise the answer is 404 with no existence
+        oracle, and the access writes a `read_access_sensitive` audit row with
+        `public_token: true` (SPEC/16 §13.1). No session is required in that mode.
       security:
         - sessionCookie: []
       x-rbac:
@@ -2660,6 +2665,14 @@ paths:
           schema:
             type: string
             format: uuid
+        - name: offer_token
+          in: query
+          required: false
+          description: >
+            One-time candidate acceptance token for an offer document; substitutes for the
+            session on the tokenized P13 read. Wrong, foreign or expired tokens return 404.
+          schema:
+            type: string
       responses:
         '200':
           description: DOCX file.
