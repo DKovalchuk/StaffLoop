@@ -56,7 +56,43 @@ jobs:
             -t "${IMAGE}:latest" \
             "${SOURCE}"
           docker buildx imagetools inspect "${IMAGE}:${TAG}"
-      - name: Create GitHub Release
+      - name: Resolve the promoted digest
+        shell: bash
+        run: |
+          DIGEST="$(docker buildx imagetools inspect "${IMAGE}:${TAG}" --format '{{json .Manifest.Digest}}' | tr -d '"')"
+          echo "DIGEST=${DIGEST}" >> "$GITHUB_ENV"
+          echo "${IMAGE}@${DIGEST}" > image-digest.txt
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.11.26"
+          enable-cache: true
+          cache-dependency-glob: uv.lock
+          python-version: "3.12"
+      - name: Generate the release SBOM
+        run: |
+          uv sync --frozen
+          uv run cyclonedx-py environment -o sbom.cdx.json
+      - name: Write release checksums
+        shell: bash
+        run: sha256sum sbom.cdx.json image-digest.txt compose.prod.yaml AGENT_RUN.md > SHA256SUMS
+      - name: Create GitHub Release with evidence assets
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: gh release create "${TAG}" --generate-notes --verify-tag
+        shell: bash
+        run: |
+          cat > release-notes.md <<EOF
+          ## StaffLoop ${TAG}
+
+          - Commit: \`${COMMIT}\`
+          - Image: \`${IMAGE}@${DIGEST}\`
+          - Image provenance: Buildx \`provenance: mode=max\` attestation on the promoted digest; no cosign signature is claimed.
+          - SBOM: \`sbom.cdx.json\` (CycloneDX); checksums: \`SHA256SUMS\`.
+          - Tests and scans: the same commit passed the CI gates on \`main\` (lint, type, unit,
+            integration, acceptance, coverage, spec-lint, i18n-lint, security, e2e).
+          - Known limitations: local demo harness only; no public deployment, SLA, TLS,
+            multi-instance operation, e-sign, PDF, or real SSO/CNAS integration.
+          - Licence: PolyForm Noncommercial 1.0.0 (source-available, not OSI open source).
+          EOF
+          gh release create "${TAG}" --verify-tag --title "StaffLoop ${TAG}" --notes-file release-notes.md
+          gh release upload "${TAG}" \
+            sbom.cdx.json SHA256SUMS image-digest.txt compose.prod.yaml AGENT_RUN.md --clobber
