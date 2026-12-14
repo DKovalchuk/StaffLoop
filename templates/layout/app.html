@@ -1,4 +1,5 @@
 {% from "components/icon.html" import icon, brand_mark %}
+{% from "components/nav.html" import render_nav %}
 <!doctype html>
 <html lang="{{ locale }}">
 <head>
@@ -119,26 +120,23 @@
 <div class="shell app-layout">
   {% if current and nav_groups %}
   <aside class="app-sidebar" aria-label="{{ t('nav.sidebar') }}">
-    <nav class="sidebar" aria-label="{{ t('nav.primary') }}">
-      {% for group in nav_groups %}
-        <div class="sidebar__group">
-          <p class="sidebar__label">{{ t(group["key"]) }}</p>
-          {% for item in group["items"] %}
-            <a class="sidebar__link{% if active == item.href %} is-active{% endif %}" href="{{ item.href }}"
-               {% if active == item.href %}aria-current="page"{% endif %}>
-              {{ icon(item.icon, 18) }}<span>{{ t(item.key) }}</span>
-              {% if item.badge %}<span class="nav__badge">{{ item.badge }}</span>{% endif %}
-            </a>
-          {% endfor %}
-        </div>
-      {% endfor %}
-    </nav>
+    <details class="mobile-nav">
+      <summary class="mobile-nav__toggle">
+        {{ icon("grid", 18) }}
+        <span>{{ t("nav.menu") }}</span>
+        {{ icon("chevron-down", 15) }}
+      </summary>
+      {{ render_nav(nav_groups, active, t, "sidebar--mobile") }}
+    </details>
+    {{ render_nav(nav_groups, active, t, "sidebar--desktop") }}
   </aside>
   {% endif %}
 
   <main id="main-content" class="app-main" tabindex="-1">
-    {% block breadcrumb %}{% endblock %}
-    {% block content %}{% endblock %}
+    <div class="page-stack">
+      {% block breadcrumb %}{% endblock %}
+      {% block content %}{% endblock %}
+    </div>
   </main>
 </div>
 

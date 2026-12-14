@@ -19,20 +19,24 @@ from tests.e2e.conftest import (
 pytestmark = pytest.mark.e2e
 
 
-def test_requests_page_renders_list_and_both_forms(page: Page) -> None:
+def test_requests_page_separates_history_and_creation(page: Page) -> None:
     login_as(page, "Cristina Borta")
     open_requests(page)
     expect(page.locator("h1")).to_have_text("Мои заявки")
     expect(page.locator("#requests-list")).to_be_visible()
+    expect(page.locator("#new")).to_have_count(0)
+    expect(page.locator("#sick")).to_have_count(0)
+    page.get_by_role("link", name="Новая заявка").click()
+    expect(page).to_have_url(re.compile(r"/me/requests\?view=leave"))
     expect(page.locator("#new")).to_be_visible()
-    expect(page.locator("#sick")).to_be_visible()
-    expect(page.locator('#new input[name="_csrf"], #sick input[name="_csrf"]')).to_have_count(2)
-    expect(
-        page.locator('#new input[name="_idempotency_key"], #sick input[name="_idempotency_key"]')
-    ).to_have_count(2)
+    expect(page.locator("#requests-list")).to_have_count(0)
     expect(page.locator("#leave-reason")).to_have_attribute("maxlength", "500")
     expect(page.get_by_label("Тип отсутствия")).to_be_visible()
-    expect(page.get_by_label("Дата начала")).to_have_count(2)
+    page.get_by_role("link", name="Сообщить о больничном").click()
+    expect(page).to_have_url(re.compile(r"/me/requests\?view=sick"))
+    expect(page.locator("#sick")).to_be_visible()
+    expect(page.locator("#sick input[name='_csrf']")).to_have_count(1)
+    expect(page.locator("#sick input[name='_idempotency_key']")).to_have_count(1)
 
 
 def test_annual_leave_auto_approval_renders_result_and_list(page: Page) -> None:
@@ -53,7 +57,7 @@ def test_annual_leave_auto_approval_renders_result_and_list(page: Page) -> None:
 
 def test_leave_validation_error_stays_in_the_leave_form(page: Page) -> None:
     login_as(page, "Cristina Borta")
-    open_requests(page)
+    open_requests(page, view="leave")
     page.locator("#start-date").fill("2026-08-13")
     page.locator("#end-date").fill("2026-08-12")
     page.get_by_role("button", name="Проверить и отправить").click()
@@ -80,7 +84,7 @@ def test_sick_report_shows_pay_split_and_recorded_status(page: Page) -> None:
 
 def test_sick_validation_error_stays_in_the_sick_form(page: Page) -> None:
     login_as(page, "Cristina Borta")
-    open_requests(page)
+    open_requests(page, view="sick")
     page.locator("#sick-start").fill("2026-06-25")
     page.locator("#sick-end").fill("2026-06-24")
     page.locator("#cert-number").fill("MC-INVALID")
@@ -99,10 +103,10 @@ def test_status_filter_narrows_the_request_table(page: Page) -> None:
     number = request_number(page.locator("#request-result"))
     open_requests(page)
     page.locator("#filter-status").select_option("rejected")
-    page.locator(".filters").get_by_role("button", name="Применить").click()
+    page.locator(".requests-toolbar").get_by_role("button", name="Применить").click()
     expect(page.locator("#requests-list")).to_contain_text(number)
     page.locator("#filter-status").select_option("auto_approved")
-    page.locator(".filters").get_by_role("button", name="Применить").click()
+    page.locator(".requests-toolbar").get_by_role("button", name="Применить").click()
     expect(page.locator("#requests-list")).not_to_contain_text(number)
     expect(page.locator("#requests-list")).to_contain_text("Заявок пока нет")
 
@@ -110,7 +114,7 @@ def test_status_filter_narrows_the_request_table(page: Page) -> None:
 def test_no_javascript_leave_form_falls_back_to_full_page(no_js_page: Page) -> None:
     page = no_js_page
     login_as(page, "Cristina Borta")
-    open_requests(page)
+    open_requests(page, view="leave")
     page.locator("#absence-type").select_option("annual")
     page.locator("#start-date").fill("2026-08-17")
     page.locator("#end-date").fill("2026-08-19")
@@ -121,7 +125,7 @@ def test_no_javascript_leave_form_falls_back_to_full_page(no_js_page: Page) -> N
 
 def test_missing_csrf_token_is_rejected(page: Page) -> None:
     login_as(page, "Cristina Borta")
-    open_requests(page)
+    open_requests(page, view="leave")
     page.locator("#start-date").fill("2026-08-24")
     page.locator("#end-date").fill("2026-08-26")
     page.locator("#new input[name='_csrf']").evaluate("el => el.remove()")
@@ -136,6 +140,7 @@ def test_accountant_requests_page_explains_self_service_gap(page: Page) -> None:
     login_as(page, "Olga Bejan")
     open_requests(page)
     expect(page.get_by_text("нет доступа к личным заявкам")).to_be_visible()
+    expect(page.locator("#requests-list")).to_be_visible()
     expect(page.locator("#new")).to_have_count(0)
     expect(page.locator("#sick")).to_have_count(0)
 
@@ -150,7 +155,7 @@ def test_owner_requests_page_is_forbidden(page: Page) -> None:
 
 def test_requests_page_has_accessible_labels_and_csrf(page: Page) -> None:
     login_as(page, "Cristina Borta")
-    open_requests(page)
+    open_requests(page, view="leave")
     labels = page.locator("form[action='/me/requests'] label")
     assert labels.count() >= 5
     for index in range(labels.count()):

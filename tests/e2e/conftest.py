@@ -109,8 +109,9 @@ def goto(page: Page, path: str) -> None:
     page.goto(f"{_base_url()}{path}")
 
 
-def open_requests(page: Page) -> None:
-    goto(page, "/me/requests")
+def open_requests(page: Page, *, view: str | None = None) -> None:
+    suffix = f"?view={view}" if view else ""
+    goto(page, f"/me/requests{suffix}")
     expect(page.locator("h1")).to_have_text("Мои заявки")
 
 
@@ -143,7 +144,7 @@ def create_leave(
     reason: str = "UI e2e request",
 ) -> str:
     """Submit the leave form and return the created request id from the result URL."""
-    open_requests(page)
+    open_requests(page, view="leave")
     page.locator("#absence-type").select_option(absence_type)
     page.locator("#start-date").fill(start)
     page.locator("#end-date").fill(end)
@@ -164,7 +165,7 @@ def create_sick(
     certificate: str = "MC-2026-9001",
     issued_on: str | None = None,
 ) -> str:
-    open_requests(page)
+    open_requests(page, view="sick")
     page.locator("#sick-start").fill(start)
     page.locator("#sick-end").fill(end)
     page.locator("#cert-number").fill(certificate)

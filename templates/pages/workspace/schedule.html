@@ -3,10 +3,9 @@
 {% from "components/ws.html" import event_card, mock_badge, mock_button, page_head with context %}
 {% block title %}{{ t("schedule.title") }}{% endblock %}
 {% block content %}
-{% include "partials/workspace/mock_banner.html" %}
 {{ page_head(t("schedule.eyebrow"), t("schedule.title"), t("schedule.subtitle")) }}
 
-<div class="ws-grid ws-grid--two">
+<div class="page-grid page-grid--sidebar">
   <section class="card" aria-labelledby="week-title">
     <div class="card__head"><h2 id="week-title" class="card__title">{{ t("schedule.week") }}</h2><span class="chip chip--neutral">{{ t("schedule.week_of", date=fmt.date_short(week_start)) }}</span></div>
     <ul class="week-list">
@@ -19,12 +18,11 @@
   </section>
 
   <section class="card" aria-labelledby="one-on-one-title">
-    <div class="card__head"><h2 id="one-on-one-title" class="card__title">{{ t("schedule.one_on_one") }}</h2>{{ mock_badge() }}</div>
+    <div class="card__head"><h2 id="one-on-one-title" class="card__title">{{ t("schedule.one_on_one") }}</h2></div>
     <div class="meeting">
       <span class="avatar avatar--md avatar--ws" aria-hidden="true">DC</span>
       <div><p class="ws-subtitle">{{ t("schedule.one_on_one_with") }} {{ manager.name if manager else "—" }}</p><p class="muted">{{ t("schedule.one_on_one_when") }}</p></div>
     </div>
-    {{ mock_button(t("schedule.reschedule"), "calendar") }}
   </section>
 </div>
 

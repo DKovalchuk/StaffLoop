@@ -1,5 +1,6 @@
 {% from "components/ui.html" import chip %}
-<section class="card" data-testid="candidate-column-{{ column.status }}"
+<section class="card candidate-column{% if not column['items'] %} candidate-column--empty{% endif %}" data-testid="candidate-column-{{ column.status }}"
+         {% if not column['items'] and not status_filter %}hidden{% endif %}
          aria-labelledby="candidate-column-title-{{ column.status }}">
   <div class="card__head">
     <h2 id="candidate-column-title-{{ column.status }}" class="card__title">
@@ -10,11 +11,10 @@
     {{ chip(column.count, "neutral") }}
   </div>
   {% if column["items"] %}
-    <div class="case-columns">
+    <div class="candidate-cards">
       {% for item in column["items"] %}{% include "partials/hiring/candidate_card.html" %}{% endfor %}
     </div>
   {% else %}
     <p class="empty__hint">{{ t("hiring.candidates.column_empty") }}</p>
-    <a class="btn btn--secondary btn--small" href="#candidate-form">{{ t("hiring.candidates.create") }}</a>
   {% endif %}
 </section>

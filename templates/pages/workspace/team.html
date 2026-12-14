@@ -3,7 +3,6 @@
 {% from "components/ws.html" import event_card, mock_badge, mock_button, page_head, person_card, stat with context %}
 {% block title %}{{ t("team.title") }}{% endblock %}
 {% block content %}
-{% include "partials/workspace/mock_banner.html" %}
 {{ page_head(t("team.eyebrow"), t("team.title"), t("team.subtitle")) }}
 
 <div class="ws-stats">
@@ -18,19 +17,10 @@
   <div class="people-grid people-grid--compact">{% for member in team %}{{ person_card(member) }}{% endfor %}</div>
 </section>
 
-<div class="ws-grid ws-grid--two">
+<div class="page-grid">
   <section class="card" aria-labelledby="team-events-title">
     <div class="card__head"><h2 id="team-events-title" class="card__title">{{ t("team.events") }}</h2>{{ icon("calendar", 18) }}</div>
     <div class="event-list">{% for event in events %}{{ event_card(event) }}{% endfor %}</div>
-  </section>
-  <section class="card" aria-labelledby="team-actions-title">
-    <div class="card__head"><h2 id="team-actions-title" class="card__title">{{ t("team.actions") }}</h2>{{ mock_badge() }}</div>
-    <div class="stack">
-      {{ mock_button(t("team.schedule_one_on_one"), "calendar", "btn btn--secondary btn--block") }}
-      {{ mock_button(t("team.request_feedback"), "message", "btn btn--secondary btn--block") }}
-      {{ mock_button(t("team.add_member"), "plus", "btn btn--secondary btn--block") }}
-    </div>
-    <p class="field__hint">{{ t("team.action_hint") }}</p>
   </section>
 </div>
 {% endblock %}

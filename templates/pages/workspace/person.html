@@ -3,7 +3,6 @@
 {% from "components/ws.html" import avatar, contact_item, mock_badge, mock_button, page_head, person_card with context %}
 {% block title %}{{ person.name }}{% endblock %}
 {% block content %}
-{% include "partials/workspace/mock_banner.html" %}
 <a class="back-link" href="/directory">{{ icon("arrow-left", 15) }} {{ t("directory.back") }}</a>
 <section class="profile-hero card">
   <div class="profile-hero__identity">
@@ -14,18 +13,16 @@
       <p class="profile-hero__role">{{ t(person.title_key) }}</p>
       <div class="chips-row">
         <span class="status-dot status-dot--{{ person.status_tone }}">{{ t(person.status_key) }}</span>
-        {{ mock_badge() }}
       </div>
     </div>
   </div>
   <div class="profile-hero__actions">
     <a class="btn btn--primary btn--small" href="mailto:{{ person.email }}">{{ icon("mail", 15) }} {{ t("profile.write_email") }}</a>
     <a class="btn btn--secondary btn--small" href="tel:{{ person.phone }}">{{ icon("phone", 15) }} {{ t("profile.call") }}</a>
-    {% if not is_self %}{{ mock_button(t("profile.book_demo"), "calendar") }}{% endif %}
   </div>
 </section>
 
-<div class="ws-grid ws-grid--two">
+<div class="page-grid page-grid--sidebar">
   <section class="card" aria-labelledby="about-title">
     <div class="card__head"><h2 id="about-title" class="card__title">{{ t("profile.about") }}</h2>{{ icon("user", 18) }}</div>
     <p class="muted">{{ t(person.bio_key) }}</p>
@@ -35,7 +32,7 @@
     <ul class="ws-list">{% for project in person.projects %}<li>{{ icon("star", 14) }} {{ project }}</li>{% endfor %}</ul>
   </section>
   <section class="card" aria-labelledby="contact-title">
-    <div class="card__head"><h2 id="contact-title" class="card__title">{{ t("profile.contacts") }}</h2>{{ mock_badge() }}</div>
+    <div class="card__head"><h2 id="contact-title" class="card__title">{{ t("profile.contacts") }}</h2></div>
     {{ contact_item("mail", t("profile.email"), person.email, "mailto:" ~ person.email) }}
     {{ contact_item("phone", t("profile.phone"), person.phone, "tel:" ~ person.phone) }}
     {{ contact_item("message", t("profile.telegram"), person.telegram) }}
@@ -45,9 +42,9 @@
   </section>
 </div>
 
-<div class="ws-grid ws-grid--two">
+<div class="page-grid page-grid--sidebar">
   <section class="card" aria-labelledby="employment-title">
-    <div class="card__head"><h2 id="employment-title" class="card__title">{{ t("profile.employment") }}</h2>{{ mock_badge() }}</div>
+    <div class="card__head"><h2 id="employment-title" class="card__title">{{ t("profile.employment") }}</h2></div>
     <dl class="def-list">
       <div><dt>{{ t("profile.unit") }}</dt><dd>{{ t(person.unit_key) }}</dd></div>
       <div><dt>{{ t("profile.manager") }}</dt><dd>{% if manager %}<a href="/directory/{{ manager.slug }}">{{ manager.name }}</a>{% else %}—{% endif %}</dd></div>
@@ -56,7 +53,7 @@
     </dl>
   </section>
   <section class="card" aria-labelledby="comp-title">
-    <div class="card__head"><h2 id="comp-title" class="card__title">{{ t("profile.comp") }}</h2>{{ mock_badge() }}</div>
+    <div class="card__head"><h2 id="comp-title" class="card__title">{{ t("profile.comp") }}</h2></div>
     {% if can_view_comp %}
       <p class="ws-stat__value">{{ fmt.money(person.salary) }}</p>
       <p class="muted">{{ t("profile.gross_month") }}</p>

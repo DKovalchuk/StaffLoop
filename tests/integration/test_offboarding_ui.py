@@ -65,7 +65,7 @@ def test_resignation_form_creates_the_case_and_renders_the_result(
 ) -> None:
     with client_for(seeded) as client:
         csrf = login(client, EMPLOYEE)
-        page = client.get("/me/requests?lang=en")
+        page = client.get("/me/requests?view=resignation&lang=en")
         assert page.status_code == 200
         assert 'data-testid="resignation-form"' in page.text
         assert 'name="resignation_date"' in page.text
@@ -133,7 +133,7 @@ def test_director_sees_the_board_and_can_complete_a_task(seeded: MigratedDb) -> 
 
     with client_for(seeded) as client:
         csrf = login(client, DIRECTOR)
-        board = client.get("/hr/offboarding?lang=en")
+        board = client.get(f"/hr/offboarding?case_id={case_id}&lang=en")
         assert board.status_code == 200, board.text
         assert "Natalia Cojocaru" in board.text
         assert "Notice running" in board.text
@@ -206,9 +206,13 @@ def test_task_owner_sees_only_their_tasks_and_a_stranger_is_denied(
 
 
 def test_accountant_sees_the_payroll_task(seeded: MigratedDb) -> None:
+    case_id = count(
+        seeded.engine,
+        "SELECT id FROM offboarding_cases WHERE case_no = 'OFF-2026-001'",
+    )
     with client_for(seeded) as client:
         login(client, ACCOUNTANT)
-        board = client.get("/hr/offboarding?lang=en")
+        board = client.get(f"/hr/offboarding?case_id={case_id}&lang=en")
     assert board.status_code == 200
     assert "Final settlement and unused leave" in board.text
 

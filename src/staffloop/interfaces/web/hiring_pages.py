@@ -223,6 +223,7 @@ def _context(
     board: dict[str, Any],
     ui: UiContext,
     *,
+    view: str = "create",
     wizard_step: int = 1,
     values: dict[str, str] | None = None,
     errors: list[str] | None = None,
@@ -232,6 +233,7 @@ def _context(
     codes = list(dict.fromkeys(errors or []))
     return {
         **board,
+        "view": view,
         "wizard_step": wizard_step,
         "form_values": form_values,
         "form_errors": [_error_text(ui, code) for code in codes],
@@ -284,7 +286,9 @@ def _render(
 @router.get(ACTIVE, name="requisitions", response_class=HTMLResponse)
 def requisitions_page(request: Request, current: RequiredDep) -> Response:
     ui = _ui(request, current)
-    context = _context(_board(request, current), ui)
+    requested_view = request.query_params.get("view", "list")
+    view = requested_view if requested_view in {"list", "create"} else "list"
+    context = _context(_board(request, current), ui, view=view)
     fragment = request.query_params.get("fragment")
     if fragment is not None:
         template = FRAGMENTS.get(fragment)
@@ -469,6 +473,7 @@ def _candidate_context(
     board: dict[str, Any],
     ui: UiContext,
     *,
+    view: str = "list",
     status_filter: str | None,
     values: dict[str, str] | None = None,
     errors: list[str] | None = None,
@@ -511,6 +516,7 @@ def _candidate_context(
     elif status_filter:
         columns = [column for column in columns if column["status"] == status_filter]
     return {
+        "view": view,
         "columns": columns,
         "rejected": {
             "status": rejected_status,
@@ -646,6 +652,8 @@ def _scoped_page(request: Request, current: SessionContext, ui: UiContext, raw: 
 @router.get(CANDIDATES_ACTIVE, name="candidates", response_class=HTMLResponse)
 def candidates_page(request: Request, current: RequiredDep) -> Response:
     ui = _ui(request, current)
+    requested_view = request.query_params.get("view", "list")
+    view = requested_view if requested_view in {"list", "create"} else "list"
     status = request.query_params.get("status") or None
     raw_candidate = request.query_params.get("candidate_id") or None
     if raw_candidate is not None and not hr_allowed(current.profile, CANDIDATE_READ_PERMISSION):
@@ -666,6 +674,7 @@ def candidates_page(request: Request, current: RequiredDep) -> Response:
     context = _candidate_context(
         board,
         ui,
+        view=view,
         status_filter=status,
         candidate_id=candidate_id,
         offline=request.app.state.settings.offline,
@@ -758,7 +767,9 @@ def candidates_create(
     board = _candidate_board(request, current, status=None)
     errors = _candidate_errors(values, board["requisitions"])
     if errors:
-        context = _candidate_context(board, ui, status_filter=None, values=values, errors=errors)
+        context = _candidate_context(
+            board, ui, view="create", status_filter=None, values=values, errors=errors
+        )
         return _render_candidate_form(request, ui, current, context, status_code=422)
     key = idempotency_key or request.headers.get("Idempotency-Key", "")
     if not _IDEMPOTENCY.match(key):
@@ -796,6 +807,7 @@ def candidates_create(
         context = _candidate_context(
             board,
             ui,
+            view="create",
             status_filter=None,
             values=values,
             errors=[code],

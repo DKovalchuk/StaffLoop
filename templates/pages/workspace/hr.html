@@ -3,7 +3,6 @@
 {% from "components/ws.html" import event_card, mock_badge, mock_button, page_head, person_card, stat with context %}
 {% block title %}{{ t("hr.title") }}{% endblock %}
 {% block content %}
-{% include "partials/workspace/mock_banner.html" %}
 {{ page_head(t("hr.eyebrow"), t("hr.title"), t("hr.subtitle")) }}
 <div class="ws-stats">
   {{ stat(t("company.headcount"), headcount, t("hr.headcount_hint"), "primary") }}
@@ -11,12 +10,11 @@
   {{ stat(t("hr.documents_due"), documents_due, t("hr.documents_hint"), "warning") }}
   {{ stat(t("hr.onboarding"), onboarding | length, t("hr.onboarding_hint"), "success") }}
 </div>
-<div class="ws-grid ws-grid--two">
+<div class="page-grid page-grid--sidebar">
   <section class="card" aria-labelledby="onboarding-title">
-    <div class="card__head"><h2 id="onboarding-title" class="card__title">{{ t("hr.onboarding") }}</h2>{{ mock_badge() }}</div>
+    <div class="card__head"><h2 id="onboarding-title" class="card__title">{{ t("hr.onboarding") }}</h2></div>
     <div class="people-grid people-grid--compact">{% for member in onboarding %}{{ person_card(member) }}{% endfor %}</div>
     <p class="field__hint">{{ t("hr.onboarding_hint_text") }}</p>
-    {{ mock_button(t("hr.start_onboarding"), "plus") }}
   </section>
   <section class="card" aria-labelledby="hr-events-title">
     <div class="card__head"><h2 id="hr-events-title" class="card__title">{{ t("hr.upcoming") }}</h2>{{ icon("calendar", 18) }}</div>
@@ -24,11 +22,8 @@
   </section>
 </div>
 <section class="card" aria-labelledby="hr-admin-title">
-  <div class="card__head"><h2 id="hr-admin-title" class="card__title">{{ t("hr.admin") }}</h2>{{ mock_badge() }}</div>
+  <div class="card__head"><h2 id="hr-admin-title" class="card__title">{{ t("hr.admin") }}</h2></div>
   <div class="hr-actions">
-    {{ mock_button(t("hr.action.requisition"), "briefcase") }}
-    {{ mock_button(t("hr.action.contract"), "document") }}
-    {{ mock_button(t("hr.action.compliance"), "shield") }}
     <a class="btn btn--secondary btn--small" href="/hr/offboarding">{{ icon("exit", 15) }}<span>{{ t("hr.action.offboarding") }}</span></a>
   </div>
   <p class="field__hint">{{ t("hr.action_hint") }}</p>

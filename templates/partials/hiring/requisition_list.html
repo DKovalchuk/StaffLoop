@@ -25,6 +25,6 @@
       </table>
     </div>
   {% else %}
-    {{ empty_state(t("hiring.empty.title"), t("hiring.empty.hint"), action_href="#requisition-wizard", action_label=t("hiring.create"), icon_name="briefcase") }}
+    {{ empty_state(t("hiring.empty.title"), t("hiring.empty.hint"), action_href="/hr/requisitions?view=create", action_label=t("hiring.create"), icon_name="briefcase") }}
   {% endif %}
 </section>

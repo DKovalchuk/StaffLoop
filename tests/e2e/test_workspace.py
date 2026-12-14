@@ -12,19 +12,17 @@ from tests.e2e.conftest import _base_url, login_as
 pytestmark = pytest.mark.e2e
 
 
-def test_overview_has_real_and_mock_sections(page: Page) -> None:
+def test_overview_focuses_on_personal_work(page: Page) -> None:
     login_as(page, "Cristina Borta")
     expect(page.locator("h1")).to_have_text(re.compile("Cristina, .+"))
-    expect(page.locator(".banner--mock")).to_be_visible()
     expect(page.locator("#me-header")).to_be_visible()
     expect(page.locator("#balance")).to_be_visible()
     expect(page.locator("#requests-summary")).to_be_visible()
     expect(page.locator("#quick-actions")).to_be_visible()
     expect(page.locator("#upcoming")).to_be_visible()
-    expect(page.locator(".event-card").first).to_be_visible()
-    expect(page.locator(".person-card").first).to_be_visible()
-    expect(page.locator(".goal").first).to_be_visible()
-    assert page.locator("button[disabled]").count() > 0
+    expect(page.locator("#pending-docs")).to_have_count(0)
+    expect(page.locator(".event-card")).to_have_count(0)
+    expect(page.locator("button[disabled]")).to_have_count(0)
 
 
 def test_sidebar_groups_are_role_specific(page: Page) -> None:
@@ -58,8 +56,8 @@ def test_profile_shows_contacts_comp_and_mock_actions(page: Page) -> None:
         "href", re.compile("^tel:")
     )
     expect(page.get_by_text("Cristina Borta").first).to_be_visible()
-    expect(page.locator(".chip--mock").first).to_be_visible()
-    expect(page.locator("button[disabled]").first).to_be_visible()
+    expect(page.locator(".chip--mock")).to_have_count(0)
+    expect(page.locator("button[disabled]")).to_have_count(0)
     expect(page.locator(".ws-stat__value").first).to_contain_text("19")
 
 
@@ -95,14 +93,15 @@ def test_directory_person_detail_has_contacts_and_manager(page: Page) -> None:
     expect(page.get_by_text("Документы", exact=True)).to_have_count(0)
 
 
-def test_payroll_page_has_payslips_and_disabled_download(page: Page) -> None:
+def test_payroll_page_has_payslips_without_dead_actions(page: Page) -> None:
     login_as(page, "Cristina Borta")
     page.goto(f"{_base_url()}/me/payroll")
     expect(page.locator("h1")).to_have_text("Мои выплаты")
     expect(page.locator(".ws-stat__value").first).to_contain_text("19")
     expect(page.locator("table tbody tr")).to_have_count(3)
     expect(page.get_by_text("Демонстрационные суммы", exact=False)).to_be_visible()
-    expect(page.locator("button[disabled]").first).to_be_visible()
+    expect(page.locator("button[disabled]")).to_have_count(0)
+    expect(page.get_by_role("button", name=re.compile("Скачать"))).to_have_count(0)
 
 
 def test_growth_page_has_goals_and_reviews(page: Page) -> None:
@@ -144,7 +143,7 @@ def test_manager_team_page_has_roster_and_pending_link(page: Page) -> None:
     expect(page.get_by_role("link", name="Открыть входящие")).to_have_attribute(
         "href", "/manager/inbox"
     )
-    expect(page.locator("button[disabled]").first).to_be_visible()
+    expect(page.locator("button[disabled]")).to_have_count(0)
 
 
 def test_employee_cannot_open_manager_hr_or_finance_desks(page: Page) -> None:
@@ -204,7 +203,7 @@ def test_workspace_pages_have_no_inline_scripts_or_styles(page: Page) -> None:
 def test_sidebar_role_specific_entries_for_director_accountant_owner(page: Page) -> None:
     login_as(page, "Andrei Rusu")
     nav = page.get_by_role("navigation", name="Основная навигация")
-    for label in ("Команда", "HR-кабинет", "Финансы", "Компания", "Журнал демо"):
+    for label in ("Команда", "HR-кабинет", "Финансы", "Обзор компании", "Журнал демо"):
         expect(nav.get_by_role("link", name=label)).to_be_visible()
     login_as(page, "Olga Bejan")
     nav = page.get_by_role("navigation", name="Основная навигация")
@@ -213,6 +212,6 @@ def test_sidebar_role_specific_entries_for_director_accountant_owner(page: Page)
     expect(nav.get_by_role("link", name="Команда")).to_have_count(0)
     login_as(page, "Elena Popescu")
     nav = page.get_by_role("navigation", name="Основная навигация")
-    expect(nav.get_by_role("link", name="Компания")).to_be_visible()
+    expect(nav.get_by_role("link", name="Обзор компании")).to_be_visible()
     expect(nav.get_by_role("link", name="Выплаты")).to_have_count(0)
     expect(nav.get_by_role("link", name="Мои заявки")).to_have_count(0)

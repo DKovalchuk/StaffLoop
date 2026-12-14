@@ -139,6 +139,7 @@ def _request_context(
     ui: UiContext,
     current: SessionContext,
     *,
+    view: str = "",
     values: dict[str, str] | None = None,
     errors: list[str] | None = None,
     result: object | None = None,
@@ -164,7 +165,12 @@ def _request_context(
     ]
     resignation = _resignation_context(request, current)
     resignation_case = _resignation_case(request, current, resignation)
+    requested_view = view or request.query_params.get("view", "history")
+    resolved_view = requested_view if requested_view in _REQUEST_VIEWS else "history"
+    if result is not None:
+        resolved_view = "history"
     return {
+        "view": resolved_view,
         "result_reason": _result_reason(result, ui),
         "result_alternatives": _result_alternatives(result, ui),
         "has_employee": current.profile.employee_id is not None,
@@ -187,6 +193,9 @@ def _request_context(
         "today": request.app.state.clock.now().date(),
         "csrf_token": current.csrf_token,
     }
+
+
+_REQUEST_VIEWS = frozenset({"history", "leave", "sick", "resignation"})
 
 
 def _list_requests(request: Request, current: SessionContext) -> tuple[dict[str, object], ...]:
@@ -350,7 +359,7 @@ def requests_create(
     if not _idempotency_ok(idempotency_key):
         raise ApplicationError("invalid_idempotency_key", status=400)
     if errors:
-        context = _request_context(request, ui, current, values=values, errors=errors)
+        context = _request_context(request, ui, current, view="leave", values=values, errors=errors)
         return _render_form_error(request, ui, current, context, 422)
     assert starts_on is not None and ends_on is not None
     body: dict[str, object] = {
@@ -384,7 +393,9 @@ def requests_create(
             correlation_id=request.state.correlation_id,
         )
     except DomainError as exc:
-        context = _request_context(request, ui, current, values=values, errors=[exc.code])
+        context = _request_context(
+            request, ui, current, view="leave", values=values, errors=[exc.code]
+        )
         return _render_form_error(
             request,
             ui,
@@ -452,7 +463,13 @@ def sick_create(
         raise ApplicationError("invalid_idempotency_key", status=400)
     if errors:
         context = _request_context(
-            request, ui, current, values=values, errors=errors, error_target="sick"
+            request,
+            ui,
+            current,
+            view="sick",
+            values=values,
+            errors=errors,
+            error_target="sick",
         )
         return _render_form_error(
             request,
@@ -497,7 +514,13 @@ def sick_create(
         )
     except DomainError as exc:
         context = _request_context(
-            request, ui, current, values=values, errors=[exc.code], error_target="sick"
+            request,
+            ui,
+            current,
+            view="sick",
+            values=values,
+            errors=[exc.code],
+            error_target="sick",
         )
         return _render_form_error(
             request,
@@ -568,6 +591,7 @@ def resignation_create(
             request,
             ui,
             current,
+            view="resignation",
             resignation_values=values,
             resignation_errors=errors,
         )
@@ -617,6 +641,7 @@ def resignation_create(
             request,
             ui,
             current,
+            view="resignation",
             resignation_values=values,
             resignation_errors=[exc.code],
         )

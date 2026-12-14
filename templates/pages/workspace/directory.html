@@ -3,7 +3,6 @@
 {% from "components/ws.html" import mock_badge, page_head, person_card with context %}
 {% block title %}{{ t("directory.title") }}{% endblock %}
 {% block content %}
-{% include "partials/workspace/mock_banner.html" %}
 {{ page_head(t("directory.eyebrow"), t("directory.title"), t("directory.subtitle")) }}
 
 <form class="card filters filters--wide" method="get" action="/directory" role="search">

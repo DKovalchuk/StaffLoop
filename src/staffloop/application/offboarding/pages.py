@@ -243,7 +243,7 @@ _TASK_TITLE_KEYS = {
 def _title_key(task_type: str, title: str) -> str | None:
     if title.startswith(_TASK_KEY_PREFIX):
         return title
-    return _TASK_TITLE_KEYS.get(task_type) if task_type != "other" else None
+    return _TASK_TITLE_KEYS.get(task_type)
 
 
 def _timeline(status: OffboardingStatus) -> list[dict[str, str]]:
