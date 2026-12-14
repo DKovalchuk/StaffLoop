@@ -40,6 +40,27 @@
       </div>
     </dl>
     <p class="field__hint">{{ t("hiring.interview.locked_note") }}</p>
+    {% if selected.both_submitted and selected.dissent_detected %}
+      <p class="chip-row"><span class="chip chip--warning" data-testid="scorecard-dissent">{{ t("hiring.scorecard.dissent") }}</span></p>
+    {% endif %}
+    {% if scorecard_errors %}
+      <div class="alert alert--danger" role="alert" tabindex="-1" id="scorecard-form-errors" data-testid="scorecard-form-errors">
+        <span class="alert__icon">{{ icon("alert", 18) }}</span>
+        <div>
+          <p class="alert__title">{{ t("hiring.form.error_title") }}</p>
+          <ul class="error-list">{% for message in scorecard_errors %}<li>{{ message }}</li>{% endfor %}</ul>
+        </div>
+      </div>
+    {% endif %}
+    {% if selected.viewer_is_interviewer %}
+      {% if selected.my_scorecard_submitted %}
+        <p class="field__hint" data-testid="scorecard-sealed">{{ t("hiring.scorecard.locked_own") }}</p>
+      {% else %}
+        {% with scorecard_candidate_id = selected.id, scorecard_interview_id = selected.interview_id %}
+          {% include "partials/hiring/scorecard_form.html" %}
+        {% endwith %}
+      {% endif %}
+    {% endif %}
   {% elif selected.status == "screening" %}
     {% if interview_slots %}
       <form method="post" action="/hr/candidates/{{ selected.id }}/interview" class="stack"

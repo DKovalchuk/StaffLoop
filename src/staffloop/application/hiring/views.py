@@ -204,6 +204,8 @@ def candidate_board_view(
     *,
     requisition_title: str,
     requisition_open: bool,
+    viewer_user_id: UUID | None = None,
+    viewer_employee_id: UUID | None = None,
 ) -> dict[str, Any]:
     """The P08b card facts; the JSON API keeps its own ``candidate_view`` contract.
 
@@ -211,6 +213,7 @@ def candidate_board_view(
     scorecard content is never part of this view (the blind rule stays server-side).
     """
     latest = max(candidate.interviews, key=lambda item: item.round, default=None)
+    summary = interview_summary(candidate, latest.id) if latest is not None else None
     if latest is None:
         submitted = 0
         total = 0
@@ -240,6 +243,23 @@ def candidate_board_view(
         "scorecard_state": state,
         "scorecards_done": submitted,
         "scorecards_total": total,
+        "both_submitted": summary.both_submitted if summary is not None else False,
+        "dissent_detected": summary.dissent_detected if summary is not None else False,
+        "viewer_is_interviewer": bool(
+            latest is not None
+            and viewer_employee_id is not None
+            and viewer_employee_id in latest.interviewer_employee_ids
+        ),
+        "my_scorecard_submitted": bool(
+            latest is not None
+            and viewer_user_id is not None
+            and any(
+                card.interview_id == latest.id
+                and card.interviewer_user_id == viewer_user_id
+                and card.submitted
+                for card in candidate.scorecards
+            )
+        ),
         "interview_id": str(latest.id) if latest is not None else None,
         "interview_scheduled_at": (
             latest.scheduled_at.isoformat()
@@ -253,6 +273,27 @@ def candidate_board_view(
         ),
         "profile": cv_profile_view(candidate.cv_profile),
     }
+
+
+def candidate_scoped_view(
+    candidate: Candidate,
+    *,
+    interview_id: UUID,
+    viewer_user_id: UUID,
+) -> dict[str, Any]:
+    """UI-only projection for the D-57 scoped interviewer page.
+
+    The JSON interviewer read path keeps the API-shaped ``candidate_view``; this projection
+    adds the panel size and the both-submitted/dissent flags the page needs. It is never
+    returned by the API.
+    """
+    view = candidate_view(candidate, viewer_user_id=viewer_user_id, interview_id=interview_id)
+    interview = candidate.interview(interview_id)
+    summary = interview_summary(candidate, interview_id)
+    view["panel_size"] = len(interview.interviewer_employee_ids)
+    view["both_submitted"] = summary.both_submitted
+    view["dissent_detected"] = summary.dissent_detected
+    return view
 
 
 def scorecard_view(candidate: Candidate, scorecard: Scorecard) -> dict[str, Any]:

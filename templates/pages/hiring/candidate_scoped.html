@@ -1,0 +1,59 @@
+{% extends "layout/app.html" %}
+{% from "components/icon.html" import icon %}
+{% block title %}{{ candidate.first_name }} {{ candidate.last_name }} · {{ t("hiring.scorecard.title") }}{% endblock %}
+{% block content %}
+<div id="candidate-scoped" data-testid="candidate-scoped">
+  <div class="page-head">
+    <div>
+      <p class="eyebrow">{{ t("hiring.scorecard.title") }}</p>
+      <h1 class="page-title">{{ candidate.first_name }} {{ candidate.last_name }}</h1>
+      <p class="page-lead">{{ candidate.email }}</p>
+    </div>
+    <a class="btn btn--ghost" href="/me">{{ icon("home", 17) }}<span>{{ t("nav.cabinet") }}</span></a>
+  </div>
+
+  {% if scorecard_errors %}
+    <div class="alert alert--danger" role="alert" tabindex="-1" id="scorecard-form-errors" data-testid="scorecard-form-errors">
+      <span class="alert__icon">{{ icon("alert", 18) }}</span>
+      <div>
+        <p class="alert__title">{{ t("hiring.form.error_title") }}</p>
+        <ul class="error-list">{% for message in scorecard_errors %}<li>{{ message }}</li>{% endfor %}</ul>
+      </div>
+    </div>
+  {% endif %}
+
+  <section class="card" aria-labelledby="scorecard-state-title" data-testid="scorecard-state">
+    <div class="card__head">
+      <h2 id="scorecard-state-title" class="card__title">{{ t("hiring.scorecard.title") }}</h2>
+      {% if candidate.both_submitted %}{{ t("hiring.scorecard.both_submitted") }}{% endif %}
+    </div>
+
+    <dl class="case-facts">
+      <div><dt>{{ t("hiring.interview.scheduled") }}</dt><dd>{{ fmt.datetime(interview.scheduled_at) }}</dd></div>
+      <div><dt>{{ t("hiring.interview.mode") }}</dt><dd>{{ t("hiring.interview.mode." ~ interview.mode) }}</dd></div>
+      <div>
+        <dt>{{ t("hiring.interview.scorecards") }}</dt>
+        <dd data-testid="scorecard-state-value">
+          {%- if 0 < candidate.interview_context.scorecards_submitted < candidate.panel_size -%}
+            {{ t("hiring.candidates.scorecards_sealed", done=candidate.interview_context.scorecards_submitted, total=candidate.panel_size) }}
+          {%- else -%}
+            {{ t("hiring.candidates.scorecards_value", done=candidate.interview_context.scorecards_submitted, total=candidate.panel_size) }}
+          {%- endif -%}
+        </dd>
+      </div>
+    </dl>
+
+    {% if candidate.both_submitted and candidate.dissent_detected %}
+      <p class="chip-row"><span class="chip chip--warning" data-testid="scorecard-dissent">{{ t("hiring.scorecard.dissent") }}</span></p>
+    {% endif %}
+
+    {% if interview.my_scorecard.submitted %}
+      <p class="field__hint" data-testid="scorecard-sealed">{{ t("hiring.scorecard.sealed", done=candidate.interview_context.scorecards_submitted, total=candidate.panel_size) }}</p>
+    {% else %}
+      {% with scorecard_candidate_id = candidate.id, scorecard_interview_id = interview.interview_id %}
+        {% include "partials/hiring/scorecard_form.html" %}
+      {% endwith %}
+    {% endif %}
+  </section>
+</div>
+{% endblock %}
