@@ -54,6 +54,7 @@ DYNAMIC_PYTHON_CALLS = {
     ("hiring_pages.py", "key"),  # validated flash key, guarded by translator.has()
     ("hiring_pages.py", 'f"hiring.candidates.error.{code}"'),  # error code from ApplicationError
     ("hiring_pages.py", 'f"hiring.interview.error.{code}"'),  # error code from ApplicationError
+    ("hiring_pages.py", 'f"hiring.scorecard.error.{code}"'),  # error code from ApplicationError
     ("layout.py", "key"),  # navigation key from the layout data
     ("layout.py", 'f"role.{persona.role_code}"'),  # seeded role code, guarded by has()
     ("layout.py", "error_key"),  # flash error key, guarded by has()
