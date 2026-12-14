@@ -30,6 +30,11 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Release documentation (T14): root `AGENT_RUN.md` is the reviewer runbook (pinned
+  identity, harness start/seed/smoke, offline proof, token rules, evidence, limitations), and
+  `release.yml` now attaches `sbom.cdx.json`, `SHA256SUMS`, `image-digest.txt`,
+  `compose.prod.yaml` and `AGENT_RUN.md` to the GitHub Release after promoting the tested
+  digest. Provenance is the Buildx `mode=max` attestation; cosign is not claimed.
 - Hiring agent tool (T21c): `accept_offer` accepts the one-time offer token as a bearer
   credential, previews the employee/onboarding result without writes, then atomically creates
   the employee, contract, onboarding checklist and CIM and returns their identifiers. The
@@ -404,6 +409,11 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- Project documentation (T14): README.md, README.ru.md and `docs/PROJECT.md` describe the
+  actual Phase 1 state (three flows, 15 agent tools, docs, correlation, i18n, prod harness),
+  the real quick start and gates; `SECURITY.md` no longer claims pre-commit gitleaks or
+  semgrep/trivy in CI; `docs/ROADMAP.md` is actualized to `main` `2e4b910` and
+  `docs/engineering/VERSIONING.md` matches the promote-by-digest release flow.
 - Leave acceptance evidence (T16b): AC-02/AC-03 and AC-13/AC-16 acceptance scenarios now run
   at the request API boundary (auto-approve/trace/veto/balance and ranked alternatives;
   holidays/hram/transfer; split, unpaid 120/121, maternity, time-off quota and balance
