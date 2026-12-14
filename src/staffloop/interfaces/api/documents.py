@@ -6,15 +6,21 @@ from hashlib import sha256
 from typing import Annotated, Any, Literal
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Depends, Query, Request
 from fastapi.responses import Response
 
 from staffloop.application.documents.export_download import DownloadPayrollExport
-from staffloop.application.ports.identity import ApplicationError
-from staffloop.domain.documents_notifications.document import Document
+from staffloop.application.hiring.offers import authorize_offer_document_read
+from staffloop.application.ports.identity import ApplicationError, AuthenticationFailed
+from staffloop.domain.documents_notifications.document import document_readable_by
 from staffloop.domain.documents_notifications.payroll import ExportKind
 from staffloop.infrastructure.availability.calendars import load_holiday_calendar
-from staffloop.interfaces.api.deps import CurrentSession, get_uow_factory
+from staffloop.interfaces.api.deps import (
+    CurrentSession,
+    OptionalSession,
+    get_clock,
+    get_uow_factory,
+)
 
 router = APIRouter(prefix="/api/v1", tags=["documents"])
 _ALLOWED_ROLES = frozenset({"hr", "director"})
@@ -24,20 +30,45 @@ _ALLOWED_ROLES = frozenset({"hr", "director"})
 def document_download(
     document_id: UUID,
     request: Request,
-    current: CurrentSession,
+    current: OptionalSession,
     uow_factory: Annotated[Any, Depends(get_uow_factory)],
+    clock: Annotated[Any, Depends(get_clock)],
+    offer_token: Annotated[str | None, Query()] = None,
 ) -> Response:
-    """Stream one immutable DOCX after server-side authorization; 404 on any denial."""
+    """Stream one immutable DOCX after server-side authorization; 404 on any denial.
+
+    With ``offer_token`` the read is the tokenized candidate path (SPEC/04 documents_read):
+    a wrong, foreign or expired token answers 404 without an existence oracle and writes a
+    ``read_access_sensitive`` audit row with ``public_token: true``.
+    """
     with uow_factory() as uow:
         document = uow.documents.get(document_id)
-    profile = current.profile
-    if (
-        document is None
-        or document.organization_id != profile.organization_id
-        or not _can_read(document, employee_id=profile.employee_id, roles=set(profile.role_codes))
-    ):
-        raise ApplicationError("not_found", status=404)
-    data = request.app.state.document_storage.get(document.storage_key)
+        if offer_token is not None:
+            offer = authorize_offer_document_read(
+                uow,
+                document=document,
+                token=offer_token,
+                now=clock.now(),
+                request_id=getattr(request.state, "request_id", None),
+            )
+            if offer is None:
+                raise ApplicationError("not_found", status=404)
+        else:
+            if current is None:
+                raise AuthenticationFailed("authentication_required")
+            profile = current.profile
+            if (
+                document is None
+                or document.organization_id != profile.organization_id
+                or not document_readable_by(
+                    document,
+                    employee_id=profile.employee_id,
+                    roles=set(profile.role_codes),
+                )
+            ):
+                raise ApplicationError("not_found", status=404)
+        assert document is not None
+        data = request.app.state.document_storage.get(document.storage_key)
     if sha256(data).hexdigest() != document.sha256:
         raise ApplicationError("document_integrity_failed", status=500)
     return Response(
@@ -46,14 +77,10 @@ def document_download(
         headers={
             "Content-Disposition": f'attachment; filename="{document.file_name}"',
             "X-Content-Type-Options": "nosniff",
+            "ETag": f'"{document.sha256}"',
+            "X-Template-Version": str(document.template_version),
         },
     )
-
-
-def _can_read(document: Document, *, employee_id: UUID | None, roles: set[str]) -> bool:
-    if roles & _ALLOWED_ROLES:
-        return True
-    return employee_id is not None and document.employee_id == employee_id
 
 
 @router.get("/employees/{employee_id}/dossier")
