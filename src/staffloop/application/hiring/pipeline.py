@@ -21,6 +21,7 @@ from staffloop.application.hiring.common import (
 )
 from staffloop.application.hiring.views import (
     candidate_board_view,
+    candidate_scoped_view,
     candidate_view,
     cv_parse_view,
     interview_view,
@@ -357,6 +358,7 @@ class ListCandidates(HiringUseCase):
         page_size: int,
         request_id: str | None = None,
         include_board: bool = False,
+        include_scoped: bool = False,
     ) -> dict[str, Any]:
         now = self._now()
         with self._uow_factory() as uow:
@@ -394,6 +396,8 @@ class ListCandidates(HiringUseCase):
                                     if item.requisition_id in summaries
                                     else False
                                 ),
+                                viewer_user_id=actor.user_id,
+                                viewer_employee_id=actor.employee_id,
                             )
                             for item in items
                         ],
@@ -477,6 +481,17 @@ class ListCandidates(HiringUseCase):
                 request_id=request_id,
             )
             uow.commit()
+            if include_scoped:
+                return {
+                    "items": [
+                        candidate_scoped_view(
+                            candidate,
+                            interview_id=assigned_interview.id,
+                            viewer_user_id=actor.user_id,
+                        )
+                    ],
+                    "meta": page_meta(page=1, page_size=1, total=1),
+                }
             return {
                 "items": [
                     candidate_view(

@@ -202,7 +202,8 @@ def test_interview_requires_csrf_and_known_candidate(seeded: MigratedDb) -> None
         assert "csrf" in no_csrf.text.lower()
         login(client, EMPLOYEE)
         denied = client.get(f"/hr/candidates?candidate_id={CANDIDATE_TWO}&lang=en")
-    assert denied.status_code == 403
+    # D-57: a non-HR user without an assignment gets the scoped 404, not the board 403.
+    assert denied.status_code == 404
 
 
 def test_propose_rejects_unknown_mode_and_candidate(seeded: MigratedDb) -> None:

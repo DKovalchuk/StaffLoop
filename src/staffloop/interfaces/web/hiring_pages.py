@@ -19,6 +19,7 @@ from uuid import UUID, uuid4
 from fastapi import APIRouter, Form, Request
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
 
+from staffloop.application.hiring.common import hr_allowed
 from staffloop.application.hiring.pipeline import (
     AttachManualProfile,
     CreateCandidate,
@@ -28,10 +29,17 @@ from staffloop.application.hiring.pipeline import (
     ListRequisitions,
     ParseCv,
     ProposeInterviewSlots,
+    SubmitScorecard,
 )
 from staffloop.application.identity.authenticate import SessionContext
 from staffloop.application.ports.identity import ApplicationError, AuthenticationFailed
-from staffloop.domain.hiring.candidate import CandidateStatus, InterviewMode, ProposedSlot
+from staffloop.domain.hiring.candidate import (
+    CandidateStatus,
+    InterviewMode,
+    ProposedSlot,
+    Recommendation,
+)
+from staffloop.domain.hiring.scoring import CRITERION_KEYS, criteria_payload
 from staffloop.domain.identity_access.access import AuthorizationDenied
 from staffloop.domain.people.contract import ContractTerm
 from staffloop.domain.shared.errors import (
@@ -61,6 +69,8 @@ CANDIDATE_FRAGMENTS = {
 }
 CANDIDATE_SOURCES = ("referral", "careers_page", "agency", "other")
 INTERVIEW_MODES = ("onsite", "video")
+RECOMMENDATIONS = tuple(item.value for item in Recommendation)
+CANDIDATE_READ_PERMISSION = "hiring.candidate.read"
 _EMAIL = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 FRAGMENTS = {
     "requisitions.list": "partials/hiring/requisition_list.html",
@@ -469,12 +479,16 @@ def _candidate_context(
     interview_values: dict[str, Any] | None = None,
     interview_errors: list[str] | None = None,
     interview_key: str | None = None,
+    scorecard_values: dict[str, str] | None = None,
+    scorecard_errors: list[str] | None = None,
+    scorecard_key: str | None = None,
 ) -> dict[str, Any]:
     items = board["items"]
     counts = board["counts"]
     codes = list(dict.fromkeys(errors or []))
     profile_codes = list(dict.fromkeys(profile_errors or []))
     interview_codes = list(dict.fromkeys(interview_errors or []))
+    scorecard_codes = list(dict.fromkeys(scorecard_errors or []))
     rejected_status = CandidateStatus.REJECTED.value
     selected = (
         next((item for item in items if item.get("id") == candidate_id), None)
@@ -537,6 +551,16 @@ def _candidate_context(
             else ui.translator.t("hiring.interview.error.generic")
             for code in interview_codes
         ],
+        "criteria": criteria_payload(),
+        "recommendations": RECOMMENDATIONS,
+        "scorecard_values": scorecard_values or {},
+        "scorecard_key": scorecard_key or uuid4().hex,
+        "scorecard_errors": [
+            ui.translator.t(f"hiring.scorecard.error.{code}")
+            if ui.translator.has(f"hiring.scorecard.error.{code}")
+            else ui.translator.t("hiring.scorecard.error.generic")
+            for code in scorecard_codes
+        ],
     }
 
 
@@ -548,11 +572,82 @@ def _candidate_shell(
     return shell_context(request, ui, current=current, active=CANDIDATES_ACTIVE, **context)
 
 
+def _scoped_candidate(
+    request: Request, current: SessionContext, candidate_id: UUID
+) -> dict[str, Any]:
+    """The interviewer read path: exactly the assigned candidate, via ListCandidates."""
+    result = ListCandidates(
+        request.app.state.uow_factory,
+        clock=request.app.state.clock,
+    ).execute(
+        actor_user_id=current.profile.user_id,
+        requisition_id=None,
+        candidate_id=candidate_id,
+        interview_id=None,
+        assigned_to_me=False,
+        status=None,
+        query=None,
+        page=1,
+        page_size=1,
+        request_id=request.state.request_id,
+        include_scoped=True,
+    )
+    items = result["items"] if isinstance(result["items"], list) else []
+    if not items or not isinstance(items[0].get("interview_context"), dict):
+        raise ApplicationError("not_found", status=404)
+    return items[0]
+
+
+def _scoped_context(
+    item: dict[str, Any],
+    ui: UiContext,
+    *,
+    values: dict[str, str] | None = None,
+    errors: list[str] | None = None,
+    key: str | None = None,
+) -> dict[str, Any]:
+    codes = list(dict.fromkeys(errors or []))
+    return {
+        "candidate": item,
+        "interview": item["interview_context"],
+        "criteria": item["interview_context"]["criteria"],
+        "recommendations": RECOMMENDATIONS,
+        "scorecard_values": values or {},
+        "scorecard_key": key or uuid4().hex,
+        "scorecard_errors": [
+            ui.translator.t(f"hiring.scorecard.error.{code}")
+            if ui.translator.has(f"hiring.scorecard.error.{code}")
+            else ui.translator.t("hiring.scorecard.error.generic")
+            for code in codes
+        ],
+        "scoped": True,
+    }
+
+
+def _scoped_page(request: Request, current: SessionContext, ui: UiContext, raw: str) -> Response:
+    try:
+        candidate_id = UUID(raw)
+    except ValueError:
+        raise ApplicationError("not_found", status=404) from None
+    item = _scoped_candidate(request, current, candidate_id)
+    return render_page(
+        request,
+        ui,
+        "pages/hiring/candidate_scoped.html",
+        current=current,
+        active=CANDIDATES_ACTIVE,
+        context=_scoped_context(item, ui),
+    )
+
+
 @router.get(CANDIDATES_ACTIVE, name="candidates", response_class=HTMLResponse)
 def candidates_page(request: Request, current: RequiredDep) -> Response:
     ui = _ui(request, current)
     status = request.query_params.get("status") or None
-    candidate_id = request.query_params.get("candidate_id") or None
+    raw_candidate = request.query_params.get("candidate_id") or None
+    if raw_candidate is not None and not hr_allowed(current.profile, CANDIDATE_READ_PERMISSION):
+        return _scoped_page(request, current, ui, raw_candidate)
+    candidate_id = raw_candidate
     if status is not None and status not in CANDIDATE_ALL_STATUSES:
         raise ApplicationError("validation_failed", status=422)
     if candidate_id is not None:
@@ -1161,6 +1256,166 @@ def candidate_interview_create(
         )
     return RedirectResponse(
         f"{CANDIDATES_ACTIVE}?candidate_id={candidate_id}&flash=interview_created",
+        status_code=303,
+    )
+
+
+def _scorecard_error_page(
+    request: Request,
+    current: SessionContext,
+    ui: UiContext,
+    candidate_id: UUID,
+    *,
+    values: dict[str, str],
+    codes: list[str],
+    status_code: int,
+    key: str | None = None,
+) -> Response:
+    if hr_allowed(current.profile, CANDIDATE_READ_PERMISSION):
+        board = _candidate_board(request, current, status=None)
+        if not any(item.get("id") == str(candidate_id) for item in board["items"]):
+            raise ApplicationError("not_found", status=404)
+        context = _candidate_context(
+            board,
+            ui,
+            status_filter=None,
+            candidate_id=str(candidate_id),
+            offline=request.app.state.settings.offline,
+            scorecard_values=values,
+            scorecard_errors=codes,
+            scorecard_key=key,
+        )
+        return render_page(
+            request,
+            ui,
+            "pages/hiring/candidates.html",
+            current=current,
+            active=CANDIDATES_ACTIVE,
+            context=context,
+            status_code=status_code,
+        )
+    item = _scoped_candidate(request, current, candidate_id)
+    context = _scoped_context(item, ui, values=values, errors=codes, key=key)
+    return render_page(
+        request,
+        ui,
+        "pages/hiring/candidate_scoped.html",
+        current=current,
+        active=CANDIDATES_ACTIVE,
+        context=context,
+        status_code=status_code,
+    )
+
+
+@router.post("/hr/candidates/{candidate_id}/scorecard")
+def candidate_scorecard_submit(
+    request: Request,
+    current: RequiredDep,
+    clock: ClockDep,
+    uow: UowDep,
+    candidate_id: UUID,
+    interview_id: Annotated[str, Form()] = "",
+    recommendation: Annotated[str, Form()] = "",
+    summary: Annotated[str, Form()] = "",
+    rating_dossier_accuracy: Annotated[str, Form()] = "",
+    rating_client_communication: Annotated[str, Form()] = "",
+    rating_tooling: Annotated[str, Form()] = "",
+    rating_autonomy: Annotated[str, Form()] = "",
+    rating_problem_solving: Annotated[str, Form()] = "",
+    csrf: Annotated[str, Form(alias="_csrf")] = "",
+    idempotency_key: Annotated[str, Form(alias="_idempotency_key")] = "",
+) -> Response:
+    ui = _ui(request, current)
+    if not _csrf_ok(request, current, csrf):
+        raise AuthenticationFailed("csrf_failed", status=403)
+    values = {
+        "interview_id": interview_id,
+        "recommendation": recommendation,
+        "summary": summary,
+        "rating_dossier_accuracy": rating_dossier_accuracy,
+        "rating_client_communication": rating_client_communication,
+        "rating_tooling": rating_tooling,
+        "rating_autonomy": rating_autonomy,
+        "rating_problem_solving": rating_problem_solving,
+    }
+    errors: list[str] = []
+    try:
+        interview_uuid: UUID | None = UUID(interview_id)
+    except ValueError:
+        interview_uuid = None
+        errors.append("interview")
+    raw_ratings = {
+        "dossier_accuracy": rating_dossier_accuracy,
+        "client_communication": rating_client_communication,
+        "tooling": rating_tooling,
+        "autonomy": rating_autonomy,
+        "problem_solving": rating_problem_solving,
+    }
+    ratings: dict[str, int] = {}
+    for criterion_key, raw in raw_ratings.items():
+        try:
+            value = int(raw)
+        except (TypeError, ValueError):
+            errors.append("ratings")
+            continue
+        if not 1 <= value <= 5:
+            errors.append("ratings")
+            continue
+        ratings[criterion_key] = value
+    if set(ratings) != CRITERION_KEYS:
+        errors.append("ratings")
+    if recommendation not in RECOMMENDATIONS:
+        errors.append("recommendation")
+    if not 1 <= len(summary.strip()) <= 4000:
+        errors.append("summary")
+    codes = list(dict.fromkeys(errors))
+    if codes:
+        return _scorecard_error_page(
+            request, current, ui, candidate_id, values=values, codes=codes, status_code=422
+        )
+    key = idempotency_key or request.headers.get("Idempotency-Key", "")
+    if not _IDEMPOTENCY.match(key):
+        raise ApplicationError("invalid_idempotency_key", status=400)
+    assert interview_uuid is not None
+    body: dict[str, object] = {
+        "interview_id": str(interview_uuid),
+        "candidate_id": str(candidate_id),
+        "interviewer_user_id": str(current.profile.user_id),
+        "ratings": ratings,
+        "recommendation": recommendation,
+        "summary": summary.strip(),
+    }
+    try:
+        SubmitScorecard(uow, clock=clock).execute(
+            actor_user_id=current.profile.user_id,
+            interview_id=interview_uuid,
+            candidate_id=candidate_id,
+            interviewer_user_id=current.profile.user_id,
+            recommendation=Recommendation(recommendation),
+            ratings=ratings,
+            summary=summary.strip(),
+            strengths=None,
+            concerns=None,
+            idempotency_key=key,
+            request_hash=canonical_request_hash("POST", request.url.path, body),
+            method="POST",
+            path=request.url.path,
+            request_id=request.state.request_id,
+        )
+    except DomainError as exc:
+        code = exc.code if ui.translator.has(f"hiring.scorecard.error.{exc.code}") else "generic"
+        return _scorecard_error_page(
+            request,
+            current,
+            ui,
+            candidate_id,
+            values=values,
+            codes=[code],
+            status_code=_status_for(exc),
+            key=key,
+        )
+    return RedirectResponse(
+        f"{CANDIDATES_ACTIVE}?candidate_id={candidate_id}&flash=scorecard_submitted",
         status_code=303,
     )
 

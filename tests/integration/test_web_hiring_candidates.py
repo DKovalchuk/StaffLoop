@@ -670,7 +670,7 @@ def test_profile_unknown_candidate_is_404_and_non_hr_is_forbidden(
         )
     assert unknown.status_code == 404
     assert missing.status_code == 404
-    assert denied_page.status_code == 403
+    assert denied_page.status_code == 404
     assert denied_post.status_code == 403
 
 

@@ -45,6 +45,7 @@ FLASH_KEYS = {
     "candidate_created": "hiring.flash.candidate_created",
     "candidate_profile_saved": "hiring.candidates.flash.profile_saved",
     "interview_created": "hiring.interview.flash.created",
+    "scorecard_submitted": "hiring.scorecard.flash.submitted",
     "cv_parsed": "hiring.candidates.flash.cv_parsed",
     "offboarding_task_completed": "offboarding.flash.task_completed",
     "requisition_created": "hiring.flash.created",
