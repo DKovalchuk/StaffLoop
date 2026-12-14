@@ -696,6 +696,19 @@ by the mock port.
 - The demo seed uses synthetic names, IDNP and IBAN that are visibly fake; no real person or
   company data (PHASE0_BRIEF Q-03).
 
+### 13.1 One-time acceptance link delivery
+
+- `POST /hr/offers` is the only surface that returns the raw acceptance token: the response is
+  `OfferCreateResponse` = `OfferView` + `accept_token` (raw, exactly once) + `accept_link`
+  (`/documents/{id}?offer_token=<raw>` for the generated offer document). An idempotent replay
+  returns `null` for both fields.
+- No GET route, list, log line or audit row contains the raw token; `offers` stores only
+  `acceptance_token_hash` (SHA-256). The wizard result panel shows the link once with a copy
+  action and never renders it again on reload.
+- The candidate opens the link on P13 (`05_UI.md` §5.13); a wrong, foreign or expired token
+  returns 404 without an existence oracle, and acceptance stays single-use and time-bound
+  (`04_API.yaml` `offer_accept`).
+
 ---
 
 ## 14. Tests and acceptance (AC-11)
