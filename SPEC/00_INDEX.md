@@ -1,20 +1,21 @@
 # StaffLoop — Specification Index
 
-**SPEC_VERSION:** 1.8.15 (Phase 1, 2026-12-14)
+**SPEC_VERSION:** 1.8.16 (Phase 1, 2026-12-14)
 **Status:** Phase 1 active — T01 scaffold, T02 (domain, schema v2, audit chain, virtual clock,
 demo seed through hiring), T03 (authentication, sessions, RBAC/ABAC, SoD, delegation, admin
 API) and the T04 availability engine are complete; T04's AC-02/AC-03/AC-13/AC-16 acceptance
 evidence is verified at the API boundary by T16 (F-T04 checkpoint); T05 policy engine is
 complete at the domain and API boundaries (T16); T08 hiring is complete at the application/API boundary
-(AC-01) with T17 (hiring UI) as the owned follow-up and T19 recording the AC-01 hire-evidence
-interpretation (D-55); T18 seeds
+(AC-01), the hiring UI and P13 accept page are complete (T17), and T19 records the AC-01
+hire-evidence interpretation (D-55); T18 seeds
 the Technology unit and the Backend Developer position used by the AC-01 acceptance; T06
 request/approval/outbox is complete at the request/API boundary (AC-02/03/04/09/14) and T16
 re-verifies the API-bound leave evidence (F-T04 checkpoint); T09 offboarding is complete at the
 application/API boundary (AC-05, offboarding half of AC-06) with T07 owning the UI path and
 T10 the termination documents; T11a adds the agent-token/admin API and schema v7; T21a adds the one-time payroll export-token store and schema v8; T11 is delivered
 (15/15 tools, LLM/offline/resilience layer) and its AC-07/AC-12 evidence plus the F-T11
-feature checkpoint are verified by T22; T23–T25 add the cross-project
+feature checkpoint are verified by T22; T14 completes the browser e2e, release evidence and
+R-0.1.0 checkpoint; T23–T25 add the cross-project
 correlation/tracing rollout defined in SPEC/20; business flows follow T05+.
 **Normative language:** English. Human summaries may be Russian.
 **Source of truth:** this `SPEC/` tree. Code must conform; deviations require a spec patch

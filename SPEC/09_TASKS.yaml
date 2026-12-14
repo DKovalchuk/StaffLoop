@@ -1,4 +1,4 @@
-spec_version: "1.8.11"
+spec_version: "1.8.16"
 status: phase_1_backlog
 notes: >
   Ordered backlog for Phase 1. One task = one branch/PR. Every task must satisfy the
@@ -270,6 +270,12 @@ tasks:
       - "make verify green from a clean checkout"
       - "public offer acceptance rate limit delivered by T14a"
     ac: [AC-01, AC-02, AC-03, AC-04, AC-05, AC-06, AC-07, AC-08, AC-09, AC-10, AC-11, AC-12, AC-13, AC-14, AC-15, AC-16]
+    notes: >
+      Delivered in slices: T14a public offer acceptance rate limit; T14c final
+      README/README.ru/PROJECT/AGENT_RUN/SECURITY and release evidence assets; T14d
+      offboarding and HR-disabled browser e2e; T14e hire-flow browser e2e; T14f release
+      evidence (make verify-full from a clean checkout, R-0.1.0 checkpoint, roadmap/SPEC
+      closure). Release tagging and publication remain with the lead.
 
   - id: T14a
     title: public_offer_accept_rate_limit
