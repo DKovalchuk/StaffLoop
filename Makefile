@@ -75,6 +75,8 @@ test-acceptance:
 e2e-prepare:
 	$(UV_ENV) $(UV) run alembic upgrade head
 	$(UV_ENV) $(UV) run python -m staffloop.bootstrap.seed --reset
+	$(UV_ENV) $(UV) run python -m staffloop.bootstrap.documents_registry
+	$(UV_ENV) $(UV) run python -m staffloop.bootstrap.demo_document
 
 test-e2e:
 	$(UV_ENV) $(UV) run pytest -m e2e

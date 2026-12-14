@@ -34,6 +34,8 @@ COPY templates ./templates
 COPY static ./static
 
 RUN chmod -R a+rX /app/src /app/config /app/templates /app/static /app/alembic.ini /app/migrations \
+    && mkdir -p /app/var \
+    && chown -R app:app /app/var \
     && python -c "import staffloop; print(staffloop.__version__)"
 
 USER 10001:10001

@@ -8,6 +8,10 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Hire e2e (T14e): the S02/AC-01 browser flow from the pending blind scorecard through the
+  two-step F-13 offer wizard and one-time accept link to the P13 document page, including the
+  metadata/DOCX/accept form, anonymous validation/404 and repeated-accept 409 negatives, the
+  active employee in the accepted offer response, and the hired candidate on the staff board.
 - Agent tools (T22): AC-07 and AC-12 acceptance suites at the offline and agent-tool API
   boundaries — two-phase exactly-once, expired/consumed confirm tokens, fact re-validation,
   revoked and scope denials, registry parity against the 15 `SPEC/12` tools, offline Tier-0
@@ -22,6 +26,9 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- Offer acceptance (T14e): P13 keeps `data-msg-*` on the accept form so its success/409/422
+  messages render; the runtime image creates a writable `/app/var` for generated offer DOCX,
+  and `make e2e-prepare`/the e2e workflow seed document templates and the demo document.
 - Offers (T21b): `/hr/offers` now generates the offer DOCX in the requested locale; a
   `send=false` draft still gets its document per SPEC/04. Fixed-term `end_date` and
   schedule/FTE, salary-range and requisition-open checks are shared by preview and confirm;

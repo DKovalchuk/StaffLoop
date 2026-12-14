@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from datetime import datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo
@@ -163,6 +164,11 @@ def test_p13_renders_metadata_and_the_field_map_body(seeded: MigratedDb) -> None
     assert "OF-2026-0001" in page.text
     # F-19 accept form and the download action.
     assert 'data-testid="form-accept-offer"' in page.text
+    accept_form = re.search(
+        r'<form[^>]*data-testid="form-accept-offer"[^>]*>', page.text, re.DOTALL
+    )
+    assert accept_form is not None
+    assert 'data-msg-accepted="' in accept_form.group(0)
     assert 'name="full_name"' in page.text
     assert 'name="consent"' in page.text
     assert 'data-testid="btn-download-docx"' in page.text
