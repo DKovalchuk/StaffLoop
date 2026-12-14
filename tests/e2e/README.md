@@ -21,6 +21,11 @@ For local runs with the Playwright browser bundle in `.playwright/`:
 ```bash
 PLAYWRIGHT_BROWSERS_PATH="$PWD/.playwright" \
 BASE_URL=http://127.0.0.1:8000 pytest -m e2e -q
+
+# Targeted offboarding / HR-disabled slice
+BASE_URL=http://127.0.0.1:8000 \
+PLAYWRIGHT_BROWSERS_PATH="$PWD/.playwright" \
+pytest -m e2e tests/e2e/test_offboarding.py tests/e2e/test_hr_disabled.py -q
 ```
 
 ## Scope
@@ -38,6 +43,8 @@ BASE_URL=http://127.0.0.1:8000 pytest -m e2e -q
 | `test_i18n.py` | ru/ro/en catalogs, plurals, dates, localized inbox/ledger, no raw keys, invalid locale |
 | `test_locale_theme.py` | instant select switch (no Apply), localStorage, server DB preference on a fresh device, anonymous persistence, light/dark toggle, reload persistence, dark contrast, no-JS fallback, system dark |
 | `test_workspace.py` | rich overview, grouped role sidebar, profile, directory search/detail, payroll, growth, schedule, events, team/HR/finance/company desks, mock badges, role gates |
+| `test_offboarding.py` | P03 resignation form/result, P09 director board + checklist completion, scoped manager tasks, employee role gate |
+| `test_hr_disabled.py` | AC-06 anchor: disabled HR (covered in `test_auth_shell`), director delegation banner + HR task completion, employee gate |
 | `test_accessibility.py` | one h1/main/nav, duplicate ids, labels, alt text, accessible button names, error focus, skip link, mobile overflow, key contrast, workspace pages and dark mode |
 | `test_errors.py` | 404/403/422/429 contracts, localized 404, no traceback/SQL leakage |
 
@@ -65,5 +72,5 @@ BASE_URL=http://127.0.0.1:8000 pytest -m e2e -q
 
 ## Artifacts / debugging
 
-Run with `--screenshot=only-on-failure --tracing=retain-on-failure` (133 tests); CI uploads
+Run with `--screenshot=only-on-failure --tracing=retain-on-failure` (139 tests); CI uploads
 `test-results/` and `playwright-report/`. The compose job prints container logs on failure.

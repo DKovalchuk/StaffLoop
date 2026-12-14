@@ -35,6 +35,11 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   the employee, contract, onboarding checklist and CIM and returns their identifiers. The
   confirm token is bound to the offer token hash, the audit records `public_token=true` with
   the offer id, and replay returns the same employee.
+- Browser e2e for offboarding and the HR-disabled anchor (T14d): P03 resignation form/result
+  (notice, last working day, compensation, no withdrawal button), P09 director full board and
+  checklist completion, scoped manager task view without compensation, and the AC-06 director
+  acting under delegation while HR is disabled. The scoped board keeps a case visible after its
+  owner completes the last task, and shows completed own tasks; no business rule changed.
 - i18n (T12): the onboarding checklist task titles
   `hiring.onboarding.task.{cim_signed,account_created,payroll_registered}` are translated in
   ru, ro and en using the glossary forms for CIM and payroll. SPEC/07 documents the keys and

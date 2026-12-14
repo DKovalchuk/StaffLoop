@@ -63,10 +63,7 @@ class ReadOffboardingBoard(OffboardingUseCase):
                 cases = tuple(
                     case
                     for case in cases
-                    if any(
-                        task.assigned_user_id == profile.user_id and not task.is_done
-                        for task in case.tasks
-                    )
+                    if any(task.assigned_user_id == profile.user_id for task in case.tasks)
                 )
                 if not cases:
                     raise AuthorizationDenied("forbidden", status=403)
@@ -220,9 +217,7 @@ def _case_row(
     row["timeline"] = _timeline(case.status)
     row["progress_done"] = sum(1 for task in case.tasks if task.is_done)
     row["progress_total"] = len(case.tasks)
-    row["my_tasks"] = [
-        task for task in tasks if task["is_mine"] and task["can_complete"] is not False
-    ]
+    row["my_tasks"] = [task for task in tasks if task["is_mine"]]
     row["notice_start_date"] = (
         case.notice_start_date.isoformat() if case.notice_start_date else None
     )
