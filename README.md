@@ -11,9 +11,12 @@ candidate → interview → offer → employee → absences → leaving → term
 The demo thesis: the HR specialist goes on maternity leave, her account is disabled, and
 hiring, leave management, and offboarding continue through policy, delegation, and audit.
 
-> **Status:** Phase 1 — T01–T04 merged (scaffold, domain/schema/seed, auth/RBAC/SoD/delegation,
-> availability engine). Business flows follow in T05/T06. Public repository under the
-> PolyForm Noncommercial 1.0.0 license (source-available, not OSI open source).
+> **Status:** Phase 1 — the three lifecycle flows (hiring, absences, offboarding) work at the
+> application/API boundary over PostgreSQL 16, with generated DOCX documents, all 15 agent
+> tools, hash-chained audit, correlation IDs, ru/ro/en UI and a local production-like harness.
+> The hiring UI is in progress (T17); the offboarding/HR-disabled Playwright e2e is merged and
+> the hire e2e (T14) is still open; the demo video (T15) is not recorded. Public repository under the PolyForm
+> Noncommercial 1.0.0 license (source-available, not OSI open source).
 
 ## What it demonstrates
 
@@ -31,7 +34,7 @@ hiring, leave management, and offboarding continue through policy, delegation, a
   decide and sign. The LLM is used only at the edges. The UI shows what was automated and
   what a human did.
 
-## Architecture (planned)
+## Architecture
 
 - Python 3.12, FastAPI, synchronous SQLAlchemy 2, Alembic, PostgreSQL 16.
 - Jinja2 + HTMX + Tailwind/daisyUI; server-rendered, no SPA.
@@ -58,6 +61,9 @@ hiring, leave management, and offboarding continue through policy, delegation, a
 | [`SPEC/13_RBAC_MATRIX.md`](SPEC/13_RBAC_MATRIX.md) | roles, scopes, SoD, delegation |
 | [`specs/features/`](specs/features/) | executable Gherkin acceptance scenarios |
 | [`docs/PROJECT.md`](docs/PROJECT.md) | product brief (RU) |
+| [`AGENT_RUN.md`](AGENT_RUN.md) | reviewer runbook: pinned image, harness, flows, token rules, known limitations |
+| [`docs/runbook.md`](docs/runbook.md) | operator runbook for the prod harness |
+| [`SECURITY.md`](SECURITY.md) | vulnerability reporting, scope and security controls |
 | [`docs/engineering/`](docs/engineering/) | DDD, spec flow, testing, versioning, branching, CI/CD, reliability, observability, prod harness |
 | [`docs/legal/`](docs/legal/) | Moldovan labour-code notes and sources |
 | [`docs/adr/`](docs/adr/) | architecture decision records |
@@ -65,23 +71,41 @@ hiring, leave management, and offboarding continue through policy, delegation, a
 
 ## Quick start
 
-T01 provides the scaffold and local harness. Business flows are added by T02+.
-
 ```bash
-make setup          # uv sync, .env from .env.example
-make dev            # app + postgres
+make setup          # uv sync and .env from .env.example
+make dev            # app + PostgreSQL (Docker Compose)
+make migrate        # alembic upgrade head
 make seed           # synthetic demo data
-make demo-reset     # reset and reseed the demo
-make verify         # lint, typecheck, tests, coverage, spec lint, security
-make staging-up     # prod-like staging on :8001 (local image)
-make staging-smoke  # health/ready/version on :8001
-make prod-up        # production-like compose on :8000
-make prod-smoke     # smoke test against the running app
 ```
 
-Demo mode requires no LLM keys. AI mode uses an OpenAI-compatible provider configured in
-local `.env`; the model never evaluates approval, balance, notice, compensation, or
-eligibility rules.
+Open <http://127.0.0.1:8000> and use the demo persona switcher (no passwords are stored).
+**Maria Ionescu** is the HR specialist whose account is disabled during maternity leave;
+her rights are delegated to the director **Andrei Rusu**. **Cristina Borta** is the employee
+persona for requests, calendar and documents. `make demo-reset` resets the demo state.
+
+Production-like harness (digest-pinned image, one-shot migrate, loopback only):
+
+```bash
+make prod-up        # db + migrate + app on 127.0.0.1:8000
+make demo-seed      # explicit synthetic seed
+make prod-smoke     # health/ready/version/metrics/login
+make prod-down
+```
+
+Verification (PostgreSQL on `localhost:5432`; `make verify` runs coverage):
+
+```bash
+make verify         # lint, type, test-quality, coverage 80/90/85, spec, i18n
+make security       # bandit, pip-audit, CycloneDX SBOM (gitleaks runs in CI)
+make test-unit | make test-integration | make test-acceptance
+make test-e2e       # Playwright against a running app
+make verify-full    # verify + integration + e2e + security
+```
+
+CI runs the same gates on every PR and on `main`; the current tree collects **1,211 unit**,
+**367 integration**, **181 acceptance** and **139 e2e** tests. Demo mode requires no LLM keys (`OFFLINE=1` is the
+default); AI mode uses an OpenAI-compatible provider configured in local `.env`, and the
+model never evaluates approval, balance, notice, compensation, or eligibility rules.
 
 ## Legal note
 
@@ -99,8 +123,8 @@ Public repository. The code, specifications, documentation, templates, and demo 
 copyright © 2026 Dmitry Kovalchuk and licensed under the
 [PolyForm Noncommercial 1.0.0](LICENSE) license: source-available, **noncommercial use only**,
 not OSI open source. Commercial use, sublicensing, or transfer needs separate written
-permission. Third-party dependencies keep their own licenses; see `uv.lock` and
-`sbom.cdx.json`.
+permission. Third-party dependencies keep their own licenses; see `uv.lock`. The CycloneDX
+SBOM (`sbom.cdx.json`) is generated by CI and attached to the release.
 
 The private GHCR images are separate from the source: pull access still needs a
 `read:packages` token when the package is private.
