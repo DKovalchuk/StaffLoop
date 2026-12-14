@@ -19,6 +19,10 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- Release evidence (T14f): `make verify-full` from a clean checkout is recorded in the
+  `R-0.1.0` release checkpoint; CP5 is closed, T14/T17 are marked complete and the SPEC/00
+  and SPEC/09 notes match the merged slices. The release tag and publication remain with the
+  lead.
 - Agent tools (T22): a denied tool call (`scope_insufficient`) now writes an audit row per
   `SPEC/12` `audit: every_call` and `SPEC/13` §11; `SPEC/12` `check_availability` matches the
   implementation (`employee_ids` max 20, `include_alternatives` default true,

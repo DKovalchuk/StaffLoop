@@ -1,13 +1,16 @@
 # Roadmap StaffLoop
 
-> **Актуализировано:** 2026-12-14 по `origin/main` `2e4b910` (`SPEC_VERSION 1.8.12`;
-> T21c, T17 D2, T14d и docs-срез #123 влиты). CI PR #123 на `c72afe6` был зелёным
-> (lint, type, unit, integration, acceptance, coverage, spec-lint, i18n-lint, security, e2e);
-> `2e4b910` — docs-only squash этого среза. Собрано **1211 unit**,
-> **367 integration**, **181 acceptance**, **139 e2e** тестов. Локальный `make verify` на
-> `ab92b87` был зелёным: overall coverage **90%**, domain **92%**, lint/type/test-quality/spec/i18n
-> без ошибок. `make verify-full` в этой сессии не запускался; его результат не заявляется
-> как зелёный.
+> **Актуализировано:** 2026-12-14 по `origin/main` `919a3f8` (`SPEC_VERSION 1.8.16`;
+> T17 E1/E2, T22a/b, T14e влиты; T14f — этот PR). CI `main` зелёный (run
+> [49268872546](https://github.com/DKovalchuk/StaffLoop/actions/runs/49268872546), E2E
+> [49268872606](https://github.com/DKovalchuk/StaffLoop/actions/runs/49268872606)).
+> Локальный `make verify-full` зелёный: lint (591 files), type (298 files), test-quality
+> (1587 tests), coverage — **1420 passed** (unit+acceptance) и **386 passed** (integration),
+> overall **90%**, domain **92%** (гейты 80/90/85), spec 0/0, i18n ok, integration
+> **386 passed**, e2e **140 passed**, security (bandit/pip-audit/SBOM) и gitleaks без
+> находок. Собрано **1211 unit / 386 integration / 209 acceptance / 140 e2e**.
+> Release evidence: [R-0.1.0 checkpoint](checkpoints/R-0.1.0-2026-12-14.md). Тег `v0.1.0`
+> и публикация — за lead (VERSIONING.md §4).
 
 ## Принцип
 
@@ -29,10 +32,10 @@ end-to-end. Критерий готовности продукта: **видео
 
 ## Phase 1 — фактическое состояние
 
-В `main` влиты T01–T10 (T08 — application/API + T17 UI-срезы; T09 — backend/API/UI;
-T10 — документы), T11a–T11e и первый срез T11d, T12, T13, T14a, T16a/T16b, T18,
-T19, T20, T21a/T21b, T23–T25 и UI-шелл T07/T07b с Playwright-паком. Схема — миграции
-`0001–0008`, один head; seed `2.3.0`; `SPEC_VERSION 1.8.11`.
+В `main` влиты T01–T17 (T08 — application/API, T17 — полный hiring UI включая F-13 и P13;
+T09 — backend/API/UI; T10 — документы), T11 (15/15 tools), T12, T13, T14a/c/d/e,
+T16a/T16b, T18–T25 и UI-шелл T07/T07b с Playwright-паком. Схема — миграции `0001–0008`,
+один head; seed `2.3.0`; `SPEC_VERSION 1.8.16`.
 
 Три потока работают на application/API-границе; документы генерируются, скачиваются и
 собираются в dossier; UI покрывает кабинет, заявки, календари, inbox менеджера, trace
@@ -43,8 +46,8 @@ viewer, ledger, P03 resignation, P09 offboarding и срезы найма P08a/P
 
 | Состояние | Задачи |
 |---|---|
-| **Готово** | T01–T07 (+T07b/e2e), T08 (API/домен; UI — T17), T09, T10, T11, T12, T13, T14a, T16, T18, T19, T20, T21, T22, T23–T25 |
-| **В работе** | T14 (e2e hire/offboarding и release/verify-full), T17 (UI найма) |
+| **Готово** | T01–T14 (включая T14a/c/d/e/f и T17), T16, T18–T25 |
+| **В работе** | — |
 | **Не начато** | T15 (видео) |
 
 ### Статус задач
@@ -64,10 +67,10 @@ viewer, ledger, P03 resignation, P09 offboarding и срезы найма P08a/P
 | T11 | AI layer, tool gateway, offline, resilience, evals | **Готово** | #46, #48–#52; T20/T21 добавили offboarding, payroll, `make_offer` и `accept_offer` (T21c); T22 — AC-07/AC-12 acceptance + checkpoint F-T11 |
 | T12 | i18n complete, glossary, plural lint, DOCX labels | **Готово** | PR #115: onboarding-ключи ru/ro/en, missing-key scan, SPEC/07 1.1.1 |
 | T13 | Observability, prod harness, backup/restore, runbook | **Готово** | PR #105, #107, #109: JSON logs, request/startup, prod smoke, runbook, restore chain, loopback ports |
-| T14 | E2E, security, SBOM, release, README, AGENT_RUN | **Частично** | T14a — #93; T14d — #122 (offboarding + HR-disabled e2e); README/README.ru/PROJECT/AGENT_RUN/SECURITY — #123; этот PR — release SBOM/SHA256SUMS, roadmap и VERSIONING; открыты hire e2e и `make verify-full` |
+| T14 | E2E, security, SBOM, release, README, AGENT_RUN | **Готово** | T14a — #93; T14c — #123/#124; T14d — #122; T14e — #133; T14f — этот PR (R-0.1.0 checkpoint, `make verify-full` зелёный); тег/публикация — lead |
 | T15 | Видео ≤120 с, субтитры, озвучка | **Не начато** | — |
 | T16 | Rebinding AC-02/03/13/16 на API-границу, accrual gate | **Готово** | PR #113, #114, #118, #119; F-T04 checkpoint |
-| T17 | UI найма P08 + P13 | **В работе** | #94 (P08a), #110 (P08b), #111 (F-09), #112 (CV profile), #117 (interview/F-11), #121 (scorecards/scoped interviewer); остались offer wizard/P13 и финальный e2e |
+| T17 | UI найма P08 + P13 | **Готово** | #94 (P08a), #110 (P08b), #111 (F-09), #112 (CV profile), #117 (interview/F-11), #121 (scorecards/scoped interviewer), #126 (F-13 offer wizard), #129 (P13 accept page) |
 | T18 | Seed: Technology unit + Backend Developer position | **Готово** | PR #67; seed `2.3.0`; AC-01 на seeded ids |
 | T19 | Hire decision evidence (AC-01) | **Готово** | PR #92: D-55 audit pair + integration test |
 | T20 | Offboarding agent tools | **Готово** | PR #98, #101, #102 + integration tests AC-05/06/09/12 |
@@ -90,8 +93,9 @@ viewer, ledger, P03 resignation, P09 offboarding и срезы найма P08a/P
   revocation и архивация (T09);
 - документы (T10): 12 DOCX-шаблонов (offer/cim/ordin/adeverinta × ro/ru/en) с
   `X-Document-SHA256`, dossier ZIP, pontaj/borderou CSV и offer/CIM в ответах найма (AC-11);
-- hiring: API/application (T08) и UI-срезы T17 — P08a requisitions, P08b candidate board,
-  F-09 creation, CV profile с цитатами, interview panel и F-11 wizard; offer/P13 ещё в работе;
+- hiring: API/application (T08) и полный UI T17 — P08a requisitions, P08b candidate board,
+  F-09 creation, CV profile с цитатами, interview panel, F-11 wizard, F-13 offer wizard и
+  P13 accept page; hire-flow e2e (T14e);
 - agent tools: все 15 инструментов, two-phase confirm, идемпотентность,
   audit `actor=agent`, offline LLM и NL intake (T11/T20/T21a/T21b);
 - i18n ru/ro/en, dark theme, локализованные календари (T07/T12);
@@ -100,24 +104,19 @@ viewer, ledger, P03 resignation, P09 offboarding и срезы найма P08a/P
 
 ### Чего не хватает для «видео без поддельных экранов»
 
-1. **T17 UI найма:** остались offer wizard/P13 accept page и финальная полировка; API и
-   четыре UI-среза уже влиты.
-2. **T14:** hire Playwright e2e (offboarding/HR-disabled e2e уже влит, #122),
-   `make verify-full`, финальный release checkpoint; README/AGENT_RUN влиты в #123, release
-   SBOM/checksums закрывает этот PR.
-3. **T15:** запись ≤120 с, три субтитра, озвучка, raw manifest.
+1. **T15:** запись ≤120 с, три субтитра, озвучка, raw manifest.
+2. **Релиз:** annotated tag `v0.1.0`, публикация release notes/digest/ассетов — за lead
+   (VERSIONING.md §4); `make verify-full` и R-0.1.0 checkpoint готовы.
 
 ## План до сдачи
 
 | Волна | Задачи | Условие старта | Выход |
 |---|---|---|---|
-| **0 — сейчас** | T17 (offer/P13), T14 (e2e), T14c (этот срез) | T10/T12/T13/T16/T21 влиты | полный hiring UI, e2e hire/offboarding, release-доки |
-| **1** | T22, T14 release checkpoint | T17 влит | AC-07/AC-12 tool evidence, README/AGENT_RUN/release, `make verify-full` |
-| **2** | T15 | T14 зелёный | видео, субтитры, озвучка |
-| **Release** | tag `v0.1.0` | все обязательные гейты и T15 | release bundle, digest, SBOM, SHA256SUMS, demo |
+| **0 — сейчас** | T15 | T14 зелёный (R-0.1.0) | видео, субтитры, озвучка, raw manifest |
+| **Release** | tag `v0.1.0` (lead) | T15 и все обязательные гейты | release bundle, digest, SBOM, SHA256SUMS, demo |
 
-Оценка остатка: T17 ~1 ч, T22 ~1 ч, T14 e2e/verify-full ~1.5 ч, T15 ~3 ч;
-всего ~7 agent-hours плюс release-проверки. Оценка — порядок величины, не обещание даты.
+Оценка остатка: T15 ~3 ч плюс release-тег/публикация lead; всё остальное по гейтам
+закрыто. Оценка — порядок величины, не обещание даты.
 
 ## Контрольные точки
 
@@ -127,14 +126,14 @@ viewer, ledger, P03 resignation, P09 offboarding и срезы найма P08a/P
 | CP1 | **пройдена** | T01/T02: каркас, домен, миграции, seed, clock, CI |
 | CP2 | **пройдена** | T04–T06 влиты; T16 API evidence зелёная (F-T04 checkpoint) |
 | CP3 | **пройдена** | T08/T09/T10: документы, dossier, экспорты, offer/CIM (AC-11) |
-| CP4 | **почти** | T20/T21 готовы, T12/T13 готовы, T11 15/15, T17 частично; T22 открыт |
-| CP5 | **не пройдена** | T14: hire e2e, `make verify-full`, release checkpoint; offboarding/HR-disabled e2e (#122) и docs (#123) влиты, release-срез в этом PR |
+| CP4 | **пройдена** | T11 15/15, F-T11/T22 evidence, T20/T21 готовы, T12/T13 готовы, T17 готов |
+| CP5 | **пройдена** 2026-12-14 | T14a/c/d/e/f: `make verify-full` зелёный, [R-0.1.0 checkpoint](checkpoints/R-0.1.0-2026-12-14.md), PR #93/#122/#123/#124/#133 + этот PR; релизный тег — lead |
 | CP6 | **не пройдена** | T15: видео и отправка |
 
 ## Остаточные риски и ограничения
 
-- T17 offer/P13 и e2e hire/offboarding — последний блокер критерия «видео без поддельных
-  экранов»; критический путь T17 → T14 → T15.
+- T15 (видео) — последний блокер критерия «видео без поддельных экранов»; критический
+  путь закрыт до T15.
 - `semgrep` и image-скан `trivy` не подключены в Tier-0; gitleaks, bandit, pip-audit и
   CycloneDX SBOM работают в CI. Это release-hardening follow-up, не заявляется как готовое.
 - Provenance — Buildx attestation (`mode=max`); cosign-подпись не используется и не
@@ -151,8 +150,8 @@ viewer, ledger, P03 resignation, P09 offboarding и срезы найма P08a/P
 5. LLM-парсинг CV (оставить форму и ручной профиль).
 
 **Never cut:** lifecycle core, HR-disabled anchor, offline demo, decision trace, coverage
-gate, spec lint, idempotency, audit, health, public repo access and license, а также
-T17 (UI найма) и T14 (e2e hire/offboarding).
+gate, spec lint, idempotency, audit, health, public repo access and license; T17 и T14
+влиты и больше не являются блокерами.
 
 ## Phase 2 — после сдачи
 

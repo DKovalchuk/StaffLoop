@@ -14,9 +14,8 @@ StaffLoop закрывает один жизненный цикл сотрудн
 > **Статус:** Phase 1 — три потока (найм, отсутствия, уход) работают на
 > application/API-границе поверх PostgreSQL 16: документы DOCX, все 15 agent tools,
 > hash-chain аудит, correlation ID, UI ru/ro/en и локальный production-like harness.
-> UI найма ещё в работе (T17); offboarding/HR-disabled e2e влит, hire e2e (T14) открыт;
-> видео (T15) не записано. Репозиторий публичный, лицензия PolyForm Noncommercial 1.0.0
-> (source-available, не OSI open source).
+> UI найма (T17) и Playwright e2e (T14) готовы; видео (T15) не записано. Репозиторий
+> публичный, лицензия PolyForm Noncommercial 1.0.0 (source-available, не OSI open source).
 
 ## Что показывает приложение
 

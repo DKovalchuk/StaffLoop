@@ -15,7 +15,8 @@ makes no claim of uptime, scale, compliance certification or real-data processin
 ## 2. Pinned identity
 
 - Repository: <https://github.com/DKovalchuk/StaffLoop>
-- Reference `main` for this document: `eafdb2f` (SPEC_VERSION 1.8.12, 2026-12-14)
+- Reference: `main` at the release commit (SPEC_VERSION 1.8.16, 2026-12-14); the release
+  tag's notes carry the exact commit and digest.
 - Release: tag `v0.1.0` (created by the lead after all gates); the tag's release notes carry
   the exact commit and image digest.
 - Image: `ghcr.io/dkovalchuk/staffloop@sha256:<digest from the release notes>`.
@@ -120,8 +121,7 @@ are required in demo mode.
 
 1. **Hiring** — requisitions, candidates, CV profile with citations, interview slots, two blind
    scorecards with dissent, offer, and acceptance with the one-time token. The hiring UI is
-   being completed in T17; where a screen is not yet available, use the API and the acceptance
-   tests as the evidence.
+   available in the UI (T17); the API and the acceptance tests are the boundary evidence.
 2. **Absences** — annual leave auto-approval and the conflict path with three ranked
    alternatives, sick reporting, policy trace, veto and balance/coverage effects; the manager
    inbox and calendars show the result.
@@ -186,8 +186,8 @@ data; report vulnerabilities through [`SECURITY.md`](SECURITY.md), never a publi
 - Local demo, not production: no TLS, no public demo, no staging beyond the local contract,
   single app process, no horizontal scaling.
 - No PDF generation (Tier-1); no real SSO/CNAS/CNAM integration; no e-sign.
-- The hiring UI (T17) and the hire Playwright e2e (T14) are still open; the offboarding and
-  HR-disabled e2e is merged (T14d). The demo video (T15) is not recorded.
+- The hiring UI (T17) and the browser e2e pack (T14d/T14e) are complete. The demo video
+  (T15) is not recorded.
 - All 15 agent tools are registered (T11d/T20/T21), including `make_offer` and `accept_offer`.
 - OTel/Grafana, log shipping and external telemetry are off/absent by design.
 

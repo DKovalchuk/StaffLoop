@@ -14,9 +14,9 @@ hiring, leave management, and offboarding continue through policy, delegation, a
 > **Status:** Phase 1 — the three lifecycle flows (hiring, absences, offboarding) work at the
 > application/API boundary over PostgreSQL 16, with generated DOCX documents, all 15 agent
 > tools, hash-chained audit, correlation IDs, ru/ro/en UI and a local production-like harness.
-> The hiring UI is in progress (T17); the offboarding/HR-disabled Playwright e2e is merged and
-> the hire e2e (T14) is still open; the demo video (T15) is not recorded. Public repository under the PolyForm
-> Noncommercial 1.0.0 license (source-available, not OSI open source).
+> The hiring UI (T17) and the Playwright browser e2e (T14) are complete; the demo video (T15)
+> is not recorded. Public repository under the PolyForm Noncommercial 1.0.0 license
+> (source-available, not OSI open source).
 
 ## What it demonstrates
 
