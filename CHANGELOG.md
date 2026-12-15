@@ -8,6 +8,12 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Russian user guide (`docs/user/`) and operations documentation (`docs/operations/`):
+  role-based scenarios for hiring, requests, approvals, offboarding and demo actions, plus
+  configuration, first-run instructions and troubleshooting.
+- Agent onboarding map (`docs/agents/PROJECT_CONTEXT.md`) and a copy-ready task prompt
+  (`docs/agents/TASK_PROMPT.md`): repository structure, architecture, entry points, test
+  commands and the difference between persisted workflows and demo-only screens.
 - Remote Azure demo (T26/ADR-0018): one manual-triggered scale-to-zero Azure Container Apps
   deployment with an application container and ephemeral PostgreSQL sidecar, a cold-start
   status API and always-available static waiting page (ru/ro/en), public digest-pinned GHCR
@@ -24,6 +30,12 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- Local Docker Compose starts now apply migrations and seed an empty database before the app:
+  `docker compose up -d --build --wait` produces a ready demo without host Python, `uv` or
+  `.env`. Repeat starts skip seeding and preserve data; the seed CLI gains `--if-empty`.
+- README quick starts use the single-command Compose flow and link to the launch, user and
+  agent guides. The production-harness environment example is aligned with the committed
+  `.env.prod.example`.
 - UI/UX pass: the page stack now owns section rhythm; the authenticated shell has a native
   grouped mobile menu; `/me/requests` separates history from focused leave/sick/resignation
   views; `/hr/requisitions` and `/hr/candidates` separate list/create/detail views and stack

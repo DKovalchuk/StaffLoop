@@ -65,6 +65,9 @@ StaffLoop закрывает один жизненный цикл сотрудн
 | [`docs/runbook.md`](docs/runbook.md) | runbook оператора prod harness |
 | [`SECURITY.md`](SECURITY.md) | сообщения об уязвимостях, scope и контроли |
 | [`docs/engineering/`](docs/engineering/) | DDD, spec flow, тесты, версии, ветки, CI/CD, надёжность, observability, prod harness |
+| [`docs/agents/`](docs/agents/) | карта проекта для агента, промпт для задачи и playbook-и TDD/DDD/review |
+| [`docs/operations/`](docs/operations/) | запуск, настройка и диагностика |
+| [`docs/user/`](docs/user/) | руководство пользователя |
 | [`docs/legal/`](docs/legal/) | заметки по Codul muncii и источники |
 | [`docs/adr/`](docs/adr/) | архитектурные решения |
 | [`config/`](config/) | календарь 2026, политика отпусков v1, i18n-глоссарий |
@@ -72,16 +75,19 @@ StaffLoop закрывает один жизненный цикл сотрудн
 ## Быстрый старт
 
 ```bash
-make setup          # uv sync и .env из .env.example
-make dev            # приложение + PostgreSQL (Docker Compose)
-make migrate        # alembic upgrade head
-make seed           # синтетические демо-данные
+docker compose up -d --build --wait
 ```
 
-Откройте <http://127.0.0.1:8000> и используйте demo-переключатель персон (пароли не
-хранятся). **Maria Ionescu** — HR-специалист, её аккаунт отключён на время декрета, права
-делегированы директору **Andrei Rusu**. **Cristina Borta** — сотрудник для заявок,
-календаря и документов. `make demo-reset` сбрасывает демо-состояние.
+Команда собирает образ, запускает PostgreSQL, применяет миграции, заполняет пустую базу
+демо-данными и ждёт готовности приложения. Откройте <http://127.0.0.1:8000> и используйте
+demo-переключатель персон (пароли не хранятся). **Maria Ionescu** — HR-специалист, её
+аккаунт отключён на время декрета, права делегированы директору **Andrei Rusu**.
+**Cristina Borta** — сотрудник для заявок, календаря и документов.
+
+Для локального демо не нужны `.env`, Python и LLM-ключи. Повторный запуск —
+`docker compose up -d --wait`, остановка — `docker compose down`. Полная инструкция,
+настройка и диагностика — в [руководстве по запуску](docs/operations/launch.md);
+руководство пользователя — в [docs/user/README.md](docs/user/README.md).
 
 Production-like harness (digest-pinned образ, one-shot migrate, только loopback):
 
@@ -92,7 +98,9 @@ make prod-smoke     # health/ready/version/metrics/login
 make prod-down
 ```
 
-Проверки (PostgreSQL на `localhost:5432`; `make verify` включает coverage):
+Для разработки и проверок на хосте используются цели `Makefile`. Один раз выполните
+`make setup` для зависимостей и `.env`; PostgreSQL должен быть доступен на
+`localhost:5432`. `make verify` включает coverage:
 
 ```bash
 make verify         # lint, type, test-quality, coverage 80/90/85, spec, i18n
@@ -102,10 +110,27 @@ make test-e2e       # Playwright против запущенного прило�
 make verify-full    # verify + integration + e2e + security
 ```
 
-CI прогоняет те же гейты на каждом PR и на `main`; текущее дерево собирает **1 211 unit**,
-**367 integration**, **181 acceptance** и **139 e2e** тестов. Demo-режим не требует LLM-ключей (`OFFLINE=1` по умолчанию);
+CI прогоняет те же гейты на каждом PR и на `main`; текущее дерево собирает **1 218 unit**,
+**386 integration**, **209 acceptance** и **148 e2e** тестов. Demo-режим не требует LLM-ключей (`OFFLINE=1` по умолчанию);
 AI-режим использует OpenAI-compatible провайдера из локального `.env`, и модель не
 оценивает правила согласования, балансы, preaviz, компенсации и право на отпуск.
+
+## Как ставить задачу агентам
+
+Для агента в репозитории есть карта проекта и готовый промпт:
+
+- [`docs/agents/PROJECT_CONTEXT.md`](docs/agents/PROJECT_CONTEXT.md) объясняет, что есть
+  в проекте, как устроены слои, куда смотреть под каждый тип задачи и как запускать и
+  проверять изменения;
+- [`docs/agents/TASK_PROMPT.md`](docs/agents/TASK_PROMPT.md) — шаблон промпта с полями
+  «Задача», «Ожидаемый результат» и «Режим» (внести изменения или только исследовать).
+
+Чтобы поручить задачу агенту, скопируйте блок из [TASK_PROMPT.md](docs/agents/TASK_PROMPT.md),
+заполните эти поля и отправьте агенту первым сообщением. Промпт направляет его прочитать
+карту проекта, `AGENTS.md`, `SPEC/00_INDEX.md`, нужную задачу/AC/feature и релевантные
+тесты до начала правок. Если не хватает канонического имени, статуса, юридического
+значения или AC, агент должен остановиться и перечислить пробел, а не придумывать его.
+Не передавайте в задании секреты и реальные персональные данные.
 
 ## Юридическая оговорка
 

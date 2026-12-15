@@ -1,5 +1,31 @@
 name: staffloop
 
+x-staffloop-app: &staffloop-app
+  image: staffloop:dev
+  environment:
+    APP_ENV: ${APP_ENV:-dev}
+    APP_VERSION: ${APP_VERSION:-0.1.0}
+    SECRET_KEY: ${SECRET_KEY:-dev-only-change-me}
+    DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-staffloop}:${POSTGRES_PASSWORD:-staffloop}@db:5432/${POSTGRES_DB:-staffloop}
+    DEMO_MODE: ${DEMO_MODE:-1}
+    OFFLINE: ${OFFLINE:-1}
+    DEFAULT_LOCALE: ${DEFAULT_LOCALE:-ru}
+    STRICT_I18N: ${STRICT_I18N:-0}
+    BUSINESS_TIMEZONE: ${BUSINESS_TIMEZONE:-Europe/Chisinau}
+    LOG_LEVEL: ${LOG_LEVEL:-INFO}
+    LOG_FORMAT: ${LOG_FORMAT:-json}
+    GIT_SHA: ${GIT_SHA:-unknown}
+    DOCUMENTS_ROOT: ${DOCUMENTS_ROOT:-var}
+    TEMPLATES_ROOT: ${TEMPLATES_ROOT:-.}
+    WAIT_PAGE_URL: ${WAIT_PAGE_URL:-}
+    LLM_PROVIDER: ${LLM_PROVIDER:-none}
+    LLM_BASE_URL: ${LLM_BASE_URL:-}
+    LLM_MODEL: ${LLM_MODEL:-}
+    LLM_API_KEY: ${LLM_API_KEY:-}
+    LLM_TIMEOUT_SECONDS: ${LLM_TIMEOUT_SECONDS:-60}
+    LLM_MAX_CONCURRENCY: ${LLM_MAX_CONCURRENCY:-4}
+    LOG_LLM: ${LOG_LLM:-0}
+
 services:
   db:
     image: postgres:16
@@ -18,19 +44,36 @@ services:
       retries: 10
     restart: unless-stopped
 
+  migrate:
+    <<: *staffloop-app
+    command: ["alembic", "upgrade", "head"]
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: "no"
+
+  seed:
+    <<: *staffloop-app
+    command: ["python", "-m", "staffloop.bootstrap.seed", "--if-empty"]
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    restart: "no"
+
   app:
+    <<: *staffloop-app
     build:
       context: .
       dockerfile: Dockerfile
-    env_file:
-      - .env
-    environment:
-      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-staffloop}:${POSTGRES_PASSWORD:-staffloop}@db:5432/${POSTGRES_DB:-staffloop}
     ports:
       - "8000:8000"
     depends_on:
       db:
         condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+      seed:
+        condition: service_completed_successfully
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/healthz')"]
       interval: 10s
