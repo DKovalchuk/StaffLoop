@@ -18,7 +18,7 @@ STAGING_IMAGE ?= staffloop:staging
 help:
 	@echo "StaffLoop — common targets"
 	@echo "  setup            create .env if missing; uv sync"
-	@echo "  dev              docker compose up --build (app + postgres)"
+	@echo "  dev              docker compose up --build (db, migrate, seed, app)"
 	@echo "  run              uvicorn with reload (no docker)"
 	@echo "  lint fmt type    static checks"
 	@echo "  test-*           unit / integration / acceptance / e2e"

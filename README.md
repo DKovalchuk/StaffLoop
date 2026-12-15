@@ -65,6 +65,9 @@ hiring, leave management, and offboarding continue through policy, delegation, a
 | [`docs/runbook.md`](docs/runbook.md) | operator runbook for the prod harness |
 | [`SECURITY.md`](SECURITY.md) | vulnerability reporting, scope and security controls |
 | [`docs/engineering/`](docs/engineering/) | DDD, spec flow, testing, versioning, branching, CI/CD, reliability, observability, prod harness |
+| [`docs/agents/`](docs/agents/) | agent onboarding map, task prompt, and TDD/DDD/review playbooks |
+| [`docs/operations/`](docs/operations/) | launch, configuration and troubleshooting |
+| [`docs/user/`](docs/user/) | end-user guide (RU) |
 | [`docs/legal/`](docs/legal/) | Moldovan labour-code notes and sources |
 | [`docs/adr/`](docs/adr/) | architecture decision records |
 | [`config/`](config/) | 2026 holiday calendar, approval policy v1, i18n glossary |
@@ -72,16 +75,19 @@ hiring, leave management, and offboarding continue through policy, delegation, a
 ## Quick start
 
 ```bash
-make setup          # uv sync and .env from .env.example
-make dev            # app + PostgreSQL (Docker Compose)
-make migrate        # alembic upgrade head
-make seed           # synthetic demo data
+docker compose up -d --build --wait
 ```
 
-Open <http://127.0.0.1:8000> and use the demo persona switcher (no passwords are stored).
-**Maria Ionescu** is the HR specialist whose account is disabled during maternity leave;
-her rights are delegated to the director **Andrei Rusu**. **Cristina Borta** is the employee
-persona for requests, calendar and documents. `make demo-reset` resets the demo state.
+The command builds the image, starts PostgreSQL, applies migrations, seeds an empty database
+and waits until the app is healthy. Open <http://127.0.0.1:8000> and use the demo persona
+switcher (no passwords are stored). **Maria Ionescu** is the HR specialist whose account is
+disabled during maternity leave; her rights are delegated to the director **Andrei Rusu**.
+**Cristina Borta** is the employee persona for requests, calendar and documents.
+
+No `.env`, Python, or LLM key is needed for the local demo. Subsequent starts use
+`docker compose up -d --wait`; stop with `docker compose down`. Full instructions,
+configuration and troubleshooting are in the [launch guide](docs/operations/launch.md);
+the end-user guide is in Russian: [docs/user/README.md](docs/user/README.md).
 
 Production-like harness (digest-pinned image, one-shot migrate, loopback only):
 
@@ -92,7 +98,9 @@ make prod-smoke     # health/ready/version/metrics/login
 make prod-down
 ```
 
-Verification (PostgreSQL on `localhost:5432`; `make verify` runs coverage):
+Host-side development and verification use the repository's `Makefile`. Run `make setup`
+once for host dependencies and `.env`; keep PostgreSQL on `localhost:5432`. `make verify`
+runs coverage:
 
 ```bash
 make verify         # lint, type, test-quality, coverage 80/90/85, spec, i18n
@@ -102,10 +110,27 @@ make test-e2e       # Playwright against a running app
 make verify-full    # verify + integration + e2e + security
 ```
 
-CI runs the same gates on every PR and on `main`; the current tree collects **1,211 unit**,
-**367 integration**, **181 acceptance** and **139 e2e** tests. Demo mode requires no LLM keys (`OFFLINE=1` is the
+CI runs the same gates on every PR and on `main`; the current tree collects **1,218 unit**,
+**386 integration**, **209 acceptance** and **148 e2e** tests. Demo mode requires no LLM keys (`OFFLINE=1` is the
 default); AI mode uses an OpenAI-compatible provider configured in local `.env`, and the
 model never evaluates approval, balance, notice, compensation, or eligibility rules.
+
+## Assigning tasks to agents
+
+The repository includes a non-normative project map and a copy-ready task prompt for coding
+agents:
+
+- [`docs/agents/PROJECT_CONTEXT.md`](docs/agents/PROJECT_CONTEXT.md) explains what exists,
+  how the layers are wired, where to look for each kind of task, and how to run and verify
+  changes;
+- [`docs/agents/TASK_PROMPT.md`](docs/agents/TASK_PROMPT.md) is the prompt template with
+  placeholders for the task, expected result and mode (implement or research only).
+
+To give a task to an agent, copy the prompt block from `TASK_PROMPT.md`, fill in those
+fields and send it as the first message. The agent is instructed to read the project map,
+`AGENTS.md`, `SPEC/00_INDEX.md`, the matching task/AC/feature and the relevant tests before
+editing. If a canonical name, status, legal value or AC is missing, it should stop and list
+the gap instead of inventing one. Keep secrets and real personal data out of the prompt.
 
 ## Legal note
 

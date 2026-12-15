@@ -1011,6 +1011,12 @@ def _seed_offboarding(
     )
 
 
+def database_is_empty(engine: Engine) -> bool:
+    """Return True when the migrated schema has no organization rows yet."""
+    with engine.connect() as connection:
+        return connection.execute(text("SELECT 1 FROM organizations LIMIT 1")).first() is None
+
+
 def seed_all(engine: Engine) -> SeedReport:
     """Upsert the current T02 seed fixture. Safe to run repeatedly."""
     assert_catalogue_is_consistent()

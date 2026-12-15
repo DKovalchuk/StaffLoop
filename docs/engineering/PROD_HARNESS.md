@@ -109,29 +109,26 @@ No log driver ships logs off the host. The app logs JSON to stdout; Docker rotat
 `.env.prod.example` contains names and safe defaults, never secrets:
 
 ```dotenv
-POSTGRES_DB=staffloop
-POSTGRES_USER=staffloop
-POSTGRES_PASSWORD=
-SECRET_KEY=
-APP_PORT=8000
+APP_ENV=prod_harness
+APP_VERSION=0.1.0
+SECRET_KEY=replace-with-a-long-random-secret
+DATABASE_URL=postgresql+psycopg://staffloop:staffloop@db:5432/staffloop
+DEMO_MODE=0
 OFFLINE=1
 LOG_LEVEL=INFO
 LOG_FORMAT=json
 GIT_SHA=unknown
-LOG_LLM=0
-OTEL_ENABLED=0
-DOCUMENT_STORAGE_PATH=/data/documents
-SESSION_COOKIE_SECURE=0
-DEMO_MODE=1
+BUSINESS_TIMEZONE=Europe/Chisinau
+POSTGRES_USER=staffloop
+POSTGRES_PASSWORD=change-me
+POSTGRES_DB=staffloop
 ```
 
 - `OFFLINE=1` is the default. The demo must not need an LLM key.
-- `DEMO_MODE=1` enables the demo panel and the `/demo/*` endpoints; without it those routes
-  return 404 and the demo panel does not render.
+- `DEMO_MODE=0` is the production-harness default: the demo login list, demo panel and
+  `/demo/*` endpoints are local-demo features and must not be enabled on a shared harness.
 - To enable AI mode, set `OFFLINE=0`, `LLM_PROVIDER`, `LLM_BASE_URL`, `LLM_MODEL`, and
   `LLM_API_KEY` in `.env.prod` (never in git).
-- `SESSION_COOKIE_SECURE=0` is correct for local HTTP. A TLS deployment sets it to `1`; TLS
-  is out of scope for Tier-0.
 - `DATABASE_URL` is constructed by compose from the `POSTGRES_*` values and passed to both
   `migrate` and `app`.
 - `.env.prod` is gitignored and `chmod 600`; `.env.prod.example` is committed.

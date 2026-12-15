@@ -6,6 +6,18 @@ Status: operational guidance for agents. It does **not** override `AGENTS.md`, `
 A playbook is a short, repeatable procedure with commands and a checklist. Load the one that
 matches the task before implementation.
 
+## Start here
+
+| Document | Use when |
+|---|---|
+| [`PROJECT_CONTEXT.md`](PROJECT_CONTEXT.md) | a new agent needs the project map: what exists, how it is wired, where to look and what not to confuse with a real workflow |
+| [`TASK_PROMPT.md`](TASK_PROMPT.md) | a human wants a copy-ready prompt that gives an agent a task and points it to the map above |
+
+`PROJECT_CONTEXT.md` is orientation, not a normative document. `AGENTS.md` and `SPEC/` remain
+the contract.
+
+## Playbooks
+
 | Playbook | Use when |
 |---|---|
 | [`skills/tdd.md`](skills/tdd.md) | any behaviour change, test-first work, coverage questions |
