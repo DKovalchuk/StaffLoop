@@ -8,6 +8,18 @@ AZURE_RESOURCE_GROUP="${AZURE_RESOURCE_GROUP:-rg-staffloop-demo}"
 AZURE_LOCATION="${AZURE_LOCATION:-eastus}"
 STORAGE_ACCOUNT_NAME="${STORAGE_ACCOUNT_NAME:-ststaffloopdemo}"
 APP_DISPLAY_NAME="${APP_DISPLAY_NAME:-staffloop-github-azure-demo}"
+GITHUB_REPOSITORY="${GITHUB_REPOSITORY:-DKovalchuk/StaffLoop}"
+GITHUB_ENVIRONMENT="${GITHUB_ENVIRONMENT:-azure-demo}"
+if [ -z "${GITHUB_SUBJECT:-}" ] && command -v gh >/dev/null 2>&1; then
+  REPO_JSON="$(gh api "repos/${GITHUB_REPOSITORY}" 2>/dev/null || true)"
+  OWNER="$(printf '%s' "$REPO_JSON" | python3 -c 'import json,sys; print(json.load(sys.stdin)["owner"]["login"])' 2>/dev/null || true)"
+  OWNER_ID="$(printf '%s' "$REPO_JSON" | python3 -c 'import json,sys; print(json.load(sys.stdin)["owner"]["id"])' 2>/dev/null || true)"
+  REPO_NAME="$(printf '%s' "$REPO_JSON" | python3 -c 'import json,sys; print(json.load(sys.stdin)["name"])' 2>/dev/null || true)"
+  REPO_ID="$(printf '%s' "$REPO_JSON" | python3 -c 'import json,sys; print(json.load(sys.stdin)["id"])' 2>/dev/null || true)"
+  if [ -n "$OWNER_ID" ] && [ -n "$REPO_ID" ]; then
+    GITHUB_SUBJECT="repo:${OWNER}@${OWNER_ID}/${REPO_NAME}@${REPO_ID}:environment:${GITHUB_ENVIRONMENT}"
+  fi
+fi
 GITHUB_SUBJECT="${GITHUB_SUBJECT:-repo:DKovalchuk/StaffLoop:environment:azure-demo}"
 FEDERATED_NAME="${FEDERATED_NAME:-github-azure-demo}"
 NOTIFICATION_EMAIL="${NOTIFICATION_EMAIL:?set NOTIFICATION_EMAIL for budget alerts}"
