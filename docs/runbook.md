@@ -136,6 +136,49 @@ docker compose -f compose.prod.yaml --env-file .env.prod down -v   # removes db/
 `down -v` deletes the demo database and documents. Do not remove evidence before the review
 is complete.
 
+## 12. Time-boxed Azure demo (T26)
+
+The Azure demo is separate from the local production harness. It is a synthetic, public,
+time-boxed environment on Azure Container Apps; see ADR-0018 and `SPEC/19` §1.1a.
+
+1. Bootstrap once with the owner's Azure login:
+
+   ```bash
+   ./scripts/azure/bootstrap.sh
+   ./scripts/azure/setup_github.sh   # creates GitHub environment azure-demo and secrets
+   ```
+
+   This creates the resource group, OIDC identity, roles, and the $2 monthly budget. The
+   generated non-secret identity values are written to the gitignored
+   `var/azure/azure-demo.env`; the GitHub secrets are written directly to the environment.
+2. Deploy from GitHub Actions with `workflow_dispatch`:
+
+   ```bash
+   gh workflow run cd-azure.yml \
+     -f operation=deploy \
+     -f image=ghcr.io/dkovalchuk/staffloop@sha256:<digest>
+   ```
+
+   Use the digest from the release notes; do not rebuild for Azure. The workflow creates or
+   updates the environment and app, renders the waiting page from the checked-in i18n
+   catalogs, uploads it to the storage static website, and runs smoke checks.
+3. The app and database are ephemeral and scale to zero. The waiting page is the entry URL;
+   it shows the observable startup stage and then opens the app. The app's default Container
+   Apps FQDN is stable while the environment exists.
+4. Keep the demo for at most 4–5 days. The budget guard runs daily and can be invoked
+   manually in dry-run mode; it deletes the resource group at $2 actual month-to-date cost.
+   Azure cost data and Azure Budgets are delayed, so this is a best-effort ceiling.
+5. Destroy immediately after the demo:
+
+   ```bash
+   gh workflow run cd-azure.yml -f operation=destroy
+   ```
+
+The OIDC identity, budget, and GitHub environment are bootstrapped once. The app contains no
+secrets; the GitHub environment holds `POSTGRES_PASSWORD` and `STAFFLOOP_SECRET_KEY`. The
+PostgreSQL sidecar and document storage are intentionally ephemeral: after scale-to-zero the
+next wake restores the demo seed.
+
 ## Known limitations
 
 - One app instance; there is no horizontal scaling, no shared rate-limit store and no

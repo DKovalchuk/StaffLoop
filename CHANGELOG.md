@@ -8,6 +8,11 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Remote Azure demo (T26/ADR-0018): one manual-triggered scale-to-zero Azure Container Apps
+  deployment with an application container and ephemeral PostgreSQL sidecar, a cold-start
+  status API and always-available static waiting page (ru/ro/en), public digest-pinned GHCR
+  image, OIDC CD, and a $2 resource-group budget with a best-effort cost guard. The local
+  production harness and manual release contract are unchanged.
 - Hire e2e (T14e): the S02/AC-01 browser flow from the pending blind scorecard through the
   two-step F-13 offer wizard and one-time accept link to the P13 document page, including the
   metadata/DOCX/accept form, anonymous validation/404 and repeated-accept 409 negatives, the

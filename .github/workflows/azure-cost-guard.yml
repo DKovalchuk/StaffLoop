@@ -1,0 +1,41 @@
+name: Azure Cost Guard
+
+on:
+  schedule:
+    - cron: "0 6 * * *"
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: Report only or delete the demo resource group at the limit
+        required: true
+        type: choice
+        options: [dry-run, enforce]
+        default: dry-run
+
+permissions:
+  id-token: write
+  contents: read
+
+concurrency:
+  group: azure-cost-guard
+  cancel-in-progress: false
+
+jobs:
+  guard:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: azure-demo
+    env:
+      AZURE_RESOURCE_GROUP: ${{ vars.AZURE_RESOURCE_GROUP }}
+      AZURE_SUBSCRIPTION_ID: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      ENFORCE: ${{ (github.event_name == 'schedule' || inputs.mode == 'enforce') && 'true' || 'false' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: azure/login@7184910d9eb2b1c5e48f7073824a90609bb9b6d6 # v2.3.1
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      - name: Check actual spend against the $2 budget
+        shell: bash
+        run: ./scripts/azure/cost_guard.sh

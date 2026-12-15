@@ -1,0 +1,75 @@
+name: CD Azure Demo
+
+on:
+  workflow_dispatch:
+    inputs:
+      operation:
+        description: Deploy the demo or delete its resource group
+        required: true
+        type: choice
+        options: [deploy, destroy]
+        default: deploy
+      image:
+        description: Digest-pinned image, required for deploy
+        required: false
+        type: string
+        default: ""
+
+permissions:
+  id-token: write
+  contents: read
+
+concurrency:
+  group: azure-demo
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: github.event.inputs.operation == 'deploy'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    environment: azure-demo
+    env:
+      AZURE_RESOURCE_GROUP: ${{ vars.AZURE_RESOURCE_GROUP }}
+      AZURE_LOCATION: ${{ vars.AZURE_LOCATION }}
+      STORAGE_ACCOUNT_NAME: ${{ vars.STORAGE_ACCOUNT_NAME }}
+      IMAGE: ${{ inputs.image }}
+      POSTGRES_PASSWORD: ${{ secrets.POSTGRES_PASSWORD }}
+      STAFFLOOP_SECRET_KEY: ${{ secrets.STAFFLOOP_SECRET_KEY }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: azure/login@7184910d9eb2b1c5e48f7073824a90609bb9b6d6 # v2.3.1
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      - name: Validate the digest-pinned image
+        shell: bash
+        run: |
+          if [[ ! "$IMAGE" =~ ^ghcr\.io/dkovalchuk/staffloop@sha256:[0-9a-f]{64}$ ]]; then
+            echo "::error::image must be ghcr.io/dkovalchuk/staffloop@sha256:<64 hex>"
+            exit 1
+          fi
+      - name: Deploy and upload the waiting page
+        shell: bash
+        run: ./scripts/azure/deploy.sh
+      - name: Smoke the deployed demo
+        shell: bash
+        run: ./scripts/azure/smoke.sh
+
+  destroy:
+    if: github.event.inputs.operation == 'destroy'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: azure-demo
+    env:
+      AZURE_RESOURCE_GROUP: ${{ vars.AZURE_RESOURCE_GROUP }}
+    steps:
+      - uses: azure/login@7184910d9eb2b1c5e48f7073824a90609bb9b6d6 # v2.3.1
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      - name: Delete the demo resource group
+        shell: bash
+        run: az group delete --name "$AZURE_RESOURCE_GROUP" --yes

@@ -484,8 +484,28 @@ tasks:
       - "tests for preview/confirm correlation, replay and no-PII log context"
     ac: [AC-12]
 
+  - id: T26
+    title: azure_demo_scale_to_zero_cd
+    owner: coder
+    depends_on: [T14, T25]
+    estimate_h: 6
+    critical_path: false
+    spec_refs: [19_DELIVERY_SECURITY.md, docs/engineering/CI_CD.md, ADR-0018]
+    dod:
+      - "one ACA app with app + ephemeral PostgreSQL sidecar, 0–1 replicas and no always-on compute"
+      - "cold-start status server and an always-available static waiting page with ru/ro/en status"
+      - "manual GitHub CD deploy/destroy by digest with OIDC; no deploy or release on merge"
+      - "$2 resource-group budget with alerts and a best-effort cost guard"
+      - "public GHCR image with no secrets; smoke covers health/ready/version and cold-start wake"
+    ac: []
+    notes: >
+      Time-boxed synthetic Azure demo requested by the owner (2026-12-15). ADR-0018
+      records the public-demo and public-GHCR exception; SPEC/19 is the normative
+      exception scope. The local harness and no-public-demo rule otherwise remain.
+      T26 is tracked separately from the T15 video work.
+
 critical_path: [T01, T02, T04, T05, T06, T09, T14, T15]
-total_estimate_h: 72.5
+total_estimate_h: 78.5
 critical_path_estimate_h: 28.0
 
 cut_list:

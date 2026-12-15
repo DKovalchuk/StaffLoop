@@ -1,0 +1,254 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <meta name="robots" content="noindex, nofollow">
+  <title></title>
+  <style>
+    :root {
+      color-scheme: light dark;
+      --bg: #f5f7fb;
+      --card: #ffffff;
+      --text: #14213d;
+      --muted: #5a6782;
+      --accent: #2457d6;
+      --border: #d7deee;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #0d1526;
+        --card: #151f33;
+        --text: #eef3ff;
+        --muted: #aab7d4;
+        --accent: #7ea6ff;
+        --border: #2a3654;
+      }
+    }
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      min-height: 100%;
+      font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+    }
+    body {
+      min-height: 100vh;
+      display: grid;
+      place-items: center;
+      padding: 24px;
+    }
+    main {
+      width: min(100%, 640px);
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      padding: clamp(24px, 5vw, 48px);
+      box-shadow: 0 14px 40px rgba(15, 30, 70, 0.08);
+    }
+    .brand {
+      color: var(--accent);
+      font-weight: 700;
+      letter-spacing: 0.02em;
+      margin-bottom: 18px;
+    }
+    h1 {
+      font-size: clamp(1.55rem, 4vw, 2.1rem);
+      line-height: 1.15;
+      margin: 0 0 12px;
+    }
+    p { margin: 0 0 14px; line-height: 1.5; }
+    .muted { color: var(--muted); }
+    .stage {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      min-height: 28px;
+      margin: 20px 0 12px;
+      font-weight: 600;
+    }
+    .spinner {
+      width: 20px;
+      height: 20px;
+      border: 3px solid var(--border);
+      border-top-color: var(--accent);
+      border-radius: 50%;
+      animation: spin 0.9s linear infinite;
+      flex: 0 0 auto;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    @media (prefers-reduced-motion: reduce) {
+      .spinner { animation: none; }
+    }
+    [hidden] { display: none !important; }
+    .actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      margin-top: 18px;
+    }
+    button, a.button {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 40px;
+      padding: 8px 16px;
+      border: 1px solid var(--accent);
+      border-radius: 10px;
+      background: var(--accent);
+      color: #ffffff;
+      font: inherit;
+      font-weight: 600;
+      text-decoration: none;
+      cursor: pointer;
+    }
+    a.button.secondary {
+      background: transparent;
+      color: var(--accent);
+    }
+  </style>
+</head>
+<body>
+  <main role="status" aria-live="polite">
+    <div class="brand">StaffLoop</div>
+    <h1 id="title"></h1>
+    <p id="subtitle"></p>
+    <div class="stage">
+      <div class="spinner" id="spinner" aria-hidden="true"></div>
+      <span id="stage"></span>
+    </div>
+    <p id="elapsed" class="muted"></p>
+    <p id="hint"></p>
+    <p id="connection" class="muted"></p>
+    <p id="contact" class="muted"></p>
+    <div class="actions">
+      <button id="retry" type="button" hidden></button>
+      <a id="open" class="button secondary" href="__APP_URL__"></a>
+    </div>
+  </main>
+  <script>
+    const APP_URL = "__APP_URL__";
+    const I18N = /*__WAKE_I18N__*/;
+    const appBase = APP_URL.replace(/\/+$/, "");
+    const locale = (() => {
+      const requested = new URLSearchParams(window.location.search).get("lang");
+      const raw = (requested || navigator.language || "en").toLowerCase();
+      if (raw.startsWith("ru")) return "ru";
+      if (raw.startsWith("ro")) return "ro";
+      return "en";
+    })();
+    const messages = I18N[locale] || I18N.en;
+    const t = (key) => messages[key] || I18N.en[key] || key;
+    const elements = {
+      title: document.getElementById("title"),
+      subtitle: document.getElementById("subtitle"),
+      stage: document.getElementById("stage"),
+      elapsed: document.getElementById("elapsed"),
+      hint: document.getElementById("hint"),
+      connection: document.getElementById("connection"),
+      contact: document.getElementById("contact"),
+      retry: document.getElementById("retry"),
+      open: document.getElementById("open"),
+      spinner: document.getElementById("spinner"),
+    };
+    const started = Date.now();
+    let busy = false;
+    let stopped = false;
+
+    document.documentElement.lang = locale;
+    document.title = t("wake.title");
+    elements.title.textContent = t("wake.title");
+    elements.subtitle.textContent = t("wake.subtitle");
+    elements.hint.textContent = t("wake.hint");
+    elements.connection.textContent = t("wake.connection");
+    elements.contact.textContent = t("wake.contact");
+    elements.retry.textContent = t("wake.retry");
+    elements.open.textContent = t("wake.open");
+    elements.open.href = appBase + "/";
+
+    function showStage(stage) {
+      const known = ["starting", "db", "migrating", "seeding", "starting_app", "ready", "failed"];
+      const safe = known.includes(stage) ? stage : "starting";
+      elements.stage.textContent = t("wake.stage." + safe);
+      elements.spinner.hidden = safe === "ready" || safe === "failed";
+      if (safe === "failed") {
+        elements.retry.hidden = false;
+      }
+    }
+
+    function updateElapsed() {
+      const seconds = Math.max(0, Math.floor((Date.now() - started) / 1000));
+      elements.elapsed.textContent = t("wake.elapsed").replace("{seconds}", String(seconds));
+    }
+
+    async function fetchJson(path, timeoutMs = 8000) {
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), timeoutMs);
+      try {
+        const response = await fetch(appBase + path, {
+          cache: "no-store",
+          signal: controller.signal,
+          headers: { Accept: "application/json" },
+        });
+        const type = response.headers.get("content-type") || "";
+        const body = type.includes("json") ? await response.json() : null;
+        return { ok: response.ok, status: response.status, body };
+      } catch {
+        return null;
+      } finally {
+        clearTimeout(timeout);
+      }
+    }
+
+    function schedule() {
+      if (!stopped) setTimeout(poll, 2500);
+    }
+
+    async function poll() {
+      if (busy || stopped) return;
+      busy = true;
+      try {
+        const wake = await fetchJson("/wake-status");
+        if (wake && wake.ok && wake.body && typeof wake.body.stage === "string") {
+          showStage(wake.body.stage);
+          if (wake.body.stage === "ready" || wake.body.status === "ready") {
+            stopped = true;
+            window.location.replace(appBase + "/");
+            return;
+          }
+          if (wake.body.stage === "failed") {
+            stopped = true;
+            return;
+          }
+          schedule();
+          return;
+        }
+
+        const ready = await fetchJson("/readyz");
+        if (ready && ready.ok) {
+          showStage("ready");
+          stopped = true;
+          window.location.replace(appBase + "/");
+          return;
+        }
+        if (ready && ready.status === 503 && ready.body && ready.body.checks) {
+          showStage(ready.body.checks.db || "starting");
+        } else {
+          showStage("starting");
+        }
+        schedule();
+      } finally {
+        busy = false;
+      }
+    }
+
+    elements.retry.addEventListener("click", () => window.location.reload());
+    updateElapsed();
+    setInterval(updateElapsed, 1000);
+    showStage("starting");
+    poll();
+  </script>
+</body>
+</html>

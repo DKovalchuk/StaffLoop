@@ -1212,5 +1212,20 @@
     "one": "{n} working day",
     "other": "{n} working days"
   },
-  "validation.required": "This field is required"
+  "validation.required": "This field is required",
+  "wake.connection": "Waiting for the service response…",
+  "wake.contact": "If waiting takes too long, reload the page.",
+  "wake.elapsed": "Elapsed: {seconds} s",
+  "wake.hint": "The first start after idle can take up to 1–2 minutes. Demo data will be restored from scratch.",
+  "wake.open": "Open application",
+  "wake.retry": "Retry",
+  "wake.stage.db": "Starting the database…",
+  "wake.stage.failed": "The service could not start",
+  "wake.stage.migrating": "Applying migrations…",
+  "wake.stage.ready": "Ready, opening…",
+  "wake.stage.seeding": "Restoring demo data…",
+  "wake.stage.starting": "Starting containers…",
+  "wake.stage.starting_app": "Starting the application…",
+  "wake.subtitle": "The demo environment starts on the first request and sleeps when idle.",
+  "wake.title": "StaffLoop is starting"
 }
