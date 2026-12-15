@@ -7,11 +7,15 @@ set -euo pipefail
 AZURE_RESOURCE_GROUP="${AZURE_RESOURCE_GROUP:-rg-staffloop-demo}"
 ENFORCE="${ENFORCE:-false}"
 LIMIT="${BUDGET_LIMIT_USD:-2}"
-SUBSCRIPTION_ID="${AZURE_SUBSCRIPTION_ID:-$(az account show --query id -o tsv)}"
-URL="https://management.azure.com/subscriptions/${SUBSCRIPTION_ID}/resourceGroups/${AZURE_RESOURCE_GROUP}/providers/Microsoft.CostManagement/query?api-version=2024-08-01"
-BODY='{"type":"ActualCost","timeframe":"MonthToDate","dataset":{"granularity":"None","aggregation":{"totalCost":{"name":"Cost","function":"Sum"}}}}'
+BUDGET_NAME="${BUDGET_NAME:-staffloop-demo-monthly}"
 
-COST="$(az rest --method post --url "$URL" --body "$BODY" --query 'properties.rows[0][0]' -o tsv)"
+COST="$(az consumption budget show --budget-name "$BUDGET_NAME" \
+  --resource-group "$AZURE_RESOURCE_GROUP" \
+  --query 'currentSpend.amount' -o tsv --only-show-errors 2>/dev/null || true)"
+if [ -z "$COST" ]; then
+  echo "could not read the budget current spend for ${AZURE_RESOURCE_GROUP}" >&2
+  exit 1
+fi
 echo "resource group ${AZURE_RESOURCE_GROUP}: actual month-to-date cost=${COST} limit=${LIMIT}"
 
 if python3 - "$COST" "$LIMIT" <<'PY'
