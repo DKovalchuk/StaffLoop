@@ -41,6 +41,9 @@ python3 scripts/azure/render_wait_page.py \
   --app-url "https://${APP_FQDN}" \
   --out var/wait/index.html
 
+az storage blob service-properties update --account-name "$STORAGE_ACCOUNT_NAME" \
+  --auth-mode login --static-website true \
+  --index-document index.html --404-document index.html --only-show-errors >/dev/null
 az storage container create --account-name "$STORAGE_ACCOUNT_NAME" \
   --name '$web' --auth-mode login --public-access blob --only-show-errors >/dev/null || true
 az storage blob upload --account-name "$STORAGE_ACCOUNT_NAME" \
