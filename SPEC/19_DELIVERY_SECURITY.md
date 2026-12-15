@@ -2,10 +2,11 @@
 
 **Status:** Phase 1 amendment (2026-12-12). The repository is public and source-available
 under PolyForm Noncommercial 1.0.0 (ADR-0017). The Phase 0 private-repository text below is
-superseded where it conflicts; the local harness and no-public-demo rules remain.
-**SPEC_VERSION:** 1.2.0
+superseded where it conflicts; the local harness and no-public-demo rules remain,
+except for the time-boxed synthetic Azure demo in T26/ADR-0018.
+**SPEC_VERSION:** 1.3.0
 **Owner:** W6 (QA/delivery). Phase 1 owners: T01 (CI/compose skeleton), T13 (prod harness,
-backup/restore, runbook), T14 (release, security, AGENT_RUN).
+backup/restore, runbook), T14 (release, security, AGENT_RUN), T26 (time-boxed Azure demo).
 **Related:** `00_INDEX.md`, `08_NFR.yaml` (security/reliability/supply chain/delivery),
 `docs/engineering/CI_CD.md`, `docs/engineering/PROD_HARNESS.md`,
 `docs/engineering/RELIABILITY.md`, `docs/engineering/OBSERVABILITY.md`,
@@ -24,18 +25,36 @@ harness + release bundle**, not as a public service.
 | Aspect | Decision |
 |---|---|
 | Repository | public GitHub `DKovalchuk/StaffLoop`; default branch `main`; PolyForm NC 1.0.0 |
-| Delivery | local `compose.prod.yaml` on the reviewer's machine; no public demo, no real staging |
-| Registry | private GHCR; images pinned by digest in compose |
+| Delivery | local `compose.prod.yaml` on the reviewer's machine; no real staging; the time-boxed synthetic Azure demo (T26/ADR-0018) is the only public-demo exception |
+| Registry | public GHCR for the demo image (T26/ADR-0018), digest-pinned; local compose remains digest-pinned |
 | Data | synthetic only; demo seed is explicit |
 | Runtime | Python 3.12, FastAPI, PostgreSQL 16, one app process for the demo |
 | Offline | all Tier-0 flows work with `OFFLINE=1` and no LLM keys |
 | Telemetry | none external; OTel off by default; logs/metrics stay local |
-| Reviewer access | public source read; private GHCR images still need a read:packages token; fallback release bundle |
+| Reviewer access | public source read and public image pull; fallback release bundle |
 | License/IP | owner retains copyright; PolyForm Noncommercial 1.0.0; source-available, not OSI open source |
 
 The deliverable is "a reviewer can clone/pull, run compose, seed, smoke, reset, and verify the
 three flows offline, then audit the claims against the repository." It is **not** a claim of
 production readiness, uptime, scale, or compliance certification.
+
+### 1.1a Time-boxed Azure demo (T26)
+
+| Aspect | Decision |
+|---|---|
+| Lifetime | 4–5 days maximum, then `destroy`; no SLA or uptime promise |
+| Platform | Azure Container Apps Consumption: one app with an application container and an ephemeral PostgreSQL 16 sidecar; 0–1 replicas; no VNet or Log Analytics |
+| Data | synthetic seed only; ephemeral disks and database; data resets after scale-to-zero |
+| Address | default Container Apps FQDN plus a separate static waiting page on Azure Storage; custom domain is out of scope |
+| Registry | public GHCR image pinned by digest; no registry secret |
+| CD | manual `workflow_dispatch` deploy/destroy from GitHub; OIDC; no deploy or release on merge |
+| Release | manual tag or `workflow_dispatch`; the lead owns tag/GitHub Release actions |
+| Cost | $2/month resource-group budget with alerts; best-effort cost guard; no always-on compute |
+| Security | public synthetic demo; demo mode/offline; no real PII, secrets, telemetry, or outbound LLM calls |
+
+The demo is removed with the resource group. If the public image or public demo becomes
+unacceptable, T26 is reverted or the image is made private with ACR/registry credentials
+under a new ADR. The local harness remains the authoritative delivery contract.
 
 ### 1.1 Release artifacts
 

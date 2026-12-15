@@ -56,6 +56,14 @@ def test_metrics_is_prometheus_text(client: TestClient) -> None:
 
 
 @pytest.mark.unit
+def test_ops_endpoints_allow_the_wait_page_cors(client: TestClient) -> None:
+    for path in ("/healthz", "/readyz", "/version"):
+        response = client.get(path, headers={"Origin": "https://wait.example"})
+        assert response.headers["access-control-allow-origin"] == "*"
+        assert response.headers["cache-control"] == "no-store"
+
+
+@pytest.mark.unit
 def test_root_redirects_to_the_product_ui(client: TestClient) -> None:
     response = client.get("/", follow_redirects=False)
     assert response.status_code == 303

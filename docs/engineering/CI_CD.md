@@ -158,3 +158,22 @@ make prod-backup / prod-restore
 - Mutation testing and restore drills are Tier-1/nightly.
 - K8s/GitOps, cosign, and multi-environment approvals are future layers; the digest promotion
   and compose contract are the seam.
+
+## 13. Time-boxed Azure demo (T26)
+
+ADR-0018 adds a temporary Azure Container Apps demo with scale-to-zero and ephemeral data.
+It does not replace the local production harness or the release workflow:
+
+- `cd-azure.yml` is manual (`workflow_dispatch`): it deploys a digest-pinned public GHCR
+  image to one Container App with an app container and a PostgreSQL sidecar, uploads the
+  static waiting page, and runs smoke checks. `operation=destroy` deletes the resource group.
+- It uses GitHub OIDC and the `azure-demo` environment; no long-lived PAT or cloud secret is
+  stored in the repository.
+- `azure-cost-guard.yml` is scheduled/manual and deletes the resource group when actual
+  month-to-date spend reaches the $2 budget. Azure budgets themselves only notify; cost
+  reporting lag means the guard is a best-effort ceiling.
+- The app's cold-start entrypoint (`staffloop.bootstrap.coldstart`) serves `/healthz`,
+  `/readyz`, and `/wake-status` while it initialises the ephemeral database, seeds the demo,
+  and only then starts uvicorn. The static page polls those endpoints and redirects.
+- No merge to `main` deploys or creates a release. Tags and GitHub Releases remain manual and
+  lead-owned; the existing `release.yml` contract is unchanged.

@@ -36,6 +36,7 @@ class Settings(BaseSettings):
     business_timezone: str = "Europe/Chisinau"
     documents_root: str = "var"
     templates_root: str = "."
+    wait_page_url: str = ""
 
     # AI is optional. ``OFFLINE=1`` or ``LLM_PROVIDER=none`` keeps the deterministic
     # fallback; the application never calls out unless all four values are configured.

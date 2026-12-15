@@ -1224,5 +1224,20 @@
     "one": "{n} zi lucrătoare",
     "other": "{n} de zile lucrătoare"
   },
-  "validation.required": "Completați câmpul"
+  "validation.required": "Completați câmpul",
+  "wake.connection": "Așteptăm răspunsul serviciului…",
+  "wake.contact": "Dacă așteptarea se prelungește, reîncarcă pagina.",
+  "wake.elapsed": "Trecut: {seconds} s",
+  "wake.hint": "Prima pornire după inactivitate poate dura până la 1–2 minute. Datele demo vor fi restaurate de la zero.",
+  "wake.open": "Deschide aplicația",
+  "wake.retry": "Reîncearcă",
+  "wake.stage.db": "Pornim baza de date…",
+  "wake.stage.failed": "Nu am putut porni serviciul",
+  "wake.stage.migrating": "Aplicăm migrările…",
+  "wake.stage.ready": "Gata, deschidem…",
+  "wake.stage.seeding": "Restaurăm datele demo…",
+  "wake.stage.starting": "Pornim containerele…",
+  "wake.stage.starting_app": "Pornim aplicația…",
+  "wake.subtitle": "Mediul demo pornește la prima cerere și adorme la inactivitate.",
+  "wake.title": "StaffLoop pornește"
 }
