@@ -13,6 +13,9 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `importlib.metadata`, and `APP_VERSION` is removed from compose, environment examples
   and settings. A stale `.env` can no longer override the version reported by `/version`,
   logs, health or the UI footer.
+- Release tooling (ADR-0020): `make release-prep VERSION=X.Y.Z` rolls the curated
+  `Unreleased` changelog, bumps `[project].version`, refreshes `uv.lock` and commits on
+  `chore/release-X.Y.Z`; `cz bump --changelog` is no longer used.
 
 ## [0.2.0] - 2026-12-18
 

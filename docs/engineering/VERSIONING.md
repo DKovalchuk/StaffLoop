@@ -68,8 +68,10 @@ Rules:
 - Written for a human reviewer, not a commit dump. Every entry names the AC or task when it
   is user-visible.
 - A PR with a user-visible or normative change adds an `Unreleased` entry.
-- On release, `cz bump --changelog` moves `Unreleased` into the new version section and
-  updates the compare links.
+- On release, the release-preparation tool moves the curated `Unreleased` entries into a
+  new `## [X.Y.Z] - YYYY-MM-DD` section and leaves an empty `Unreleased` section.
+- `cz bump --changelog` is not used: it regenerates the file from commit subjects and loses
+  the curated entries. `cz bump --version-files-only` updates `[project].version` only.
 - No entry is removed to make a release look smaller.
 
 ## 4. Release process
@@ -79,17 +81,22 @@ The lead performs releases. Agents never tag, publish, or create a GitHub Releas
 1. Confirm `main` is green: lint, type, unit, integration, acceptance, coverage, spec-lint,
    i18n-lint, security, e2e.
 2. Confirm the changelog and `SPEC_VERSION` are current.
-3. Run `uv run cz bump --changelog`, review the generated section, and merge the release
-   commit through a PR if the branch protection requires it.
-4. Create an annotated tag on the release commit: `git tag -a v0.1.0 -m "v0.1.0"`.
-5. Push the tag; `release.yml` promotes the tested `sha-<commit>` digest to the release tag,
+3. From a clean `main`, run `make release-prep VERSION=X.Y.Z` (or
+   `uv run python tools/prepare_release.py X.Y.Z`). It creates
+   `chore/release-X.Y.Z`, bumps `[project].version` through Commitizen's PEP 621 provider,
+   updates the root `uv.lock` entry, moves the curated `Unreleased` entries under
+   `## [X.Y.Z] - YYYY-MM-DD`, and commits `chore(release): X.Y.Z`.
+4. Push the branch, open the release PR, review the changelog and merge it after the
+   required checks. Do not run `cz bump --changelog`; the changelog is curated.
+5. Create an annotated tag on the merged release commit: `git tag -a vX.Y.Z -m "vX.Y.Z"`.
+6. Push the tag; `release.yml` promotes the tested `sha-<commit>` digest to the release tag,
    generates the release SBOM, writes `SHA256SUMS`, attaches the evidence assets and creates
    the GitHub Release. The image itself is built once by `ci.yml` with Buildx provenance
    (`mode=max`); release promotion does not rebuild it. Cosign signing is not used in Tier-0
    and is not claimed.
-6. Verify the release: image digest, SBOM, checksums, GitHub Release notes, and a local
+7. Verify the release: image digest, SBOM, checksums, GitHub Release notes, and a local
    `compose.prod.yaml` smoke test with the released digest.
-7. Record the digest in the release notes and in `AGENT_RUN.md` when a reviewer bundle is
+8. Record the digest in the release notes and in `AGENT_RUN.md` when a reviewer bundle is
    produced. Never rewrite a released tag.
 
 Artifacts attached to the GitHub Release: SBOM (`sbom.cdx.json`), checksums

@@ -198,7 +198,9 @@ A task without these is not ready.
 - Add an `Unreleased` entry in `CHANGELOG.md` for a user-visible or normative change.
 - Use the Keep a Changelog sections: Added, Changed, Deprecated, Removed, Fixed, Security.
 - Do not edit released sections.
-- Never tag or release; the lead does `cz bump`, the tag, and the release workflow.
+- Never tag or release; the lead prepares the release with `make release-prep VERSION=X.Y.Z`,
+  creates the tag, and runs the release workflow. `cz bump --changelog` is not used; the
+  curated changelog is rolled by the release-preparation tool.
 - API changes stay in `/api/v1` unless additive; a breaking change needs a new major version.
 - Update `SPEC_VERSION` only when the specification changes, in the same PR.
 
