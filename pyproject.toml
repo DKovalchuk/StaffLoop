@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "staffloop"
-version = "0.1.0"
+version = "0.2.0"
 description = "StaffLoop HR lifecycle demo: hire, absences, offboarding."
 readme = "README.md"
 requires-python = ">=3.15,<3.16"
@@ -159,7 +159,7 @@ forbidden_modules = ["staffloop.interfaces", "staffloop.bootstrap"]
 
 [tool.commitizen]
 name = "cz_conventional_commits"
-version = "0.1.0"
+version = "0.2.0"
 tag_format = "v$version"
 update_changelog_on_bump = true
 

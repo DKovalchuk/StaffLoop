@@ -14,5 +14,5 @@ from fastapi.testclient import TestClient
 def test_operational_contract(client: TestClient) -> None:
     assert client.get("/healthz").json() == {"status": "ok"}
     version = client.get("/version").json()
-    assert version["version"] == "0.1.0"
+    assert version["version"] == "0.2.0"
     assert client.get("/readyz").json()["status"] == "ready"
