@@ -2,7 +2,7 @@ openapi: 3.1.0
 jsonSchemaDialect: https://json-schema.org/draft/2020-12/schema
 info:
   title: StaffLoop REST API
-  version: 0.1.0
+  version: 0.2.0
   summary: HR lifecycle API for the StaffLoop local demo.
   description: |
     Normative REST surface for StaffLoop Phase 0. Business endpoints are mounted under

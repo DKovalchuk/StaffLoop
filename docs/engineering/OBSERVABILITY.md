@@ -53,7 +53,7 @@ Optional fields: `event`, `service`, `environment`, `route`, `method`, `status_c
 Example:
 
 ```json
-{"timestamp":"2026-12-11T18:04:11.482Z","level":"info","version":"0.1.0","request_id":"0f0f6f5e-6a8e-4a5b-9c2e-0f8a2e0d1c11","trace_id":"0f0f6f5e-6a8e-4a5b-9c2e-0f8a2e0d1c11","actor_id":"7c7d4d2e-0d0f-4d1a-9a3e-1f0f0e2b7a44","action":"leave.submit","outcome":"success","duration_ms":41,"error_code":null,"policy_version":"leave_approval@1"}
+{"timestamp":"2026-12-11T18:04:11.482Z","level":"info","version":"0.2.0","request_id":"0f0f6f5e-6a8e-4a5b-9c2e-0f8a2e0d1c11","trace_id":"0f0f6f5e-6a8e-4a5b-9c2e-0f8a2e0d1c11","actor_id":"7c7d4d2e-0d0f-4d1a-9a3e-1f0f0e2b7a44","action":"leave.submit","outcome":"success","duration_ms":41,"error_code":null,"policy_version":"leave_approval@1"}
 ```
 
 ### 1.1 Request correlation
@@ -134,7 +134,7 @@ the endpoint exists for local inspection and for the Tier-1 observability profil
 - Returns 200 when the process is running and can serve HTTP.
 - Does not check the database, migrations, LLM, or outbox. A dependency outage must not
   restart a healthy process.
-- Body: `{"status":"ok","version":"0.1.0"}`.
+- Body: `{"status":"ok","version":"0.2.0"}`.
 - Docker healthcheck for the app uses `/healthz`; compose `depends_on` uses readiness.
 
 ### 3.2 `GET /readyz` (readiness)
