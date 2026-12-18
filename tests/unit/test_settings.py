@@ -16,6 +16,8 @@ def test_settings_defaults_are_demo_safe() -> None:
     settings = Settings(_env_file=None)
     assert settings.app_env == "dev"
     assert settings.app_version == __version__ == version("staffloop")
+    assert settings.environment == "demo"
+    assert settings.build_time == "unknown"
     assert settings.demo_mode is True
     assert settings.offline is False
     assert settings.is_prod is False
@@ -76,6 +78,7 @@ def test_ai_is_enabled_only_with_an_explicit_provider_and_key() -> None:
         llm_api_key="test-key",
     )
     assert settings.ai_enabled is True
+    assert settings.environment == "ai"
     assert settings.ai_status == "enabled"
     assert settings.llm_api_key is not None
     assert settings.llm_api_key.get_secret_value() == "test-key"
@@ -93,6 +96,18 @@ def test_offline_keeps_ai_disabled_even_with_a_key() -> None:
         llm_api_key="test-key",
     )
     assert settings.ai_enabled is False
+
+
+@pytest.mark.unit
+def test_prod_harness_reports_the_prod_harness_environment() -> None:
+    settings = Settings(
+        _env_file=None,
+        app_env="prod_harness",
+        secret_key="x" * 32,
+        database_url="sqlite+pysqlite:///:memory:",
+    )
+
+    assert settings.environment == "prod_harness"
 
 
 @pytest.mark.unit

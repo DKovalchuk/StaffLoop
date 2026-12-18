@@ -17,8 +17,8 @@ specification, policies, templates, and container images.
   `importlib.metadata.version("staffloop")`; `APP_VERSION` is not an environment setting
   and must not override the reported version. The image also receives `VERSION`,
   `GIT_SHA`, and `BUILD_TIME` as build arguments.
-- The version is present in `/version`, in the startup log, in the health payload, in the
-  OCI image labels, and in the GitHub Release title.
+- The version is present in `/version`, in the startup log, in the OCI image labels, and in
+  the GitHub Release title.
 
 ## 2. Conventional Commits
 
@@ -209,21 +209,29 @@ is the Buildx attestation attached to the promoted image digest.
 
 ## 11. Version exposure
 
-`GET /version` returns JSON with at least:
+`GET /version` returns the canonical `VersionResponse`:
 
 ```json
 {
-  "version": "0.1.0",
-  "git_sha": "0f3c2a1",
-  "build_time": "2026-12-11T18:00:00Z",
-  "spec_version": "1.1.0",
-  "schema_version": "0007_offboarding_cases",
-  "offline": true
+  "name": "StaffLoop",
+  "version": "0.2.0",
+  "spec_version": "1.10.0",
+  "api_version": "v1",
+  "git_sha": "633fbd40e6e18e6aad522d9f5df8d2623acdbc10",
+  "build_time": "2026-12-18T13:00:00Z",
+  "environment": "demo",
+  "schema_version": "0008_export_tokens",
+  "offline": true,
+  "ai": "disabled"
 }
 ```
 
-No secrets, environment values, tokens, host paths, or PII are returned. `/healthz` and
-`/readyz` include the version so a running container can be identified without logs.
+`environment` is `demo`, `ai` or `prod_harness`; `spec_version` is a code constant checked
+against `SPEC/00_INDEX.md`; `schema_version` is the current `alembic_version` row or
+`unknown`; `git_sha` and `build_time` come from the image build arguments and are `unknown`
+for source-only runs. No secrets, environment values, tokens, host paths, or PII are
+returned. `/healthz` and `/readyz` stay minimal; use `/version` to identify a running
+container without logs.
 
 ## 12. Compatibility
 

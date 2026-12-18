@@ -17,10 +17,9 @@ from typing import Any
 
 import structlog
 from fastapi import FastAPI, Request, Response
-from sqlalchemy import text
-from sqlalchemy.engine import Engine
 from structlog.types import EventDict, Processor, WrappedLogger
 
+from staffloop.bootstrap.schema import migration_head
 from staffloop.bootstrap.settings import Settings
 from staffloop.core.clock import Clock
 from staffloop.interfaces.api.tracing import route_template
@@ -90,19 +89,6 @@ def configure_logging(settings: Settings, clock_provider: Callable[[], Clock]) -
     logging.getLogger("uvicorn.access").disabled = True
 
 
-def _migration_head(engine: Engine | None) -> str:
-    if engine is None:
-        return "unknown"
-    try:
-        with engine.connect() as connection:
-            revision = connection.execute(
-                text("SELECT version_num FROM alembic_version")
-            ).scalar_one_or_none()
-    except Exception:  # pragma: no cover - startup must survive an unavailable database
-        return "unknown"
-    return str(revision) if revision else "unknown"
-
-
 def log_startup(app: FastAPI) -> None:
     """Emit the one startup record with build, policy and schema identity."""
     settings: Settings = app.state.settings
@@ -124,7 +110,7 @@ def log_startup(app: FastAPI) -> None:
         offline=settings.offline,
         ai=settings.ai_status,
         policy_versions=versions,
-        migration_head=_migration_head(getattr(app.state, "engine", None)),
+        migration_head=migration_head(getattr(app.state, "engine", None)),
         # Tier-0 has no in-process scheduler; report the real state, not an assumption.
         scheduler_enabled=False,
     )

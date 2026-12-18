@@ -3137,7 +3137,7 @@ paths:
     get:
       tags: [ops]
       operationId: version
-      summary: Build and API version
+      summary: Build, contract and schema version
       security: []
       servers:
         - url: /
@@ -6238,8 +6238,20 @@ components:
     VersionResponse:
       type: object
       additionalProperties: false
-      required: [version, spec_version, api_version, git_sha, build_time, environment]
+      required:
+        - name
+        - version
+        - spec_version
+        - api_version
+        - git_sha
+        - build_time
+        - environment
+        - schema_version
+        - offline
+        - ai
       properties:
+        name:
+          type: string
         version:
           type: string
         spec_version:
@@ -6249,9 +6261,22 @@ components:
           const: v1
         git_sha:
           type: string
+          description: Full commit SHA, or `unknown` for a source-only run.
         build_time:
-          type: string
-          format: date-time
+          description: RFC 3339 UTC build timestamp, or `unknown` for a source-only run.
+          oneOf:
+            - type: string
+              format: date-time
+            - type: string
+              const: unknown
         environment:
           type: string
           enum: [demo, ai, prod_harness]
+        schema_version:
+          type: string
+          description: Current Alembic revision, or `unknown` when the database is unavailable.
+        offline:
+          type: boolean
+        ai:
+          type: string
+          enum: [enabled, disabled]

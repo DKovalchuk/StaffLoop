@@ -32,6 +32,7 @@ class Settings(BaseSettings):
     log_level: str = "INFO"
     log_format: Literal["json", "pretty"] = "json"
     git_sha: str = "unknown"
+    build_time: str = "unknown"
     business_timezone: str = "Europe/Chisinau"
     documents_root: str = "var"
     templates_root: str = "."
@@ -63,6 +64,15 @@ class Settings(BaseSettings):
     def app_version(self) -> str:
         """Return the installed distribution version; never environment-overridable."""
         return __version__
+
+    @property
+    def environment(self) -> Literal["demo", "ai", "prod_harness"]:
+        """Return the deployment profile exposed by the version endpoint."""
+        if self.is_prod:
+            return "prod_harness"
+        if self.ai_enabled:
+            return "ai"
+        return "demo"
 
     @property
     def is_prod(self) -> bool:

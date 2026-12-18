@@ -17,10 +17,23 @@ RUN uv sync --frozen --no-dev
 
 FROM python:3.15-slim AS runtime
 
+ARG VERSION=unknown
+ARG GIT_SHA=unknown
+ARG BUILD_TIME=unknown
+
 ENV PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1 \
     PYTHONPATH=/app/src \
-    PATH=/app/.venv/bin:$PATH
+    PATH=/app/.venv/bin:$PATH \
+    GIT_SHA=${GIT_SHA} \
+    BUILD_TIME=${BUILD_TIME}
+
+LABEL org.opencontainers.image.title="StaffLoop" \
+      org.opencontainers.image.version="${VERSION}" \
+      org.opencontainers.image.revision="${GIT_SHA}" \
+      org.opencontainers.image.created="${BUILD_TIME}" \
+      org.opencontainers.image.source="https://github.com/DKovalchuk/StaffLoop" \
+      org.opencontainers.image.licenses="PolyForm-Noncommercial-1.0.0"
 
 RUN groupadd --gid 10001 app \
     && useradd --uid 10001 --gid app --create-home --shell /usr/sbin/nologin app

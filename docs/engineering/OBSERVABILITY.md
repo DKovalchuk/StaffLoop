@@ -159,7 +159,8 @@ Checks:
 
 ### 3.3 `GET /version`
 
-Returns version, git SHA, build time, spec version, schema version, and offline flag. See
+Returns the canonical `VersionResponse`: product name/version, spec/API/schema versions,
+git SHA, build time, environment, and the offline/AI state. See
 [`VERSIONING.md`](VERSIONING.md). It is safe for anonymous callers and contains no secrets.
 
 ### 3.4 Operational endpoints

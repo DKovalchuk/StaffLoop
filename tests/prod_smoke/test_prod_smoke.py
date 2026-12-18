@@ -44,6 +44,11 @@ def test_version_exposes_build_identity_without_secrets(client: httpx.Client) ->
     body = response.json()
     assert response.status_code == 200
     assert body["version"]
+    assert body["spec_version"]
+    assert body["api_version"] == "v1"
+    assert body["environment"] in {"demo", "ai", "prod_harness"}
+    assert body["environment"] == "prod_harness"
+    assert body["schema_version"]
     assert isinstance(body["offline"], bool)
     assert "secret" not in response.text.lower()
     assert "password" not in response.text.lower()

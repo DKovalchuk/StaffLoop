@@ -256,7 +256,7 @@ Total planned duration: **108.000 s** (hard cap 115.000 s). Timecode format `mm:
 | S08 | 01:21.000–01:29.000 | 8.000 | Documents: template version + SHA-256, dossier manifest, pontaj/borderou | Director → accountant | `GET /documents/{id}`, `GET /employees/{id}/dossier`, `GET /exports/pontaj`, `GET /exports/borderou` | AC-11 |
 | S09 | 01:29.000–01:36.000 | 7.000 | Offline: no LLM keys, form fallback, deterministic core unchanged | Employee | `GET /me/requests`, `POST /me/requests` | AC-07 |
 | S10 | 01:36.000–01:43.000 | 7.000 | Counters: automation vs human, estimated hours (model) | Director | `GET /demo/ledger` | KPI (§5) |
-| S11 | 01:43.000–01:48.000 | 5.000 | Close: version/digest, public repo + PolyForm NC, local Docker, synthetic data | Director | `GET /version` | — |
+| S11 | 01:43.000–01:48.000 | 5.000 | Close: version/commit, release digest, public repo + PolyForm NC, local Docker, synthetic data | Director | `GET /version`, release page | — |
 
 Arithmetic check: `6 + 17 + 15 + 10 + 13 + 11 + 9 + 8 + 7 + 7 + 5 = 108 s`.
 
@@ -481,7 +481,7 @@ separate run and labelled as such.
 
 | Shot | Dur | Frame | Real action | Must be visible | Overlay |
 |---|---|---|---|---|---|
-| S11-1 | 3.0 | `/version`: app version, commit, image digest | Open `GET /version` | `v0.1.0`, short commit, digest | O-36 |
+| S11-1 | 3.0 | `/version`: app version, commit; release page: image digest | Open `GET /version` and the release page | `v0.1.0`, short commit, digest | O-36 |
 | S11-2 | 2.0 | Same UI, dimmed; closing lower third | No action | No fake UI; only dim + text | O-37 |
 
 **VO:** “StaffLoop. Приватный репозиторий, локальный Docker, синтетические данные.”
@@ -559,7 +559,7 @@ value is visible.
 | O-33 | Детерминированное ядро без изменений | Deterministic core unchanged | Validation/trace | AC-07 |
 | O-34 | Машина / человек — по факту ledger | Machine / human — from the ledger | Ledger | KPI |
 | O-35 | 3,75 ч/мес — модель, не измерение | 3.75 h/month — model, not measurement | Model panel | §5.4 |
-| O-36 | v0.1.0 · commit · digest | v0.1.0 · commit · digest | `/version` | Release |
+| O-36 | v0.1.0 · commit · digest | v0.1.0 · commit · digest | `/version`, release page | Release |
 | O-37 | Публичный репозиторий (PolyForm NC) · локальный Docker · синтетика | Public repo (PolyForm NC) · local Docker · synthetic | Close card | Delivery |
 
 Overlay rules:
