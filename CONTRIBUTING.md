@@ -132,8 +132,10 @@ A change to code that contradicts the specification is a defect, not a spec upda
 
 - Add an `Unreleased` entry in `CHANGELOG.md` for a user-visible or normative change.
 - Do not edit a released section.
-- Releases are cut by the lead with `cz bump --changelog`, an annotated tag, and the release
-  workflow. Contributors never tag or publish.
+- Releases are prepared by the lead with `make release-prep VERSION=X.Y.Z` (which rolls the
+  curated `Unreleased` changelog and bumps `[project].version`), then an annotated tag and
+  the release workflow. `cz bump --changelog` is not used. Contributors never tag or
+  publish.
 - API changes stay in `/api/v1` unless additive; a breaking change needs a new major version.
 
 ## 10. Security and privacy

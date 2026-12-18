@@ -13,7 +13,7 @@ STAGING_IMAGE ?= staffloop:staging
 	test-acceptance test-e2e e2e-prepare test-quality checkpoint coverage spec i18n documents-hash documents-seed security verify verify-full \
 	migrate seed demo-reset images prod-up prod-down prod-migrate demo-seed prod-smoke \
 	prod-backup prod-restore staging-env staging-up staging-down staging-migrate \
-	staging-smoke staging-logs
+	staging-smoke staging-logs release-prep
 
 help:
 	@echo "StaffLoop — common targets"
@@ -31,6 +31,7 @@ help:
 	@echo "  verify-full      verify + integration + e2e + security"
 	@echo "  staging-*        prod-like staging on :8001 (local image or tested digest)"
 	@echo "  prod-*           production-like compose harness on :8000 (T13 completes it)"
+	@echo "  release-prep     prepare the release branch, version and curated changelog (VERSION=x.y.z)"
 
 setup: env
 	$(UV_ENV) $(UV) sync
@@ -191,3 +192,7 @@ prod-backup:
 
 prod-restore:
 	./scripts/restore.sh $(FILE)
+
+release-prep:
+	@test -n "$(VERSION)" || { echo "usage: make release-prep VERSION=x.y.z" >&2; exit 2; }
+	$(UV_ENV) $(UV) run python tools/prepare_release.py "$(VERSION)"
