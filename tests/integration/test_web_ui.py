@@ -344,6 +344,13 @@ def test_my_calendar_rejects_an_invalid_month(seeded: MigratedDb) -> None:
     assert "Поддерживаются языки" not in response.text
 
 
+def test_my_calendar_rejects_a_non_numeric_month(seeded: MigratedDb) -> None:
+    with web_client(seeded) as client:
+        login(client, EMPLOYEE)
+        response = client.get("/me/calendar?month=not-a-month")
+    assert response.status_code == 422
+
+
 def test_team_calendar_renders_the_heatmap_for_a_manager(seeded: MigratedDb) -> None:
     with web_client(seeded) as client:
         login(client, 4)

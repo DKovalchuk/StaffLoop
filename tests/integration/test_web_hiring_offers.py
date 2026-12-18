@@ -298,6 +298,38 @@ def test_salary_outside_the_requisition_range_is_422(seeded: MigratedDb) -> None
     assert "within the requisition range" in response.text
 
 
+def test_offer_wizard_rejects_malformed_dates_and_probation(seeded: MigratedDb) -> None:
+    with web_client(seeded) as client:
+        login(client, DIRECTOR)
+        csrf = csrf_token(client)
+        bad_start = _post(
+            client,
+            csrf,
+            step="1",
+            key="t17e-baddate-000001",
+            **{**STEP1, "start_date": "not-a-date"},
+        )
+        bad_probation = _post(
+            client,
+            csrf,
+            step="1",
+            key="t17e-badprob-000001",
+            **{**STEP1, "probation_months": "many"},
+        )
+        _post(client, csrf, step="1", key="t17e-badexp-0000001", **STEP1)
+        bad_expires = _post(
+            client,
+            csrf,
+            step="2",
+            key="t17e-badexp-0000001",
+            **{**STEP2, "expires_at": "not-a-datetime"},
+            send="on",
+        )
+    assert bad_start.status_code == 422, bad_start.text
+    assert bad_probation.status_code == 422, bad_probation.text
+    assert bad_expires.status_code == 422, bad_expires.text
+
+
 def test_schedule_outside_the_requisition_fte_is_422(seeded: MigratedDb) -> None:
     with web_client(seeded) as client:
         login(client, DIRECTOR)
