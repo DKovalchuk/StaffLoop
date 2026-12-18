@@ -275,5 +275,6 @@ The harness is accepted when:
 - the documented rollback to the previous digest works;
 - no secret, `.env.prod`, LLM key, or telemetry endpoint is present in the repository or the
   image;
-- `/version` reports the released version and digest;
+- `/version` reports product, spec, API and schema versions plus the build identity
+  (commit and build time); the released digest is in the GitHub Release;
 - T13 records the runbook and the verified restore result.
