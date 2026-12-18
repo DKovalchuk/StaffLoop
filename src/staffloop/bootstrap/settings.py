@@ -23,7 +23,6 @@ class Settings(BaseSettings):
 
     app_name: str = "StaffLoop"
     app_env: str = "dev"
-    app_version: str = __version__
     secret_key: str = Field(default="dev-only-change-me", min_length=8)
     database_url: str = "postgresql+psycopg://staffloop:staffloop@localhost:5432/staffloop"
     demo_mode: bool = True
@@ -59,6 +58,11 @@ class Settings(BaseSettings):
         except TypeError, ValueError:
             return 0
         return level if level in {0, 1, 2} else 0
+
+    @property
+    def app_version(self) -> str:
+        """Return the installed distribution version; never environment-overridable."""
+        return __version__
 
     @property
     def is_prod(self) -> bool:

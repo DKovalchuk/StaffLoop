@@ -110,7 +110,6 @@ No log driver ships logs off the host. The app logs JSON to stdout; Docker rotat
 
 ```dotenv
 APP_ENV=prod_harness
-APP_VERSION=0.2.0
 SECRET_KEY=replace-with-a-long-random-secret
 DATABASE_URL=postgresql+psycopg://staffloop:staffloop@db:5432/staffloop
 DEMO_MODE=0
