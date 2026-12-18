@@ -21,6 +21,11 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `schema_version`, `offline` and `ai` (the old `env` field is replaced by `environment`).
   The image CI build passes `VERSION`, `GIT_SHA` and `BUILD_TIME` and writes OCI labels;
   `SPEC_VERSION` is 1.10.0 and `schema_version` is read from `alembic_version`.
+- Release tag guard (ADR-0020): `release.yml` validates the tag before promoting an image:
+  it must be annotated, match `v` plus `[project].version`, resolve to a commit reachable
+  from `origin/main`, and have a matching dated released section in `CHANGELOG.md`. The
+  `workflow_dispatch` tag input is passed through the environment instead of being
+  interpolated into a shell command.
 
 ## [0.2.0] - 2026-12-18
 

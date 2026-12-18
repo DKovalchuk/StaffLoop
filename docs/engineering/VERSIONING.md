@@ -89,11 +89,13 @@ The lead performs releases. Agents never tag, publish, or create a GitHub Releas
 4. Push the branch, open the release PR, review the changelog and merge it after the
    required checks. Do not run `cz bump --changelog`; the changelog is curated.
 5. Create an annotated tag on the merged release commit: `git tag -a vX.Y.Z -m "vX.Y.Z"`.
-6. Push the tag; `release.yml` promotes the tested `sha-<commit>` digest to the release tag,
-   generates the release SBOM, writes `SHA256SUMS`, attaches the evidence assets and creates
-   the GitHub Release. The image itself is built once by `ci.yml` with Buildx provenance
-   (`mode=max`); release promotion does not rebuild it. Cosign signing is not used in Tier-0
-   and is not claimed.
+6. Push the tag; `release.yml` validates the tag (annotated, matching
+   `[project].version`, reachable from `origin/main`, matching released changelog section)
+   and then promotes the tested `sha-<commit>` digest to the release tag, generates the
+   release SBOM, writes `SHA256SUMS`, attaches the evidence assets and creates the GitHub
+   Release. The image itself is built once by `ci.yml` with Buildx provenance (`mode=max`);
+   release promotion does not rebuild it. Cosign signing is not used in Tier-0 and is not
+   claimed.
 7. Verify the release: image digest, SBOM, checksums, GitHub Release notes, and a local
    `compose.prod.yaml` smoke test with the released digest.
 8. Record the digest in the release notes and in `AGENT_RUN.md` when a reviewer bundle is
@@ -156,7 +158,8 @@ is the Buildx attestation attached to the promoted image digest.
 
 ## 7. Specification version
 
-- `SPEC_VERSION` lives in `SPEC/00_INDEX.md`; Phase 0 is **`1.1.0`**.
+- `SPEC_VERSION` lives in `SPEC/00_INDEX.md`; the current value is declared there (Phase 0
+  was `1.1.0`).
 - Patch: clarification, typo, formatting, no normative change.
 - Minor: additive normative content (new field, route, scenario, tool) that does not break
   existing implementations.
