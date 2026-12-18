@@ -13,7 +13,6 @@ x-staffloop-app: &staffloop-app
     BUSINESS_TIMEZONE: ${BUSINESS_TIMEZONE:-Europe/Chisinau}
     LOG_LEVEL: ${LOG_LEVEL:-INFO}
     LOG_FORMAT: ${LOG_FORMAT:-json}
-    GIT_SHA: ${GIT_SHA:-unknown}
     DOCUMENTS_ROOT: ${DOCUMENTS_ROOT:-var}
     TEMPLATES_ROOT: ${TEMPLATES_ROOT:-.}
     WAIT_PAGE_URL: ${WAIT_PAGE_URL:-}

@@ -16,6 +16,11 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Release tooling (ADR-0020): `make release-prep VERSION=X.Y.Z` rolls the curated
   `Unreleased` changelog, bumps `[project].version`, refreshes `uv.lock` and commits on
   `chore/release-X.Y.Z`; `cz bump --changelog` is no longer used.
+- Version identity (ADR-0020): `/version` now returns the canonical `VersionResponse` with
+  `name`, `version`, `spec_version`, `api_version`, `git_sha`, `build_time`, `environment`,
+  `schema_version`, `offline` and `ai` (the old `env` field is replaced by `environment`).
+  The image CI build passes `VERSION`, `GIT_SHA` and `BUILD_TIME` and writes OCI labels;
+  `SPEC_VERSION` is 1.10.0 and `schema_version` is read from `alembic_version`.
 
 ## [0.2.0] - 2026-12-18
 

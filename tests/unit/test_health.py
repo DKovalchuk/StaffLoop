@@ -5,8 +5,10 @@ from __future__ import annotations
 import pytest
 from fastapi.testclient import TestClient
 
+from staffloop import __version__
 from staffloop.bootstrap.app import create_app
 from staffloop.bootstrap.settings import Settings
+from staffloop.bootstrap.version import API_VERSION, SPEC_VERSION
 
 
 @pytest.mark.unit
@@ -38,12 +40,22 @@ def test_readyz_reports_not_configured_without_database() -> None:
 
 
 @pytest.mark.unit
-def test_version_exposes_no_secret(client: TestClient) -> None:
+def test_version_exposes_the_canonical_contract(client: TestClient) -> None:
     response = client.get("/version")
     assert response.status_code == 200
     body = response.json()
-    assert body["name"] == "StaffLoop"
-    assert body["env"] == "test"
+    assert body == {
+        "name": "StaffLoop",
+        "version": __version__,
+        "spec_version": SPEC_VERSION,
+        "api_version": API_VERSION,
+        "git_sha": "unknown",
+        "build_time": "unknown",
+        "environment": "demo",
+        "schema_version": "unknown",
+        "offline": True,
+        "ai": "disabled",
+    }
     assert "secret" not in str(body).lower()
 
 

@@ -287,8 +287,9 @@ must not weaken the app container. The default is to satisfy the control.
 - `db` healthcheck: `pg_isready -U "$POSTGRES_USER" -d "$POSTGRES_DB"`.
 - `migrate`: runs `alembic upgrade head`; exits 0; second run is a no-op; one Alembic head.
 - `app`: starts only after migrate completes successfully; `/healthz` is liveness (process),
-  `/readyz` checks DB connectivity and migration head; `/version` exposes version/commit/
-  digest/offline state without secrets.
+  `/readyz` checks DB connectivity and migration head; `/version` exposes product, contract
+  and schema versions, commit, build time, environment, offline and AI state without
+  secrets; the image digest is published in the GitHub Release.
 - A failed migration blocks the app start; compose logs show the failure; the runbook gives
   the rollback/restore path.
 - The demo seed is explicit (`make demo-seed`), not automatic in prod-harness. `POST
@@ -337,7 +338,7 @@ three flows, trace, exports, offline banner. It fails fast and prints a `request
 | Outbound allow-list | empty in offline mode; AI mode allows only the configured provider |
 | Enforcement | block at the HTTP client layer (all outbound clients), not only at call sites |
 | UI | persistent `#banner-stack` notice; NL box replaced by form; CV manual entry |
-| `/version` | `offline: true`, `llm: disabled` (or `circuit_open`), no secrets |
+| `/version` | `offline: true`, `ai: disabled`, no secrets |
 | Tests | `OFFLINE=1` integration/e2e (AC-07), socket guard, `respx` no-route assertion; `08_NFR` names `pytest -m offline`, which must be registered in T01 |
 
 ### 5.2 Degradation matrix
@@ -605,7 +606,7 @@ A restore test is part of T13/T14 acceptance; Phase 0 only defines it.
 | 1 | `make prod-up` | db healthy; migrate exits 0; app healthy |
 | 2 | `curl -fsS http://127.0.0.1:8000/healthz` | 200 `{status: ok}` |
 | 3 | `curl -fsS http://127.0.0.1:8000/readyz` | 200; DB/migration ready |
-| 4 | `curl -fsS http://127.0.0.1:8000/version` | version/commit/digest; `offline: true`; no secret |
+| 4 | `curl -fsS http://127.0.0.1:8000/version` | version/commit/spec/schema; `offline: true`; no secret |
 | 5 | `make demo-seed` (if not seeded) | seed completes; `hr_user_active: false` |
 | 6 | login each active role / role switcher | correct landing page; disabled HR persona |
 | 7 | run hire, leave, offboarding; sick | flows complete; trace; documents |

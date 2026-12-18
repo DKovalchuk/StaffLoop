@@ -7,7 +7,9 @@ from fastapi.responses import JSONResponse, Response
 from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
 from sqlalchemy import text
 
+from staffloop.bootstrap.schema import migration_head
 from staffloop.bootstrap.settings import Settings
+from staffloop.bootstrap.version import API_VERSION, SPEC_VERSION
 
 router = APIRouter(tags=["ops"])
 
@@ -42,7 +44,12 @@ def version(request: Request) -> dict[str, object]:
     return {
         "name": settings.app_name,
         "version": settings.app_version,
-        "env": settings.app_env,
+        "spec_version": SPEC_VERSION,
+        "api_version": API_VERSION,
+        "git_sha": settings.git_sha,
+        "build_time": settings.build_time,
+        "environment": settings.environment,
+        "schema_version": migration_head(getattr(request.app.state, "engine", None)),
         "offline": settings.offline,
         "ai": settings.ai_status,
     }
