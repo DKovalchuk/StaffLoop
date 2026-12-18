@@ -130,3 +130,4 @@ Phase 1 baseline зафиксирован по спеке. Вопрос влад
 - [ADR-0014](adr/0014-index-strategy.md) — query-driven index policy.
 - [ADR-0015](adr/0015-branching-environments-promotion.md) — trunk-based branches, environments, build-once promotion.
 - [ADR-0016](adr/0016-session-aggregate-root.md) — sessions as an independent aggregate.
+- [ADR-0019](adr/0019-python-runtime-upgrade.md) — proposed: Python 3.12 → 3.15 runtime upgrade plan.
