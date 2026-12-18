@@ -2,9 +2,12 @@
 
 from __future__ import annotations
 
+from importlib.metadata import version
+
 import pytest
 from pydantic import ValidationError
 
+from staffloop import __version__
 from staffloop.bootstrap.settings import Settings
 
 
@@ -12,9 +15,22 @@ from staffloop.bootstrap.settings import Settings
 def test_settings_defaults_are_demo_safe() -> None:
     settings = Settings(_env_file=None)
     assert settings.app_env == "dev"
+    assert settings.app_version == __version__ == version("staffloop")
     assert settings.demo_mode is True
     assert settings.offline is False
     assert settings.is_prod is False
+
+
+@pytest.mark.unit
+def test_app_version_cannot_be_overridden_from_the_environment(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("APP_VERSION", "9.9.9")
+
+    settings = Settings(_env_file=None)
+
+    assert settings.app_version == __version__
+    assert settings.app_version != "9.9.9"
 
 
 @pytest.mark.unit

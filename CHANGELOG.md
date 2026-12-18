@@ -6,6 +6,14 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Changed
+
+- Versioning (ADR-0020): the product version has one source in `[project].version`;
+  Commitizen uses the PEP 621 provider with pre-1.0 SemVer, runtime code reads
+  `importlib.metadata`, and `APP_VERSION` is removed from compose, environment examples
+  and settings. A stale `.env` can no longer override the version reported by `/version`,
+  logs, health or the UI footer.
+
 ## [0.2.0] - 2026-12-18
 
 ### Added

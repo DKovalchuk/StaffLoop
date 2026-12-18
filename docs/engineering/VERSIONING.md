@@ -12,9 +12,11 @@ specification, policies, templates, and container images.
   unless the lead explicitly decides to release `1.0.0`. Commitizen is configured with
   `major_version_zero = true` so a breaking change produces `0.(y+1).0`, not `1.0.0`.
 - Pre-releases use `v0.2.0-rc.1`; build metadata is not used in the product tag.
-- The version is declared once in `pyproject.toml` and exposed through
-  `importlib.metadata.version("staffloop")`. The image also receives `VERSION`, `GIT_SHA`,
-  and `BUILD_TIME` as build arguments.
+- The version is declared once in `[project].version` in `pyproject.toml`; Commitizen
+  uses `version_provider = "pep621"` and has no separate `version` key. Runtime code reads
+  `importlib.metadata.version("staffloop")`; `APP_VERSION` is not an environment setting
+  and must not override the reported version. The image also receives `VERSION`,
+  `GIT_SHA`, and `BUILD_TIME` as build arguments.
 - The version is present in `/version`, in the startup log, in the health payload, in the
   OCI image labels, and in the GitHub Release title.
 

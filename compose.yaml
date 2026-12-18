@@ -4,7 +4,6 @@ x-staffloop-app: &staffloop-app
   image: staffloop:dev
   environment:
     APP_ENV: ${APP_ENV:-dev}
-    APP_VERSION: ${APP_VERSION:-0.2.0}
     SECRET_KEY: ${SECRET_KEY:-dev-only-change-me}
     DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-staffloop}:${POSTGRES_PASSWORD:-staffloop}@db:5432/${POSTGRES_DB:-staffloop}
     DEMO_MODE: ${DEMO_MODE:-1}
