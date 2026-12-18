@@ -15,9 +15,9 @@ makes no claim of uptime, scale, compliance certification or real-data processin
 ## 2. Pinned identity
 
 - Repository: <https://github.com/DKovalchuk/StaffLoop>
-- Reference: `main` at the release commit (SPEC_VERSION 1.8.16, 2026-12-14); the release
+- Reference: `main` at the release commit (SPEC_VERSION 1.9.0, 2026-12-18); the release
   tag's notes carry the exact commit and digest.
-- Release: tag `v0.1.0` (created by the lead after all gates); the tag's release notes carry
+- Release: tag `v0.2.0` (created by the lead after all gates); the tag's release notes carry
   the exact commit and image digest.
 - Image: `ghcr.io/dkovalchuk/staffloop@sha256:<digest from the release notes>`.
 - Image provenance: Buildx `provenance: mode=max`; SBOM generated in CI and attached to the
