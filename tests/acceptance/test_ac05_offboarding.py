@@ -122,17 +122,14 @@ def _complete(
 
 
 def _seed_pending_request_and_token(seeded: MigratedDb, employee_index: int) -> UUID:
-    employee_id = (
-        seeded.engine.connect()
-        .execute(
+    with seeded.engine.connect() as connection:
+        employee_id = connection.execute(
             text(
                 "SELECT id FROM employees WHERE person_id = "
                 "(SELECT person_id FROM users WHERE id = :user)"
             ),
             {"user": user_id(employee_index)},
-        )
-        .scalar_one()
-    )
+        ).scalar_one()
     request_id = uuid4()
     with seeded.engine.begin() as connection:
         token_id = uuid4()
@@ -342,20 +339,18 @@ def test_ac05_withdrawal_inside_seven_days_cancels_the_case(seeded: MigratedDb) 
 
 def test_ac05_probation_failure_has_no_notice_and_is_audited(seeded: MigratedDb) -> None:
     _set_six_unused_days(seeded)
+    with seeded.engine.connect() as connection:
+        employee_id = connection.execute(
+            text(
+                "SELECT id FROM employees WHERE person_id = "
+                "(SELECT person_id FROM users WHERE id = :user)"
+            ),
+            {"user": user_id(EMPLOYEE)},
+        ).scalar_one()
     factory = SqlUnitOfWorkFactory(seeded.engine)
     result = InitiateSeparation(factory, clock=FixedClock(NOW)).execute(
         actor_user_id=user_id(DIRECTOR),
-        employee_id=(
-            seeded.engine.connect()
-            .execute(
-                text(
-                    "SELECT id FROM employees WHERE person_id = "
-                    "(SELECT person_id FROM users WHERE id = :user)"
-                ),
-                {"user": user_id(EMPLOYEE)},
-            )
-            .scalar_one()
-        ),
+        employee_id=employee_id,
         reason=OffboardingReason.PROBATION_FAIL,
         effective_date=date(2026, 6, 18),
         calendars=CALENDARS,
@@ -426,17 +421,14 @@ def test_ac05_hr_cannot_separate_themselves(seeded: MigratedDb) -> None:
     from staffloop.application.ports.identity import ApplicationError
 
     factory = SqlUnitOfWorkFactory(seeded.engine)
-    director_employee_id = (
-        seeded.engine.connect()
-        .execute(
+    with seeded.engine.connect() as connection:
+        director_employee_id = connection.execute(
             text(
                 "SELECT id FROM employees WHERE person_id = "
                 "(SELECT person_id FROM users WHERE id = :user)"
             ),
             {"user": user_id(DIRECTOR)},
-        )
-        .scalar_one()
-    )
+        ).scalar_one()
     with pytest.raises(ApplicationError) as error:
         InitiateSeparation(factory, clock=FixedClock(NOW)).execute(
             actor_user_id=user_id(DIRECTOR),
@@ -459,17 +451,14 @@ def test_ac05_hr_cannot_separate_themselves(seeded: MigratedDb) -> None:
 def test_ac05_mutual_and_fixed_term_open_a_zero_notice_case(
     seeded: MigratedDb, reason: OffboardingReason
 ) -> None:
-    employee_7 = (
-        seeded.engine.connect()
-        .execute(
+    with seeded.engine.connect() as connection:
+        employee_7 = connection.execute(
             text(
                 "SELECT id FROM employees WHERE person_id = "
                 "(SELECT person_id FROM users WHERE id = :user)"
             ),
             {"user": user_id(7)},
-        )
-        .scalar_one()
-    )
+        ).scalar_one()
     result = InitiateSeparation(SqlUnitOfWorkFactory(seeded.engine), clock=FixedClock(NOW)).execute(
         actor_user_id=user_id(DIRECTOR),
         employee_id=employee_7,

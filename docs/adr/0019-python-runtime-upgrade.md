@@ -1,6 +1,6 @@
 # ADR-0019: Upgrade the supported Python runtime from 3.12 to 3.15
 
-- **Status:** Proposed (planning; requires owner acceptance)
+- **Status:** Accepted (owner approval 2026-12-18)
 - **Date:** 2026-12-18
 - **Deciders:** product owner, project lead
 - **Related:** ADR-0001, ADR-0015, `docs/engineering/VERSIONING.md` §12,
@@ -38,9 +38,9 @@ and E2E fails. The lockfile, CI, tooling, docs, and spec rows would also still c
 
 ## Decision
 
-1. **Target Python 3.15 (`3.15.x`) with one supported runtime.** When the implementation
-   lands, `requires-python` becomes `>=3.15,<3.16`, matching the project's
-   single-runtime policy. Python 3.12 remains the supported runtime until then.
+1. **Supported runtime is Python 3.15 (`3.15.x`), with one runtime.** `requires-python`
+   is `>=3.15,<3.16`, matching the project's single-runtime policy; Python 3.12 is no
+   longer supported.
 2. **Do not merge Dependabot PR #145 as-is.** It is superseded by this plan and should
    be closed with a link to this ADR. The base-image bump happens only together with
    the metadata, lockfile, CI, Docker, and documentation changes below.
@@ -61,7 +61,7 @@ and E2E fails. The lockfile, CI, tooling, docs, and spec rows would also still c
      `SPEC/19_DELIVERY_SECURITY.md`; historical entries (T01 text, released changelog
      sections) stay intact;
    - ADR-0001 marked as amended by this ADR; `docs/DECISIONS.md` D-03/Q-04 updated and
-     a new `D-59` row added when this ADR is accepted; `CHANGELOG.md` `Unreleased`
+     a new `D-59` row added; `CHANGELOG.md` `Unreleased`
      entry; `SPEC_VERSION` bump per `VERSIONING.md` §7 (the runtime contract changed);
      product minor release per `VERSIONING.md` §12 (the lead performs the bump and tag);
    - no schema, migration, API, template, or policy change; tests, coverage gates,

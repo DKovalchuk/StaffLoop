@@ -36,7 +36,7 @@ StaffLoop закрывает один жизненный цикл сотрудн
 
 ## Архитектура
 
-- Python 3.12, FastAPI, синхронный SQLAlchemy 2, Alembic, PostgreSQL 16.
+- Python 3.15, FastAPI, синхронный SQLAlchemy 2, Alembic, PostgreSQL 16.
 - Jinja2 + HTMX + Tailwind/daisyUI; серверный рендеринг, без SPA.
 - DDD-lite: bounded contexts, агрегаты, доменные события, ports & adapters.
 - Политики как данные: типизированный AST и replayable `DecisionTrace`.

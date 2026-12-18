@@ -218,7 +218,7 @@ No secrets, environment values, tokens, host paths, or PII are returned. `/healt
 
 ## 12. Compatibility
 
-- Python 3.12 is the only supported runtime.
+- Python 3.15 is the only supported runtime.
 - PostgreSQL 16 is the only supported database.
 - Ubuntu `latest` GitHub runners are the CI baseline; the prod harness is amd64 by default.
 - A dependency upgrade that changes a supported runtime or database version is a minor

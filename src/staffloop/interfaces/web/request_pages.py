@@ -85,7 +85,7 @@ def _idempotency_value(value: str, request: Request) -> str:
 def _parse_iso(value: str) -> date | None:
     try:
         return date.fromisoformat(value)
-    except (TypeError, ValueError):
+    except TypeError, ValueError:
         return None
 
 

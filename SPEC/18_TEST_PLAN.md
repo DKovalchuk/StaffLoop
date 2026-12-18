@@ -104,7 +104,7 @@ test (`docs/engineering/TESTING.md` §1).
 
 | Concern | Value |
 |---|---|
-| Runtime | Python 3.12, `uv` with a locked environment |
+| Runtime | Python 3.15, `uv` with a locked environment |
 | Database | PostgreSQL 16; `postgresql+psycopg://<user>:<password>@<host>:<port>/<database>`; one schema per xdist worker |
 | Test runner | pytest 8, `pytest-xdist`, `pytest-rerunfailures` (e2e only), `--strict-markers --strict-config` |
 | Acceptance | pytest-bdd, one feature per AC |
@@ -598,7 +598,7 @@ uv run python -m staffloop.i18n.lint
 
 CI characteristics:
 
-- Python 3.12, uv cache, Postgres 16 service, `uv sync --frozen`, `alembic upgrade head`;
+- Python 3.15, uv cache, Postgres 16 service, `uv sync --frozen`, `alembic upgrade head`;
 - jobs have `timeout-minutes` and workflow-level `concurrency`; `ci.yml` target <8 min warm;
 - action pins by SHA; minimal `permissions`; no `pull_request_target`; secrets only in
   protected Environments; no LLM keys in CI;

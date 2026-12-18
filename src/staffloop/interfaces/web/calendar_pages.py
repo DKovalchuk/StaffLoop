@@ -34,7 +34,7 @@ def _month_param(request: Request) -> tuple[int, int]:
     try:
         year_text, month_text = raw.split("-", 1)
         year, month = int(year_text), int(month_text)
-    except (ValueError, AttributeError):
+    except ValueError, AttributeError:
         raise ApplicationError("invalid_month", status=422) from None
     if not (2000 <= year <= 2099 and 1 <= month <= 12):
         raise ApplicationError("invalid_month", status=422)

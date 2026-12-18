@@ -94,7 +94,7 @@ def _require_json_value(value: object, path: str, fields: list[str]) -> None:
     if isinstance(value, _ALLOWED_SCALARS):
         try:
             json.dumps(value, allow_nan=False)
-        except (TypeError, ValueError):
+        except TypeError, ValueError:
             fields.append(path)
         return
     fields.append(path)

@@ -30,6 +30,10 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- Runtime (ADR-0019): the supported runtime is now Python 3.15 — `requires-python`,
+  `.python-version`, `uv.lock`, `python:3.15-slim`, all CI workflows and the SPEC/tooling
+  references are aligned; `uv` is pinned to 0.14.0 (`SPEC_VERSION` 1.9.0). The lead performs
+  the corresponding minor product release (`0.2.0`).
 - Local Docker Compose starts now apply migrations and seed an empty database before the app:
   `docker compose up -d --build --wait` produces a ready demo without host Python, `uv` or
   `.env`. Repeat starts skip seeding and preserve data; the seed CLI gains `--if-empty`.

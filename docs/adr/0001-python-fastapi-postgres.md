@@ -1,6 +1,6 @@
 # ADR-0001: Python 3.12 + FastAPI + PostgreSQL 16
 
-- **Status:** Accepted
+- **Status:** Accepted; Python runtime amended by ADR-0019 (2026-12-18)
 - **Date:** 2026-12-11
 - **Deciders:** project lead
 
