@@ -28,7 +28,7 @@ harness + release bundle**, not as a public service.
 | Delivery | local `compose.prod.yaml` on the reviewer's machine; no real staging; the time-boxed synthetic Azure demo (T26/ADR-0018) is the only public-demo exception |
 | Registry | public GHCR for the demo image (T26/ADR-0018), digest-pinned; local compose remains digest-pinned |
 | Data | synthetic only; demo seed is explicit |
-| Runtime | Python 3.12, FastAPI, PostgreSQL 16, one app process for the demo |
+| Runtime | Python 3.15, FastAPI, PostgreSQL 16, one app process for the demo |
 | Offline | all Tier-0 flows work with `OFFLINE=1` and no LLM keys |
 | Telemetry | none external; OTel off by default; logs/metrics stay local |
 | Reviewer access | public source read and public image pull; fallback release bundle |

@@ -56,7 +56,7 @@ class Settings(BaseSettings):
     def _log_llm_level(cls, value: object) -> int:
         try:
             level = int(str(value))
-        except (TypeError, ValueError):
+        except TypeError, ValueError:
             return 0
         return level if level in {0, 1, 2} else 0
 

@@ -36,7 +36,7 @@ hiring, leave management, and offboarding continue through policy, delegation, a
 
 ## Architecture
 
-- Python 3.12, FastAPI, synchronous SQLAlchemy 2, Alembic, PostgreSQL 16.
+- Python 3.15, FastAPI, synchronous SQLAlchemy 2, Alembic, PostgreSQL 16.
 - Jinja2 + HTMX + Tailwind/daisyUI; server-rendered, no SPA.
 - DDD-lite modular monolith: bounded contexts, aggregates, domain events, ports & adapters.
 - Policy-as-data with a typed condition AST and replayable `DecisionTrace`.

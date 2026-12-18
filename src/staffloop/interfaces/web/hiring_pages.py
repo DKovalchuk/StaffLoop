@@ -110,14 +110,14 @@ def _error_text(ui: UiContext, code: str) -> str:
 def _parse_iso(value: str) -> date | None:
     try:
         return date.fromisoformat(value)
-    except (TypeError, ValueError):
+    except TypeError, ValueError:
         return None
 
 
 def _decimal(value: str) -> Decimal | None:
     try:
         return Decimal(value)
-    except (InvalidOperation, ValueError):
+    except InvalidOperation, ValueError:
         return None
 
 
@@ -155,7 +155,7 @@ def _step1_errors(values: dict[str, str], options: Any) -> list[str]:
         errors.append("position")
     try:
         headcount = int(values["headcount"])
-    except (TypeError, ValueError):
+    except TypeError, ValueError:
         headcount = 0
     if not 1 <= headcount <= 10:
         errors.append("headcount")
@@ -830,7 +830,7 @@ def _profile_errors(values: dict[str, str]) -> list[str]:
         errors.append("profile_role")
     try:
         years = int(values["years"])
-    except (TypeError, ValueError):
+    except TypeError, ValueError:
         years = -1
     if not 0 <= years <= 60:
         errors.append("profile_years")
@@ -1036,7 +1036,7 @@ def _interview_errors(raw: list[str] | None, mode: str, options: Any) -> list[st
 def _parse_slots(value: str) -> tuple[tuple[datetime, datetime], ...] | None:
     try:
         payload = json.loads(value)
-    except (TypeError, ValueError):
+    except TypeError, ValueError:
         return None
     if not isinstance(payload, list) or len(payload) != 3:
         return None
@@ -1051,7 +1051,7 @@ def _parse_slots(value: str) -> tuple[tuple[datetime, datetime], ...] | None:
                     datetime.fromisoformat(str(item["end_at"])),
                 )
             )
-        except (KeyError, TypeError, ValueError):
+        except KeyError, TypeError, ValueError:
             return None
     return tuple(parsed)
 
@@ -1202,7 +1202,7 @@ def candidate_interview_create(
     errors = _interview_errors(interviewer_employee_ids, mode, board["interviewers"])
     try:
         index = int(selected_slot_index)
-    except (TypeError, ValueError):
+    except TypeError, ValueError:
         index = -1
     if not 0 <= index <= 2:
         errors.append("slot")
@@ -1370,7 +1370,7 @@ def candidate_scorecard_submit(
     for criterion_key, raw in raw_ratings.items():
         try:
             value = int(raw)
-        except (TypeError, ValueError):
+        except TypeError, ValueError:
             errors.append("ratings")
             continue
         if not 1 <= value <= 5:
@@ -1456,7 +1456,7 @@ def _offer_error_code(exc: DomainError) -> str:
 def _parse_datetime_local(value: str, tz: ZoneInfo) -> datetime | None:
     try:
         parsed = datetime.fromisoformat(value)
-    except (TypeError, ValueError):
+    except TypeError, ValueError:
         return None
     return parsed if parsed.tzinfo is not None else parsed.replace(tzinfo=tz)
 
@@ -1524,7 +1524,7 @@ def _offer_step1_errors(values: dict[str, str], options: Any, requisition: Any) 
             errors.append("salary_range")
     try:
         probation = int(values.get("probation_months", ""))
-    except (TypeError, ValueError):
+    except TypeError, ValueError:
         probation = -1
     if not 0 <= probation <= 6:
         errors.append("probation")

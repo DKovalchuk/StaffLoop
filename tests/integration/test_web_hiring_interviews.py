@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import html
+import json
 import re
 from datetime import datetime
 from zoneinfo import ZoneInfo
@@ -253,6 +254,19 @@ def test_create_rejects_bad_slots_index_key_and_existing_interview(
             data={**base, "selected_slot_index": "9", "slots": slots},
             follow_redirects=False,
         )
+        bad_index_text = client.post(
+            f"/hr/candidates/{CANDIDATE_TWO}/interview",
+            data={**base, "selected_slot_index": "many", "slots": slots},
+            follow_redirects=False,
+        )
+        bad_slot_time = client.post(
+            f"/hr/candidates/{CANDIDATE_TWO}/interview",
+            data={
+                **base,
+                "slots": json.dumps([{"start_at": "bad", "end_at": "bad"}] * 3),
+            },
+            follow_redirects=False,
+        )
         bad_key = client.post(
             f"/hr/candidates/{CANDIDATE_TWO}/interview",
             data={**base, "_idempotency_key": "short", "slots": slots},
@@ -266,6 +280,8 @@ def test_create_rejects_bad_slots_index_key_and_existing_interview(
     assert bad_json.status_code == 422
     assert "Select one of the proposed slots." in bad_json.text
     assert bad_index.status_code == 422
+    assert bad_index_text.status_code == 422
+    assert bad_slot_time.status_code == 422
     assert bad_key.status_code == 400
     assert existing.status_code == 409
 

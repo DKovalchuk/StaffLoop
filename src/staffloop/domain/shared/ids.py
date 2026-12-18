@@ -19,6 +19,6 @@ def is_uuid(value: str) -> bool:
     """Return True when the string is a valid UUID."""
     try:
         UUID(value)
-    except (ValueError, AttributeError, TypeError):
+    except ValueError, AttributeError, TypeError:
         return False
     return True

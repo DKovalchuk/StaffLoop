@@ -37,7 +37,7 @@ def parse_correlation_id(raw: str) -> UUID | None:
     candidate = raw.strip()
     try:
         parsed = UUID(candidate)
-    except (ValueError, AttributeError):
+    except ValueError, AttributeError:
         return None
     # Reject non-canonical textual forms (braces, urn prefix, 32 bare hex digits).
     return parsed if str(parsed) == candidate.lower() else None

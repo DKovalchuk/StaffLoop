@@ -22,7 +22,7 @@ instead of choosing silently.
 
 ## 2. Local setup
 
-Phase 1 requirements: Python 3.12, uv, Docker with Compose v2, and PostgreSQL 16 through
+Phase 1 requirements: Python 3.15, uv, Docker with Compose v2, and PostgreSQL 16 through
 Compose.
 
 ```bash

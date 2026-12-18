@@ -70,7 +70,7 @@ class DemoClock:
     def now(self) -> datetime:
         try:
             return self._virtual.now()
-        except (ClockNotSeeded, SQLAlchemyError):
+        except ClockNotSeeded, SQLAlchemyError:
             return self._fallback.now()
 
     def today(self) -> date:

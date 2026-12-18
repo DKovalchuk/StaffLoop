@@ -122,7 +122,7 @@ class DraftLeaveFromText:
         )
         try:
             result = self._llm.complete(request)
-        except (LlmUnavailable, LlmPermanentError):
+        except LlmUnavailable, LlmPermanentError:
             return DraftOutcome(
                 draft=None, degraded=True, source="offline", warnings=(_warning("ai_offline"),)
             )

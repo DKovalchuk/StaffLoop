@@ -289,7 +289,7 @@ def test_same_key_with_a_different_payload_is_a_conflict(seeded: MigratedDb) -> 
     )
 
 
-@pytest.mark.parametrize("headcount", ["0", "11"])
+@pytest.mark.parametrize("headcount", ["0", "11", "many"])
 def test_headcount_outside_the_range_is_rejected(seeded: MigratedDb, headcount: str) -> None:
     with web_client(seeded) as client:
         login(client, DIRECTOR)

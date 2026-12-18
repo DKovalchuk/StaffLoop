@@ -1,6 +1,6 @@
 # StaffLoop — Specification Index
 
-**SPEC_VERSION:** 1.8.18 (Phase 1, 2026-12-15)
+**SPEC_VERSION:** 1.9.0 (Phase 1, 2026-12-18)
 **Status:** Phase 1 active — T01 scaffold, T02 (domain, schema v2, audit chain, virtual clock,
 demo seed through hiring), T03 (authentication, sessions, RBAC/ABAC, SoD, delegation, admin
 API) and the T04 availability engine are complete; T04's AC-02/AC-03/AC-13/AC-16 acceptance
@@ -18,7 +18,8 @@ feature checkpoint are verified by T22; T14 completes the browser e2e, release e
 R-0.1.0 checkpoint; T23–T25 add the cross-project
 correlation/tracing rollout defined in SPEC/20; business flows follow T05+.
 T26 adds the time-boxed Azure Container Apps demo with ephemeral PostgreSQL and a
-static waiting page (ADR-0018).
+static waiting page (ADR-0018). ADR-0019 moves the supported runtime to Python 3.15,
+with the runtime, lockfile, Docker, CI, and documentation aligned.
 **Normative language:** English. Human summaries may be Russian.
 **Source of truth:** this `SPEC/` tree. Code must conform; deviations require a spec patch
 or ADR.
@@ -31,7 +32,7 @@ automated work and human decisions, and runs locally via Docker without LLM keys
 
 ## 2. Locked decisions
 
-- **Runtime:** Python 3.12, FastAPI, synchronous SQLAlchemy 2, Alembic, Pydantic v2,
+- **Runtime:** Python 3.15, FastAPI, synchronous SQLAlchemy 2, Alembic, Pydantic v2,
   PostgreSQL 16, psycopg3.
 - **UI:** Jinja2 + HTMX + Tailwind/daisyUI, server-rendered, minimal Alpine. Assets vendored;
   no CDN; CSS built into the image.

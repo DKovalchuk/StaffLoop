@@ -62,14 +62,11 @@ def test_the_seeded_document_is_included_in_the_dossier(seeded: MigratedDb, tmp_
     templates = FileTemplateSource(ROOT)
     assert materialize(seeded.engine, storage=storage, templates=templates, clock=FixedClock(NOW))
 
-    employee_id = (
-        seeded.engine.connect()
-        .execute(
+    with seeded.engine.connect() as connection:
+        employee_id = connection.execute(
             text("SELECT employee_id FROM documents WHERE doc_number = :number"),
             {"number": DOC_NUMBER},
-        )
-        .scalar_one()
-    )
+        ).scalar_one()
     archive = BuildDossier(
         SqlUnitOfWorkFactory(seeded.engine),  # type: ignore[arg-type]
         storage=storage,
