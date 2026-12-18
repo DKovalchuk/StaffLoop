@@ -5,6 +5,7 @@ from __future__ import annotations
 import re
 from datetime import datetime
 from pathlib import Path
+from uuid import uuid4
 from zoneinfo import ZoneInfo
 
 import pytest
@@ -346,7 +347,8 @@ def test_api_document_read_without_a_token_keeps_session_rules(seeded: MigratedD
         anonymous = client.get(f"/api/v1/documents/{document_id}")
 
         login(client, DIRECTOR)
-        unknown = client.get(f"/api/v1/documents/{document_id[:-1]}0")
+        # A fresh UUID cannot collide with the generated document id.
+        unknown = client.get(f"/api/v1/documents/{uuid4()}")
 
     # No session and no token: 401, never a document oracle.
     assert anonymous.status_code == 401, anonymous.text
