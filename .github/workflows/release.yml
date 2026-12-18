@@ -27,12 +27,17 @@ jobs:
         with:
           fetch-depth: 0
       - name: Resolve tag and commit
+        env:
+          INPUT_TAG: ${{ github.event.inputs.tag }}
         shell: bash
         run: |
-          TAG="${{ github.event.inputs.tag || github.ref_name }}"
+          TAG="${INPUT_TAG:-${GITHUB_REF_NAME}}"
           git rev-parse --verify "refs/tags/${TAG}" >/dev/null
           echo "TAG=${TAG}" >> "$GITHUB_ENV"
           echo "COMMIT=$(git rev-list -n 1 "${TAG}")" >> "$GITHUB_ENV"
+      - name: Validate release tag
+        shell: bash
+        run: python3 tools/check_release_tag.py --tag "${TAG}"
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
       - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
