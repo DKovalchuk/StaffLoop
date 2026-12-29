@@ -1,6 +1,7 @@
 # ADR-0018: Time-boxed Azure Container Apps demo and public GHCR image
 
-- **Status:** Accepted (owner request 2026-12-15)
+- **Status:** Accepted (owner request 2026-12-15); amended 2026-12-29 — the hosted demo
+  was deleted and the cost guard removed
 - **Date:** 2026-12-15
 - **Deciders:** product owner, project lead
 - **Related:** `SPEC/09_TASKS.yaml` T26, `SPEC/19_DELIVERY_SECURITY.md`,
@@ -43,11 +44,10 @@ already in the public source tree.
    deletes the resource group. A merge to `main` does not deploy or release. Releases
    remain manual (tag or `workflow_dispatch`), and the project lead owns tag/GitHub
    Release actions.
-7. The demo has a resource-group budget of $2/month with alerts. Because Azure
-   budgets do not stop spend, a scheduled/manual GitHub workflow checks actual
-   month-to-date cost and deletes the resource group at the limit; cost reporting
-   lag makes this a best-effort ceiling, not an exact cut-off. The intended lifetime
-   is 4–5 days, followed by the manual `destroy` operation.
+7. The demo has a resource-group budget of $2/month with alerts. The intended lifetime
+   is 4–5 days, followed by the manual `destroy` operation. The scheduled/manual
+   cost-guard workflow and its script were removed on 2026-12-29 after the hosted demo
+   was deleted; the budget alert remains the only cost signal.
 8. No Log Analytics workspace, VNet, ACR, or other always-on compute is added.
    Telemetry remains off and all demo data is synthetic.
 

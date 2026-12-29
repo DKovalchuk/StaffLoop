@@ -169,9 +169,6 @@ It does not replace the local production harness or the release workflow:
   static waiting page, and runs smoke checks. `operation=destroy` deletes the resource group.
 - It uses GitHub OIDC and the `azure-demo` environment; no long-lived PAT or cloud secret is
   stored in the repository.
-- `azure-cost-guard.yml` is scheduled/manual and deletes the resource group when actual
-  month-to-date spend reaches the $2 budget. Azure budgets themselves only notify; cost
-  reporting lag means the guard is a best-effort ceiling.
 - The app's cold-start entrypoint (`staffloop.bootstrap.coldstart`) serves `/healthz`,
   `/readyz`, and `/wake-status` while it initialises the ephemeral database, seeds the demo,
   and only then starts uvicorn. The static page polls those endpoints and redirects.

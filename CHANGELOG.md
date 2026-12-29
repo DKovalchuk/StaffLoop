@@ -20,12 +20,20 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `name`, `version`, `spec_version`, `api_version`, `git_sha`, `build_time`, `environment`,
   `schema_version`, `offline` and `ai` (the old `env` field is replaced by `environment`).
   The image CI build passes `VERSION`, `GIT_SHA` and `BUILD_TIME` and writes OCI labels;
-  `SPEC_VERSION` is 1.10.0 and `schema_version` is read from `alembic_version`.
+  `SPEC_VERSION` is 1.10.1 and `schema_version` is read from `alembic_version`.
 - Release tag guard (ADR-0020): `release.yml` validates the tag before promoting an image:
   it must be annotated, match `v` plus `[project].version`, resolve to a commit reachable
   from `origin/main`, and have a matching dated released section in `CHANGELOG.md`. The
   `workflow_dispatch` tag input is passed through the environment instead of being
   interpolated into a shell command.
+
+### Removed
+
+- Azure cost guard (T26): removed `.github/workflows/azure-cost-guard.yml` and
+  `scripts/azure/cost_guard.sh` after the time-boxed Azure demo was deleted. The demo
+  stack is still deployed and destroyed manually through `cd-azure.yml`; the
+  `scripts/azure/bootstrap.sh` $2 budget alert remains when the demo is recreated.
+  `SPEC_VERSION` 1.10.1.
 
 ## [0.2.0] - 2026-12-18
 
