@@ -165,9 +165,8 @@ time-boxed environment on Azure Container Apps; see ADR-0018 and `SPEC/19` §1.1
 3. The app and database are ephemeral and scale to zero. The waiting page is the entry URL;
    it shows the observable startup stage and then opens the app. The app's default Container
    Apps FQDN is stable while the environment exists.
-4. Keep the demo for at most 4–5 days. The budget guard runs daily and can be invoked
-   manually in dry-run mode; it deletes the resource group at $2 actual month-to-date cost.
-   Azure cost data and Azure Budgets are delayed, so this is a best-effort ceiling.
+4. Keep the demo for at most 4–5 days, then destroy it manually in step 5. Azure cost
+   data and Azure Budgets are delayed, so the $2 budget is a best-effort ceiling.
 5. Destroy immediately after the demo:
 
    ```bash

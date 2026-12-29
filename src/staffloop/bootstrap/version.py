@@ -2,5 +2,5 @@
 
 from __future__ import annotations
 
-SPEC_VERSION = "1.10.0"
+SPEC_VERSION = "1.10.1"
 API_VERSION = "v1"

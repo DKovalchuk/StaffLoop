@@ -49,7 +49,7 @@ production readiness, uptime, scale, or compliance certification.
 | Registry | public GHCR image pinned by digest; no registry secret |
 | CD | manual `workflow_dispatch` deploy/destroy from GitHub; OIDC; no deploy or release on merge |
 | Release | manual tag or `workflow_dispatch`; the lead owns tag/GitHub Release actions |
-| Cost | $2/month resource-group budget with alerts; best-effort cost guard; no always-on compute |
+| Cost | $2/month resource-group budget with alerts; no always-on compute |
 | Security | public synthetic demo; demo mode/offline; no real PII, secrets, telemetry, or outbound LLM calls |
 
 The demo is removed with the resource group. If the public image or public demo becomes

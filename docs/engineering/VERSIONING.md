@@ -218,7 +218,7 @@ is the Buildx attestation attached to the promoted image digest.
 {
   "name": "StaffLoop",
   "version": "0.2.0",
-  "spec_version": "1.10.0",
+  "spec_version": "1.10.1",
   "api_version": "v1",
   "git_sha": "633fbd40e6e18e6aad522d9f5df8d2623acdbc10",
   "build_time": "2026-12-18T13:00:00Z",
